@@ -1910,9 +1910,9 @@
     const isEn = isEnLanguage();
     const isOcr = Boolean(doc.is_ocr_used);
     const procStatus = String(doc.processing_status || '').toUpperCase();
-    // Cột Phương thức luôn hiển thị đúng phương thức thực tế của tài liệu (PDF Số / PDF Scan),
+    // Cột Phương thức luôn hiển thị đúng phương thức thực tế của tài liệu (PDF Số / Quét OCR),
     // không thay bằng trạng thái Đã hủy (trạng thái hủy chỉ hiển thị ở Lịch sử xử lý là FAILED).
-    const ocrText = isOcr ? (isEn ? 'PDF Scan' : 'PDF Scan') : (isEn ? 'Digital PDF' : 'PDF Số');
+    const ocrText = isOcr ? (isEn ? 'OCR Scan' : 'Quét OCR') : (isEn ? 'Digital PDF' : 'PDF Số');
     const ocrBadgeHtml = isOcr
       ? `<span class="doc-method-badge doc-method-ocr"><span class="doc-method-dot"></span>${ocrText}</span>`
       : `<span class="doc-method-badge doc-method-digital"><span class="doc-method-dot"></span>${ocrText}</span>`;
@@ -2647,7 +2647,7 @@
     if (targetLangEl) targetLangEl.textContent = formattedLang;
     if (ocrStatusEl) {
       ocrStatusEl.innerHTML = isOcr
-        ? '<span class="meta-pill ocr">PDF Scan</span>'
+        ? '<span class="meta-pill ocr">Quét OCR</span>'
         : '<span class="meta-pill digital">PDF Số</span>';
     }
     if (btnReprocess) {
