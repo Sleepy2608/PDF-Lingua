@@ -1852,26 +1852,12 @@
     const isEn = isEnLanguage();
     const isOcr = Boolean(doc.is_ocr_used);
     const procStatus = String(doc.processing_status || '').toUpperCase();
-    const errTooltip = doc.latest_error_message
-      ? escapeHtml(doc.latest_error_message)
-      : (isEn ? 'Processing was cancelled by user' : 'Người dùng đã hủy tác vụ xử lý');
-
-    let ocrBadgeHtml = '';
-    if (procStatus === 'CANCELLED') {
-      const cancelLabel = isEn ? 'Cancelled' : 'Đã hủy';
-      ocrBadgeHtml = `<span class="doc-method-badge doc-method-cancelled" title="${errTooltip}"><span class="doc-method-dot"></span>${cancelLabel}</span>`;
-    } else if (procStatus === 'FAILED') {
-      const failedLabel = isEn ? 'Failed' : 'Thất bại';
-      ocrBadgeHtml = `<span class="doc-method-badge doc-method-failed" title="${errTooltip}"><span class="doc-method-dot"></span>${failedLabel}</span>`;
-    } else if (procStatus === 'PROCESSING') {
-      const procLabel = isEn ? 'Processing' : 'Đang xử lý';
-      ocrBadgeHtml = `<span class="doc-method-badge doc-method-processing"><span class="doc-method-dot"></span>${procLabel}</span>`;
-    } else {
-      const ocrText = isOcr ? (isEn ? 'OCR Scan' : 'Quét OCR') : (isEn ? 'Digital PDF' : 'PDF Số');
-      ocrBadgeHtml = isOcr
-        ? `<span class="doc-method-badge doc-method-ocr"><span class="doc-method-dot"></span>${ocrText}</span>`
-        : `<span class="doc-method-badge doc-method-digital"><span class="doc-method-dot"></span>${ocrText}</span>`;
-    }
+    // Cột Phương thức luôn hiển thị đúng phương thức thực tế của tài liệu (PDF Số / PDF Scan),
+    // không thay bằng trạng thái Đã hủy (trạng thái hủy chỉ hiển thị ở Lịch sử xử lý là FAILED).
+    const ocrText = isOcr ? (isEn ? 'PDF Scan' : 'PDF Scan') : (isEn ? 'Digital PDF' : 'PDF Số');
+    const ocrBadgeHtml = isOcr
+      ? `<span class="doc-method-badge doc-method-ocr"><span class="doc-method-dot"></span>${ocrText}</span>`
+      : `<span class="doc-method-badge doc-method-digital"><span class="doc-method-dot"></span>${ocrText}</span>`;
 
     const formattedDate = formatDate(doc.created_at) || '--';
     const rowNumber = typeof index === 'number' ? index + 1 : 1;
@@ -2546,7 +2532,6 @@
     const pageCountEl = document.getElementById('docDetailPageCount');
     const targetLangEl = document.getElementById('docDetailTargetLang');
     const ocrStatusEl = document.getElementById('docDetailOcrStatus');
-    const procStatusEl = document.getElementById('docDetailProcessingStatus');
     const createdAtEl = document.getElementById('docDetailCreatedAt');
     const btnDownload = document.getElementById('btnDocDetailDownload');
     const btnDelete = document.getElementById('btnDocDetailDelete');
@@ -2560,7 +2545,6 @@
     if (pageCountEl) pageCountEl.textContent = '---';
     if (targetLangEl) targetLangEl.textContent = '---';
     if (ocrStatusEl) ocrStatusEl.innerHTML = '---';
-    if (procStatusEl) procStatusEl.innerHTML = '---';
     if (createdAtEl) createdAtEl.textContent = '---';
     if (btnDownload && btnDownload.dataset) delete btnDownload.dataset.docId;
     if (btnDelete && btnDelete.dataset) delete btnDelete.dataset.docId;
@@ -2581,7 +2565,6 @@
     const formattedLang = formatTargetLang(docData.target_lang);
     const isOcr = Boolean(docData.is_ocr_used);
     const procStatus = String(docData.processing_status || '').toUpperCase();
-    const errReason = docData.latest_error_message ? escapeHtml(docData.latest_error_message) : '';
     const formattedDate = formatDate(docData.created_at) || '---';
 
     const heroFilenameEl = document.getElementById('docDetailHeroFilename');
@@ -2592,7 +2575,6 @@
     const pageCountEl = document.getElementById('docDetailPageCount');
     const targetLangEl = document.getElementById('docDetailTargetLang');
     const ocrStatusEl = document.getElementById('docDetailOcrStatus');
-    const procStatusEl = document.getElementById('docDetailProcessingStatus');
     const createdAtEl = document.getElementById('docDetailCreatedAt');
     const btnDownload = document.getElementById('btnDocDetailDownload');
     const btnDelete = document.getElementById('btnDocDetailDelete');
@@ -2607,19 +2589,8 @@
     if (targetLangEl) targetLangEl.textContent = formattedLang;
     if (ocrStatusEl) {
       ocrStatusEl.innerHTML = isOcr
-        ? '<span class="meta-pill ocr">Quét OCR</span>'
+        ? '<span class="meta-pill ocr">PDF Scan</span>'
         : '<span class="meta-pill digital">PDF Số</span>';
-    }
-    if (procStatusEl) {
-      if (procStatus === 'CANCELLED') {
-        procStatusEl.innerHTML = `<span class="doc-method-badge doc-method-cancelled"><span class="doc-method-dot"></span>Đã hủy</span>${errReason ? `<div class="text-muted" style="font-size:0.78rem;margin-top:4px;">${errReason}</div>` : ''}`;
-      } else if (procStatus === 'FAILED') {
-        procStatusEl.innerHTML = `<span class="doc-method-badge doc-method-failed"><span class="doc-method-dot"></span>Thất bại</span>${errReason ? `<div class="text-muted" style="font-size:0.78rem;margin-top:4px;">${errReason}</div>` : ''}`;
-      } else if (procStatus === 'PROCESSING') {
-        procStatusEl.innerHTML = '<span class="doc-method-badge doc-method-processing"><span class="doc-method-dot"></span>Đang xử lý</span>';
-      } else {
-        procStatusEl.innerHTML = '<span class="status-pill active history-status-pill-success"><span class="status-dot"></span>Thành công</span>';
-      }
     }
     if (btnReprocess) {
       btnReprocess.style.display = (procStatus === 'CANCELLED' || procStatus === 'FAILED') ? 'inline-flex' : 'none';

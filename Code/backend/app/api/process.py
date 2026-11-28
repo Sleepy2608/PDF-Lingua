@@ -664,9 +664,23 @@ async def create_processing_job(
     file_size_bytes = len(content)
     file_size_mb = round(file_size_bytes / (1024 * 1024), 2)
 
+    # Xác định nhanh phương thức thực tế của tài liệu (PDF Số vs PDF Scan/OCR) từ text layer
+    # trước khi lưu Document để dù người dùng hủy tác vụ giữa chừng, cột Phương thức vẫn chính xác
+    # và không bị ghi đè hay thay đổi.
+    initial_is_ocr_used = False
+    try:
+        doc_cls = pdf_service.classify_document(
+            tmp_path,
+            max_pages=max_allowed_pages,
+            selected_pages=selected_pages,
+        )
+        initial_is_ocr_used = doc_cls.get("document_type") != "digital"
+    except Exception:
+        initial_is_ocr_used = False
+
     # Lưu sẵn bản ghi Document & tệp PDF vật lý ngay khi tệp hợp lệ cho người dùng đã đăng nhập
     # để đảm bảo nếu tác vụ bị hủy hoặc thất bại giữa chừng, tài liệu vẫn hiển thị trong "Tài liệu của tôi"
-    # và lịch sử xử lý (FAILED) vẫn gắn được với document_id hợp lệ.
+    # với đúng phương thức thực tế và lịch sử xử lý (FAILED) vẫn gắn được với document_id hợp lệ.
     persisted_document_id: Optional[int] = None
     if authenticated_user_id is not None:
         doc_session = SessionLocal()
@@ -684,7 +698,7 @@ async def create_processing_job(
                 file_size_bytes=file_size_bytes,
                 page_count=effective_page_count,
                 target_lang=target_lang,
-                is_ocr_used=False,
+                is_ocr_used=initial_is_ocr_used,
             )
             doc_session.add(doc_record)
             doc_session.commit()
