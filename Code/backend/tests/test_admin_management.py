@@ -1023,6 +1023,126 @@ def test_admin_update_feedback_status_notes_and_field_guardrails(admin_test_env)
     assert res_404.json()["error_code"] == "NOT_FOUND"
 
 
+def test_end_to_end_contact_submission_to_admin_console_lifecycle(admin_test_env):
+    """
+    End-to-end integration test across Contact Feedback API and Admin Moderation API:
+    Guest & authenticated users submit via POST /api/process/feedback -> RBAC blocks
+    non-admins -> Admin lists, filters, inspects detail, and updates status/admin_notes.
+    """
+    free_user = admin_test_env["free"]
+    pro_user = admin_test_env["pro"]
+    free_headers = {"Authorization": f"Bearer {admin_test_env['free_token']}"}
+    pro_headers = {"Authorization": f"Bearer {admin_test_env['pro_token']}"}
+    admin_headers = {"Authorization": f"Bearer {admin_test_env['admin_token']}"}
 
+    # 1. Guest submits bug report (no token) -> stored with user_id=None, status=pending
+    res_guest_submit = client.post(
+        "/api/process/feedback",
+        json={
+            "name": "Khách Báo Lỗi",
+            "email": "guest_e2e@example.org",
+            "topic": "bug",
+            "message": "Trang PDF scan bị nghiêng nhẹ chưa tự căn chỉnh ở trang 2.",
+        },
+    )
+    assert res_guest_submit.status_code == 200
+    guest_fb_id = res_guest_submit.json()["data"]["id"]
+    assert res_guest_submit.json()["data"]["user_id"] is None
+    assert res_guest_submit.json()["data"]["status"] == "pending"
 
+    # 2. Authenticated Free & Pro users submit feedback -> linked to exact user_id
+    res_free_submit = client.post(
+        "/api/process/feedback",
+        json={
+            "name": "Nguyễn Văn Free",
+            "email": "free_user@example.com",
+            "topic": "feature",
+            "message": "Đề xuất lưu lịch sử từ khóa tra cứu nhanh trong tài liệu.",
+        },
+        headers=free_headers,
+    )
+    assert res_free_submit.status_code == 200
+    free_fb_id = res_free_submit.json()["data"]["id"]
+    assert res_free_submit.json()["data"]["user_id"] == free_user.id
+
+    res_pro_submit = client.post(
+        "/api/process/feedback",
+        json={
+            "name": "Trần Thị Pro",
+            "email": "pro_vip@example.com",
+            "topic": "support",
+            "message": "Cần hỗ trợ xuất biên lai thanh toán gói Pro theo năm.",
+        },
+        headers=pro_headers,
+    )
+    assert res_pro_submit.status_code == 200
+    pro_fb_id = res_pro_submit.json()["data"]["id"]
+    assert res_pro_submit.json()["data"]["user_id"] == pro_user.id
+
+    # 3. Invalid submission does not create extra records
+    res_invalid = client.post(
+        "/api/process/feedback",
+        json={"name": "Lỗi", "email": "bad-email", "topic": "bug", "message": "ngắn"},
+    )
+    assert res_invalid.status_code in (400, 422)
+
+    # 4. RBAC: Guest (401), Free (403), and Pro (403) cannot read or mutate admin feedbacks
+    assert client.get("/api/admin/feedbacks").status_code == 401
+    assert client.get("/api/admin/feedbacks", headers=free_headers).status_code == 403
+    assert client.get(f"/api/admin/feedbacks/{guest_fb_id}", headers=pro_headers).status_code == 403
+    assert (
+        client.patch(
+            f"/api/admin/feedbacks/{guest_fb_id}/status",
+            json={"status": "resolved"},
+            headers=pro_headers,
+        ).status_code
+        == 403
+    )
+
+    # 5. Admin lists paginated records and filters by topic/search
+    res_page1 = client.get("/api/admin/feedbacks?page=1&limit=2", headers=admin_headers)
+    assert res_page1.status_code == 200
+    p1_data = res_page1.json()["data"]
+    assert p1_data["total_count"] == 3
+    assert p1_data["total_pages"] == 2
+    assert p1_data["pending_count"] == 3
+    assert len(p1_data["items"]) == 2
+
+    res_filter = client.get("/api/admin/feedbacks?topic=feature&search=từ khóa", headers=admin_headers)
+    assert res_filter.status_code == 200
+    assert res_filter.json()["data"]["total_count"] == 1
+    assert res_filter.json()["data"]["items"][0]["id"] == free_fb_id
+
+    # 6. Admin views guest & authenticated details, then updates status & admin_notes
+    res_guest_detail = client.get(f"/api/admin/feedbacks/{guest_fb_id}", headers=admin_headers)
+    assert res_guest_detail.status_code == 200
+    assert res_guest_detail.json()["data"]["user_id"] is None
+    assert res_guest_detail.json()["data"]["email"] == "guest_e2e@example.org"
+
+    res_pro_detail = client.get(f"/api/admin/feedbacks/{pro_fb_id}", headers=admin_headers)
+    assert res_pro_detail.status_code == 200
+    assert res_pro_detail.json()["data"]["user_id"] == pro_user.id
+    assert res_pro_detail.json()["data"]["user_role"] == "pro"
+
+    res_patch = client.patch(
+        f"/api/admin/feedbacks/{guest_fb_id}/status",
+        json={
+            "status": "resolved",
+            "admin_notes": "Đã tinh chỉnh ngưỡng Deskew cho trang nghiêng nhẹ.",
+        },
+        headers=admin_headers,
+    )
+    assert res_patch.status_code == 200
+    assert res_patch.json()["data"]["status"] == "resolved"
+    assert res_patch.json()["data"]["admin_notes"] == "Đã tinh chỉnh ngưỡng Deskew cho trang nghiêng nhẹ."
+
+    # 7. Summary counters reflect updated status immediately
+    res_after = client.get("/api/admin/feedbacks?status=resolved", headers=admin_headers)
+    assert res_after.status_code == 200
+    after_data = res_after.json()["data"]
+    assert after_data["total_count"] == 1
+    assert after_data["pending_count"] == 2
+    assert after_data["resolved_count"] == 1
+    assert after_data["items"][0]["id"] == guest_fb_id
+    assert after_data["items"][0]["has_admin_notes"] is True
 

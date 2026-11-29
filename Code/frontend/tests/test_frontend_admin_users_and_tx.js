@@ -877,6 +877,242 @@ test('Admin Feedback Rendering: Summary badges, Guest/Role pills, XSS escaping, 
     assert.strictEqual(env.elements.adminSection.style.display, 'none', 'Admin section closes on 403 response');
   });
 
+  await runAsyncTest('End-to-End Frontend Flow: Contact form submit (Guest & Auth) -> shared store -> Admin Console moderation', async () => {
+    const appJsSource = fs.readFileSync(path.resolve(__dirname, '../js/app.js'), 'utf8');
+    const welcomeJsSource = fs.readFileSync(path.resolve(__dirname, '../js/welcome.js'), 'utf8');
+
+    // Shared in-memory backend store simulating exact FastAPI contract
+    const feedbackStore = [];
+    let nextId = 1;
+
+    function buildSharedBackendFetch(userDirectory) {
+      return async (url, init = {}) => {
+        const method = (init.method || 'GET').toUpperCase();
+        const authHeader = (init.headers && (init.headers.Authorization || init.headers.authorization)) || '';
+        const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+        const caller = token && userDirectory[token] ? userDirectory[token] : null;
+
+        if (url.endsWith('/api/process/feedback') && method === 'POST') {
+          const payload = JSON.parse(init.body || '{}');
+          const rec = {
+            id: nextId++,
+            user_id: caller ? caller.id : null,
+            user_email: caller ? caller.email : null,
+            user_role: caller ? caller.role : null,
+            name: payload.name,
+            email: payload.email.toLowerCase(),
+            topic: payload.topic,
+            message: payload.message,
+            status: 'pending',
+            admin_notes: null,
+            created_at: '2026-11-29T10:00:00Z',
+            updated_at: '2026-11-29T10:00:00Z',
+          };
+          feedbackStore.unshift(rec);
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, data: rec }),
+          };
+        }
+
+        if (url.includes('/api/admin/feedbacks')) {
+          if (!caller) return { ok: false, status: 401, json: async () => ({ success: false, error_code: 'NOT_AUTHENTICATED' }) };
+          if (caller.role !== 'admin') return { ok: false, status: 403, json: async () => ({ success: false, error_code: 'FORBIDDEN' }) };
+
+          const statusMatch = url.match(/\/api\/admin\/feedbacks\/(\d+)\/status$/);
+          if (statusMatch && method === 'PATCH') {
+            const id = parseInt(statusMatch[1], 10);
+            const target = feedbackStore.find((f) => f.id === id);
+            const body = JSON.parse(init.body || '{}');
+            target.status = body.status;
+            target.admin_notes = body.admin_notes ? body.admin_notes.trim() : null;
+            return { ok: true, status: 200, json: async () => ({ success: true, data: target }) };
+          }
+
+          const detailMatch = url.match(/\/api\/admin\/feedbacks\/(\d+)$/);
+          if (detailMatch && method === 'GET') {
+            const id = parseInt(detailMatch[1], 10);
+            const target = feedbackStore.find((f) => f.id === id);
+            return { ok: true, status: 200, json: async () => ({ success: true, data: target }) };
+          }
+
+          const counts = { pending: 0, in_progress: 0, resolved: 0, rejected: 0 };
+          feedbackStore.forEach((f) => { counts[f.status] = (counts[f.status] || 0) + 1; });
+          const items = feedbackStore.map((f) => ({
+            id: f.id,
+            user_id: f.user_id,
+            user_role: f.user_role,
+            name: f.name,
+            email: f.email,
+            topic: f.topic,
+            message_preview: f.message.slice(0, 140),
+            status: f.status,
+            has_admin_notes: Boolean(f.admin_notes),
+            created_at: f.created_at,
+            updated_at: f.updated_at,
+          }));
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              success: true,
+              data: {
+                items,
+                total_count: items.length,
+                page: 1,
+                limit: 10,
+                total_pages: 1,
+                pending_count: counts.pending,
+                in_progress_count: counts.in_progress,
+                resolved_count: counts.resolved,
+                rejected_count: counts.rejected,
+              },
+            }),
+          };
+        }
+
+        return { ok: true, status: 200, json: async () => ({ success: true, data: {} }) };
+      };
+    }
+
+    const usersByToken = {
+      pro_tok_1: { id: 21, email: 'pro_member@example.com', full_name: 'Nguyễn Pro', role: 'pro' },
+      admin_token_xyz: { id: 9, email: 'admin@gmail.com', full_name: 'Admin', role: 'admin' },
+    };
+    const sharedFetch = buildSharedBackendFetch(usersByToken);
+
+    // 1. Guest submits from Welcome page (rapid double submit creates strictly 1 record)
+    const wlEls = {
+      legalModalOverlay: new MockElement('legalModalOverlay'),
+      feedbackForm: new MockElement('feedbackForm', 'form'),
+      feedbackName: new MockElement('feedbackName', 'input'),
+      feedbackEmail: new MockElement('feedbackEmail', 'input'),
+      feedbackTopic: new MockElement('feedbackTopic', 'select'),
+      feedbackMessage: new MockElement('feedbackMessage', 'textarea'),
+      feedbackFormAlert: new MockElement('feedbackFormAlert'),
+      btnSubmitFeedback: new MockElement('btnSubmitFeedback', 'button'),
+      toastContainer: new MockElement('toastContainer'),
+    };
+    wlEls.legalModalOverlay.querySelector = () => null;
+    wlEls.feedbackForm.reset = () => { wlEls.feedbackMessage.value = ''; };
+    const wlDoc = {
+      readyState: 'complete',
+      documentElement: new MockElement('html'),
+      body: new MockElement('body'),
+      addEventListener: () => {},
+      getElementById: (id) => wlEls[id] || null,
+      querySelectorAll: () => [],
+      createElement: (tag) => new MockElement('', tag),
+    };
+    const wlWin = {
+      location: { protocol: 'http:', port: '8000', hostname: 'localhost' },
+      innerWidth: 1280,
+      scrollY: 0,
+      localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      addEventListener: () => {},
+      matchMedia: () => ({ matches: true }),
+      document: wlDoc,
+    };
+    vm.runInNewContext(welcomeJsSource, vm.createContext({
+      window: wlWin,
+      document: wlDoc,
+      localStorage: wlWin.localStorage,
+      sessionStorage: wlWin.sessionStorage,
+      navigator: {},
+      fetch: sharedFetch,
+      console,
+      setTimeout: (fn) => fn(),
+      clearTimeout: () => {},
+    }));
+
+    wlEls.feedbackName.value = 'Khách Welcome';
+    wlEls.feedbackEmail.value = 'welcome_guest@example.org';
+    wlEls.feedbackTopic.value = 'support';
+    wlEls.feedbackMessage.value = 'Hỏi thông tin hỗ trợ định dạng bảng học thuật.';
+    await Promise.all([
+      wlWin.pdfLinguaFeedback.submitFeedbackForm({ preventDefault: () => {} }),
+      wlWin.pdfLinguaFeedback.submitFeedbackForm({ preventDefault: () => {} }),
+    ]);
+    assert.strictEqual(feedbackStore.length, 1, 'Double click must only store 1 guest feedback');
+    assert.strictEqual(feedbackStore[0].user_id, null);
+
+    // 2. Logged-in Pro user submits bug report with HTML tag from index.html (app.js)
+    const appStore = {
+      pdfl_token: 'pro_tok_1',
+      pdfl_user: JSON.stringify(usersByToken.pro_tok_1),
+    };
+    const appEls = {
+      legalModalOverlay: new MockElement('legalModalOverlay'),
+      feedbackForm: new MockElement('feedbackForm', 'form'),
+      feedbackName: new MockElement('feedbackName', 'input'),
+      feedbackEmail: new MockElement('feedbackEmail', 'input'),
+      feedbackTopic: new MockElement('feedbackTopic', 'select'),
+      feedbackMessage: new MockElement('feedbackMessage', 'textarea'),
+      feedbackFormAlert: new MockElement('feedbackFormAlert'),
+      btnSubmitFeedback: new MockElement('btnSubmitFeedback', 'button'),
+    };
+    appEls.legalModalOverlay.querySelector = () => null;
+    appEls.legalModalOverlay.querySelectorAll = () => [];
+    appEls.feedbackForm.reset = () => { appEls.feedbackMessage.value = ''; };
+    const appListeners = {};
+    const appDoc = {
+      documentElement: new MockElement('html'),
+      body: new MockElement('body'),
+      addEventListener: (ev, fn) => { (appListeners[ev] = appListeners[ev] || []).push(fn); },
+      getElementById: (id) => appEls[id] || null,
+      querySelectorAll: () => [],
+    };
+    const appStorage = { getItem: (k) => appStore[k] || null, setItem: () => {}, removeItem: () => {} };
+    const appWin = {
+      location: { protocol: 'http:', port: '8000', hostname: 'localhost' },
+      localStorage: appStorage,
+      sessionStorage: { getItem: () => null },
+      showToast: () => {},
+      addEventListener: () => {},
+      document: appDoc,
+    };
+    vm.runInNewContext(appJsSource, vm.createContext({
+      window: appWin,
+      document: appDoc,
+      localStorage: appStorage,
+      sessionStorage: appWin.sessionStorage,
+      fetch: sharedFetch,
+      console,
+      setTimeout: (fn) => fn(),
+      clearTimeout: () => {},
+    }));
+    (appListeners.DOMContentLoaded || []).forEach((fn) => fn());
+
+    assert.strictEqual(appEls.feedbackName.value, 'Nguyễn Pro', 'Must auto-prefill Pro user name');
+    assert.strictEqual(appEls.feedbackEmail.value, 'pro_member@example.com', 'Must auto-prefill Pro user email');
+    appEls.feedbackTopic.value = 'bug';
+    appEls.feedbackMessage.value = 'Lỗi thẻ <b>đậm</b> không khớp vị trí.';
+    await appWin.pdfLinguaFeedback.submitFeedbackForm({ preventDefault: () => {} });
+    assert.strictEqual(feedbackStore.length, 2);
+    assert.strictEqual(feedbackStore[0].user_id, 21);
+
+    // 3. Admin loads Feedback Console, inspects Pro user's bug report, and marks it resolved
+    const adminEnv = createEnv('vi');
+    adminEnv.sandbox.fetch = sharedFetch;
+    await adminEnv.admin.fetchAdminFeedbacks(1);
+
+    assert.strictEqual(adminEnv.elements.adminFbPendingBadge.textContent, 'Chờ xử lý: 2');
+    assert(adminEnv.elements.adminFbTableBody.innerHTML.includes('&lt;b&gt;đậm&lt;/b&gt;'), 'Admin table must escape HTML tags');
+    assert(adminEnv.elements.adminFbTableBody.innerHTML.includes('role-badge pro'));
+    assert(adminEnv.elements.adminFbTableBody.innerHTML.includes('fb-guest-badge'));
+
+    await adminEnv.admin.openFeedbackDetailModal(feedbackStore[0].id);
+    assert.strictEqual(adminEnv.elements.fbDetailMessage.textContent, 'Lỗi thẻ <b>đậm</b> không khớp vị trí.');
+    adminEnv.elements.fbDetailStatusSelect.value = 'resolved';
+    adminEnv.elements.fbDetailAdminNotes.value = 'Đã đồng bộ thẻ định dạng in đậm.';
+    await adminEnv.admin.saveFeedbackStatusUpdate({ preventDefault: () => {} });
+
+    assert.strictEqual(adminEnv.elements.adminFbPendingBadge.textContent, 'Chờ xử lý: 1');
+    assert.strictEqual(adminEnv.elements.adminFbResolvedBadge.textContent, 'Đã giải quyết: 1');
+  });
+
   console.log('\n================================================================');
   console.log(`SUMMARY: ${passed}/${total} tests passed (${total - passed} failed).`);
   console.log('================================================================');
