@@ -34,6 +34,8 @@ def _resolve_database_url() -> str:
         rel_path = raw_url[len("sqlite:///./") :]
         abs_path = (_backend_dir / rel_path).resolve().as_posix()
         return f"sqlite:///{abs_path}"
+    if raw_url.startswith("postgres://"):
+        raw_url = raw_url.replace("postgres://", "postgresql://", 1)
     return raw_url
 
 
