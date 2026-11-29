@@ -13,11 +13,13 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from sqlalchemy import func, or_
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import BadRequestException, NotFoundException
+from app.core.exceptions import AppException, BadRequestException, NotFoundException
 from app.models.access_log import UserAccessLog
 from app.models.document import Document
+from app.models.feedback import Feedback, FeedbackStatus, FeedbackTopic
 from app.models.processing_history import ActionType, ProcessingHistory, ProcessingStatus
 from app.models.subscription import (
     PaymentStatus,
@@ -31,6 +33,9 @@ from app.schemas.admin import (
     AdminAccessLogItem,
     AdminAccessLogListResponse,
     AdminAccessTrafficSummary,
+    AdminFeedbackDetailResponse,
+    AdminFeedbackItem,
+    AdminFeedbackListResponse,
     AdminServiceUsageStats,
     AdminStatsResponse,
     AdminTrafficDayPoint,
@@ -585,4 +590,231 @@ class AdminService:
             multi_ip_users_count=len(multi_ip_user_ids),
             traffic=traffic_summary,
         )
+
+    # ── User Feedback & Bug Report Moderation ──────────────────────────
+
+    _FEEDBACK_PREVIEW_MAX_CHARS = 140
+
+    @staticmethod
+    def _build_message_preview(message: str) -> str:
+        """Collapse whitespace and truncate long feedback messages for compact table rows."""
+        compact = " ".join((message or "").split())
+        if len(compact) <= AdminService._FEEDBACK_PREVIEW_MAX_CHARS:
+            return compact
+        return compact[: AdminService._FEEDBACK_PREVIEW_MAX_CHARS - 3].rstrip() + "..."
+
+    @staticmethod
+    def _build_feedback_detail(
+        feedback: Feedback,
+        linked_user: Optional[User] = None,
+    ) -> AdminFeedbackDetailResponse:
+        """Construct a full AdminFeedbackDetailResponse from an ORM Feedback and optional User."""
+        return AdminFeedbackDetailResponse(
+            id=feedback.id,
+            user_id=feedback.user_id,
+            user_email=linked_user.email if linked_user else None,
+            user_full_name=linked_user.full_name if linked_user else None,
+            user_role=linked_user.role if linked_user else None,
+            name=feedback.name,
+            email=feedback.email,
+            topic=feedback.topic,
+            message=feedback.message,
+            status=feedback.status,
+            admin_notes=feedback.admin_notes,
+            created_at=feedback.created_at,
+            updated_at=feedback.updated_at,
+        )
+
+    @staticmethod
+    def list_feedbacks(
+        db: Session,
+        page: int = 1,
+        limit: int = 10,
+        search: Optional[str] = None,
+        topic: Optional[str] = None,
+        status: Optional[str] = None,
+    ) -> AdminFeedbackListResponse:
+        """
+        Query paginated user feedbacks and bug reports with keyword search,
+        topic/status filtering, and global status summary counters.
+        """
+        safe_page = max(1, page)
+        safe_limit = min(max(1, limit), 100)
+
+        topic_filter: Optional[FeedbackTopic] = None
+        if topic and topic.strip() and topic.strip().lower() != "all":
+            try:
+                topic_filter = FeedbackTopic(topic.strip().lower())
+            except ValueError as exc:
+                valid_topics = ", ".join(t.value for t in FeedbackTopic)
+                raise BadRequestException(
+                    message=f"Bộ lọc chủ đề '{topic}' không hợp lệ. Chỉ chấp nhận: {valid_topics}, all.",
+                    error_code="INVALID_FEEDBACK_TOPIC",
+                ) from exc
+
+        status_filter: Optional[FeedbackStatus] = None
+        if status and status.strip() and status.strip().lower() != "all":
+            try:
+                status_filter = FeedbackStatus(status.strip().lower())
+            except ValueError as exc:
+                valid_statuses = ", ".join(s.value for s in FeedbackStatus)
+                raise BadRequestException(
+                    message=f"Bộ lọc trạng thái '{status}' không hợp lệ. Chỉ chấp nhận: {valid_statuses}, all.",
+                    error_code="INVALID_FEEDBACK_STATUS",
+                ) from exc
+
+        # Global status summary counts across all feedbacks
+        status_rows = (
+            db.query(Feedback.status, func.count(Feedback.id))
+            .group_by(Feedback.status)
+            .all()
+        )
+        status_counts: dict[str, int] = {}
+        for st_val, cnt in status_rows:
+            key = st_val.value if hasattr(st_val, "value") else str(st_val)
+            status_counts[key] = int(cnt)
+
+        query = db.query(Feedback).outerjoin(User, Feedback.user_id == User.id)
+
+        if topic_filter is not None:
+            query = query.filter(Feedback.topic == topic_filter)
+
+        if status_filter is not None:
+            query = query.filter(Feedback.status == status_filter)
+
+        if search and search.strip():
+            kw = f"%{search.strip()}%"
+            query = query.filter(
+                or_(
+                    Feedback.name.ilike(kw),
+                    Feedback.email.ilike(kw),
+                    Feedback.message.ilike(kw),
+                    Feedback.admin_notes.ilike(kw),
+                    User.email.ilike(kw),
+                    User.full_name.ilike(kw),
+                )
+            )
+
+        total_count = query.count()
+        total_pages = max(1, math.ceil(total_count / safe_limit)) if total_count > 0 else 1
+        offset = (safe_page - 1) * safe_limit
+
+        records = (
+            query.order_by(Feedback.created_at.desc(), Feedback.id.desc())
+            .offset(offset)
+            .limit(safe_limit)
+            .all()
+        )
+
+        # Batch fetch linked users to avoid N+1 queries
+        user_ids = list({fb.user_id for fb in records if fb.user_id is not None})
+        users_map: dict[int, User] = {}
+        if user_ids:
+            linked_users = db.query(User).filter(User.id.in_(user_ids)).all()
+            users_map = {u.id: u for u in linked_users}
+
+        items: list[AdminFeedbackItem] = []
+        for fb in records:
+            linked_user = users_map.get(fb.user_id) if fb.user_id is not None else None
+            items.append(
+                AdminFeedbackItem(
+                    id=fb.id,
+                    user_id=fb.user_id,
+                    user_role=linked_user.role if linked_user else None,
+                    name=fb.name,
+                    email=fb.email,
+                    topic=fb.topic,
+                    message_preview=AdminService._build_message_preview(fb.message),
+                    status=fb.status,
+                    has_admin_notes=bool(fb.admin_notes and fb.admin_notes.strip()),
+                    created_at=fb.created_at,
+                    updated_at=fb.updated_at,
+                )
+            )
+
+        return AdminFeedbackListResponse(
+            items=items,
+            total_count=total_count,
+            page=safe_page,
+            limit=safe_limit,
+            total_pages=total_pages,
+            pending_count=status_counts.get(FeedbackStatus.PENDING.value, 0),
+            in_progress_count=status_counts.get(FeedbackStatus.IN_PROGRESS.value, 0),
+            resolved_count=status_counts.get(FeedbackStatus.RESOLVED.value, 0),
+            rejected_count=status_counts.get(FeedbackStatus.REJECTED.value, 0),
+        )
+
+    @staticmethod
+    def get_feedback_by_id(
+        db: Session,
+        feedback_id: int,
+    ) -> AdminFeedbackDetailResponse:
+        """Retrieve complete details of a single feedback record by ID."""
+        feedback = db.query(Feedback).filter(Feedback.id == feedback_id).first()
+        if not feedback:
+            raise NotFoundException(
+                message=f"Không tìm thấy phản hồi với ID {feedback_id}.",
+                details={"feedback_id": feedback_id},
+            )
+
+        linked_user = (
+            feedback.user
+            or (db.query(User).filter(User.id == feedback.user_id).first() if feedback.user_id else None)
+        )
+        return AdminService._build_feedback_detail(feedback=feedback, linked_user=linked_user)
+
+    @staticmethod
+    def update_feedback_status(
+        db: Session,
+        feedback_id: int,
+        new_status: FeedbackStatus,
+        admin_notes: Optional[str] = None,
+        update_admin_notes: bool = False,
+    ) -> AdminFeedbackDetailResponse:
+        """
+        Update moderation status and optional internal notes of a feedback record.
+
+        Strictly mutates only `status`, `admin_notes` (when explicitly provided),
+        and `updated_at`; user-submitted fields remain immutable.
+        """
+        if not isinstance(new_status, FeedbackStatus):
+            try:
+                new_status = FeedbackStatus(str(new_status).strip().lower())
+            except ValueError as exc:
+                valid_statuses = ", ".join(s.value for s in FeedbackStatus)
+                raise BadRequestException(
+                    message=f"Trạng thái phản hồi '{new_status}' không hợp lệ. Chỉ chấp nhận: {valid_statuses}.",
+                    error_code="INVALID_FEEDBACK_STATUS",
+                ) from exc
+
+        feedback = db.query(Feedback).filter(Feedback.id == feedback_id).first()
+        if not feedback:
+            raise NotFoundException(
+                message=f"Không tìm thấy phản hồi với ID {feedback_id}.",
+                details={"feedback_id": feedback_id},
+            )
+
+        feedback.status = new_status
+        if update_admin_notes:
+            cleaned_notes = admin_notes.strip() if admin_notes is not None else None
+            feedback.admin_notes = cleaned_notes if cleaned_notes else None
+        feedback.updated_at = datetime.now(timezone.utc)
+
+        try:
+            db.commit()
+            db.refresh(feedback)
+        except SQLAlchemyError as exc:
+            db.rollback()
+            raise AppException(
+                message="Lỗi cơ sở dữ liệu khi cập nhật trạng thái phản hồi. Vui lòng thử lại sau.",
+                status_code=500,
+                error_code="DATABASE_ERROR",
+                details=None,
+            ) from exc
+
+        linked_user = (
+            feedback.user
+            or (db.query(User).filter(User.id == feedback.user_id).first() if feedback.user_id else None)
+        )
+        return AdminService._build_feedback_detail(feedback=feedback, linked_user=linked_user)
 

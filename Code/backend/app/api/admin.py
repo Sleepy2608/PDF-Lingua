@@ -21,10 +21,13 @@ from app.core.logger import logger
 from app.models.user import User, UserRole
 from app.schemas.admin import (
     AdminAccessLogListResponse,
+    AdminFeedbackDetailResponse,
+    AdminFeedbackListResponse,
     AdminStatsResponse,
     AdminTransactionListResponse,
     AdminUserListItem,
     AdminUserListResponse,
+    FeedbackStatusUpdateRequest,
     UserRoleUpdateRequest,
     UserStatusUpdateRequest,
 )
@@ -271,5 +274,82 @@ async def list_access_logs(
     return ApiResponse(
         data=result,
         message=f"Lấy nhật ký truy cập thành công ({result.total_count} lượt).",
+    )
+
+
+# ── User Feedback & Bug Report Moderation ─────────────────────────
+
+@router.get("/feedbacks", response_model=ApiResponse[AdminFeedbackListResponse])
+async def list_feedbacks(
+    page: int = Query(1, ge=1, description="Page number (1-based index)."),
+    limit: int = Query(10, ge=1, le=100, description="Items per page (1 to 100)."),
+    search: Optional[str] = Query(None, description="Keyword search on sender name, email, message, or notes."),
+    topic: Optional[str] = Query(None, description="Filter by topic: bug | feature | support | other | all."),
+    status: Optional[str] = Query(None, description="Filter by status: pending | in_progress | resolved | rejected | all."),
+    current_admin: User = Depends(require_roles(UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+):
+    """
+    Retrieve paginated user feedbacks and bug reports with search and topic/status filtering.
+    """
+    logger.info(
+        f"[Admin] Admin {current_admin.email} querying feedbacks "
+        f"(page={page}, limit={limit}, search={search}, topic={topic}, status={status})."
+    )
+    result = AdminService.list_feedbacks(
+        db=db,
+        page=page,
+        limit=limit,
+        search=search,
+        topic=topic,
+        status=status,
+    )
+    return ApiResponse(
+        data=result,
+        message=f"Lấy danh sách phản hồi thành công (Trang {result.page}/{result.total_pages}).",
+    )
+
+
+@router.get("/feedbacks/{feedback_id}", response_model=ApiResponse[AdminFeedbackDetailResponse])
+async def get_feedback_detail(
+    feedback_id: int,
+    current_admin: User = Depends(require_roles(UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+):
+    """
+    Retrieve full details of a single user feedback or bug report.
+    """
+    logger.info(f"[Admin] Admin {current_admin.email} viewing feedback ID {feedback_id}.")
+    detail = AdminService.get_feedback_by_id(db=db, feedback_id=feedback_id)
+    return ApiResponse(
+        data=detail,
+        message=f"Lấy chi tiết phản hồi #{feedback_id} thành công.",
+    )
+
+
+@router.patch("/feedbacks/{feedback_id}/status", response_model=ApiResponse[AdminFeedbackDetailResponse])
+async def update_feedback_status(
+    feedback_id: int,
+    body: FeedbackStatusUpdateRequest,
+    current_admin: User = Depends(require_roles(UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+):
+    """
+    Update processing status and optional internal administrator notes for a feedback record.
+    """
+    logger.info(
+        f"[Admin] Admin {current_admin.email} updating feedback ID {feedback_id} "
+        f"to status={body.status.value}."
+    )
+    updated = AdminService.update_feedback_status(
+        db=db,
+        feedback_id=feedback_id,
+        new_status=body.status,
+        admin_notes=body.admin_notes,
+        update_admin_notes=("admin_notes" in body.model_fields_set),
+    )
+    return ApiResponse(
+        data=updated,
+        message=f"Đã cập nhật trạng thái phản hồi #{feedback_id} thành '{updated.status.value}'.",
     )
 

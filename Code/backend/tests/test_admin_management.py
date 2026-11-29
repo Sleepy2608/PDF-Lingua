@@ -658,5 +658,371 @@ def test_admin_reject_pending_transaction_does_not_revoke_existing_active_subscr
     assert sub.cancelled_at is None
 
 
+# ==============================================================================
+# Admin Feedback & Bug Report Moderation Tests (PDFL-295 Subtask 2)
+# ==============================================================================
+
+
+def test_admin_feedbacks_rbac_blocks_guest_and_non_admin(admin_test_env):
+    """Guests (401), invalid tokens (401), locked users (403), and FREE/PRO users (403) cannot access feedback admin APIs."""
+    from app.models.feedback import Feedback, FeedbackStatus, FeedbackTopic
+
+    db_session = admin_test_env["session"]
+    fb = Feedback(
+        user_id=admin_test_env["free"].id,
+        name="Nguyễn Văn Free",
+        email="free_user@example.com",
+        topic=FeedbackTopic.BUG,
+        message="Báo cáo lỗi OCR bị sai dấu tiếng Việt.",
+        status=FeedbackStatus.PENDING,
+    )
+    db_session.add(fb)
+    db_session.commit()
+    db_session.refresh(fb)
+
+    endpoints = [
+        ("GET", "/api/admin/feedbacks", None),
+        ("GET", f"/api/admin/feedbacks/{fb.id}", None),
+        ("PATCH", f"/api/admin/feedbacks/{fb.id}/status", {"status": "resolved"}),
+    ]
+
+    # 1. Guest without token -> 401
+    for method, url, payload in endpoints:
+        res = client.request(method, url, json=payload)
+        assert res.status_code == 401
+        assert res.json()["error_code"] == "NOT_AUTHENTICATED"
+
+    # 2. Invalid token -> 401
+    bad_headers = {"Authorization": "Bearer malformed_invalid_token"}
+    for method, url, payload in endpoints:
+        res = client.request(method, url, json=payload, headers=bad_headers)
+        assert res.status_code == 401
+
+    # 3. Regular FREE and PRO users -> 403 FORBIDDEN
+    for token_key in ("free_token", "pro_token"):
+        user_headers = {"Authorization": f"Bearer {admin_test_env[token_key]}"}
+        for method, url, payload in endpoints:
+            res = client.request(method, url, json=payload, headers=user_headers)
+            assert res.status_code == 403
+            assert res.json()["error_code"] == "FORBIDDEN"
+
+    # 4. Locked user -> 403 ACCOUNT_INACTIVE
+    locked_headers = {"Authorization": f"Bearer {admin_test_env['locked_token']}"}
+    for method, url, payload in endpoints:
+        res = client.request(method, url, json=payload, headers=locked_headers)
+        assert res.status_code == 403
+        assert res.json()["error_code"] == "ACCOUNT_INACTIVE"
+
+
+def test_admin_list_feedbacks_empty_state(admin_test_env):
+    """Listing feedbacks when database has zero feedback records returns clean pagination metadata."""
+    admin_headers = {"Authorization": f"Bearer {admin_test_env['admin_token']}"}
+
+    res = client.get("/api/admin/feedbacks?page=1&limit=10", headers=admin_headers)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["success"] is True
+
+    data = body["data"]
+    assert data["items"] == []
+    assert data["total_count"] == 0
+    assert data["page"] == 1
+    assert data["limit"] == 10
+    assert data["total_pages"] == 1
+    assert data["pending_count"] == 0
+    assert data["in_progress_count"] == 0
+    assert data["resolved_count"] == 0
+    assert data["rejected_count"] == 0
+
+
+def test_admin_list_feedbacks_pagination_search_and_filters(admin_test_env):
+    """Admin queries paginated feedbacks with keyword search, topic/status filters, and compact message previews."""
+    from datetime import timedelta
+
+    from app.models.feedback import Feedback, FeedbackStatus, FeedbackTopic
+
+    db_session = admin_test_env["session"]
+    free_user = admin_test_env["free"]
+    pro_user = admin_test_env["pro"]
+    admin_headers = {"Authorization": f"Bearer {admin_test_env['admin_token']}"}
+
+    base_time = datetime(2026, 11, 29, 8, 0, tzinfo=timezone.utc)
+    long_bug_message = (
+        "Lỗi trích xuất bảng biểu phức tạp trên tệp PDF scan 300 DPI: "
+        + ("dòng văn bản bị lệch cột khi xuất sang định dạng DOCX " * 5)
+    )
+
+    records = [
+        Feedback(
+            user_id=free_user.id,
+            name="Nguyễn Văn Free",
+            email="free_user@example.com",
+            topic=FeedbackTopic.BUG,
+            message=long_bug_message,
+            status=FeedbackStatus.PENDING,
+            created_at=base_time,
+            updated_at=base_time,
+        ),
+        Feedback(
+            user_id=pro_user.id,
+            name="Trần Thị Pro",
+            email="pro_vip@example.com",
+            topic=FeedbackTopic.FEATURE,
+            message="Đề xuất thêm chế độ dịch thuật ngữ chuyên ngành y khoa.",
+            status=FeedbackStatus.IN_PROGRESS,
+            admin_notes="Đang khảo sát bộ từ điển thuật ngữ",
+            created_at=base_time + timedelta(minutes=5),
+            updated_at=base_time + timedelta(minutes=5),
+        ),
+        Feedback(
+            user_id=None,
+            name="Khách Vãng Lai",
+            email="visitor_guest@example.org",
+            topic=FeedbackTopic.SUPPORT,
+            message="Cần hướng dẫn thanh toán nâng cấp tài khoản qua mã VietQR.",
+            status=FeedbackStatus.RESOLVED,
+            admin_notes="Đã phản hồi qua email hỗ trợ",
+            created_at=base_time + timedelta(minutes=10),
+            updated_at=base_time + timedelta(minutes=10),
+        ),
+        Feedback(
+            user_id=None,
+            name="Người Gửi Khác",
+            email="other_sender@example.net",
+            topic=FeedbackTopic.OTHER,
+            message="Giao diện trang chào mừng hiển thị rất trực quan.",
+            status=FeedbackStatus.REJECTED,
+            created_at=base_time + timedelta(minutes=15),
+            updated_at=base_time + timedelta(minutes=15),
+        ),
+    ]
+    db_session.add_all(records)
+    db_session.commit()
+
+    # 1. Pagination page 1 & page 2 (ordered newest first)
+    res_p1 = client.get("/api/admin/feedbacks?page=1&limit=2", headers=admin_headers)
+    assert res_p1.status_code == 200
+    p1 = res_p1.json()["data"]
+    assert p1["total_count"] == 4
+    assert p1["total_pages"] == 2
+    assert p1["page"] == 1
+    assert p1["limit"] == 2
+    assert len(p1["items"]) == 2
+    assert p1["pending_count"] == 1
+    assert p1["in_progress_count"] == 1
+    assert p1["resolved_count"] == 1
+    assert p1["rejected_count"] == 1
+    assert [item["topic"] for item in p1["items"]] == ["other", "support"]
+    # Guest row preserves user_id=None and user_role=None
+    assert p1["items"][0]["user_id"] is None
+    assert p1["items"][0]["user_role"] is None
+    assert p1["items"][1]["has_admin_notes"] is True
+
+    res_p2 = client.get("/api/admin/feedbacks?page=2&limit=2", headers=admin_headers)
+    assert res_p2.status_code == 200
+    p2 = res_p2.json()["data"]
+    assert p2["page"] == 2
+    assert len(p2["items"]) == 2
+    assert [item["topic"] for item in p2["items"]] == ["feature", "bug"]
+    assert p2["items"][0]["user_role"] == "pro"
+    assert p2["items"][1]["user_role"] == "free"
+    # List items return compact message_preview and omit full message/admin_notes blobs
+    bug_item = p2["items"][1]
+    assert "message" not in bug_item
+    assert "admin_notes" not in bug_item
+    assert bug_item["message_preview"].endswith("...")
+    assert len(bug_item["message_preview"]) <= 140
+
+    # 2. Filter by topic
+    res_bug = client.get("/api/admin/feedbacks?topic=bug", headers=admin_headers)
+    assert res_bug.status_code == 200
+    assert res_bug.json()["data"]["total_count"] == 1
+    assert res_bug.json()["data"]["items"][0]["email"] == "free_user@example.com"
+
+    # 3. Filter by status
+    res_resolved = client.get("/api/admin/feedbacks?status=resolved", headers=admin_headers)
+    assert res_resolved.status_code == 200
+    assert res_resolved.json()["data"]["total_count"] == 1
+    assert res_resolved.json()["data"]["items"][0]["email"] == "visitor_guest@example.org"
+
+    # 4. Keyword search across message, guest email, and admin_notes
+    res_search_msg = client.get("/api/admin/feedbacks?search=VietQR", headers=admin_headers)
+    assert res_search_msg.status_code == 200
+    assert res_search_msg.json()["data"]["total_count"] == 1
+    assert res_search_msg.json()["data"]["items"][0]["name"] == "Khách Vãng Lai"
+
+    res_search_notes = client.get("/api/admin/feedbacks?search=từ điển thuật ngữ", headers=admin_headers)
+    assert res_search_notes.status_code == 200
+    assert res_search_notes.json()["data"]["total_count"] == 1
+    assert res_search_notes.json()["data"]["items"][0]["topic"] == "feature"
+
+    # 5. Invalid topic or status filter rejected with 400
+    res_bad_topic = client.get("/api/admin/feedbacks?topic=invalid_topic", headers=admin_headers)
+    assert res_bad_topic.status_code == 400
+    assert res_bad_topic.json()["error_code"] == "INVALID_FEEDBACK_TOPIC"
+
+    res_bad_status = client.get("/api/admin/feedbacks?status=invalid_status", headers=admin_headers)
+    assert res_bad_status.status_code == 400
+    assert res_bad_status.json()["error_code"] == "INVALID_FEEDBACK_STATUS"
+
+
+def test_admin_get_feedback_detail_and_not_found(admin_test_env):
+    """Admin retrieves full feedback details for both authenticated and guest senders; missing ID returns 404."""
+    from app.models.feedback import Feedback, FeedbackStatus, FeedbackTopic
+
+    db_session = admin_test_env["session"]
+    pro_user = admin_test_env["pro"]
+    admin_headers = {"Authorization": f"Bearer {admin_test_env['admin_token']}"}
+
+    full_text = "Nội dung chi tiết báo cáo lỗi rất dài: " + ("chi tiết bước tái hiện lỗi " * 12)
+    fb_auth = Feedback(
+        user_id=pro_user.id,
+        name="Liên Hệ Pro",
+        email="contact_pro@example.com",
+        topic=FeedbackTopic.BUG,
+        message=full_text,
+        status=FeedbackStatus.PENDING,
+    )
+    fb_guest = Feedback(
+        user_id=None,
+        name="Khách Ẩn Danh",
+        email="anon@example.com",
+        topic=FeedbackTopic.SUPPORT,
+        message="Câu hỏi hỗ trợ từ khách vãng lai.",
+        status=FeedbackStatus.PENDING,
+    )
+    db_session.add_all([fb_auth, fb_guest])
+    db_session.commit()
+    db_session.refresh(fb_auth)
+    db_session.refresh(fb_guest)
+
+    # 1. Authenticated user's feedback detail includes full message & linked account info
+    res_detail = client.get(f"/api/admin/feedbacks/{fb_auth.id}", headers=admin_headers)
+    assert res_detail.status_code == 200
+    detail = res_detail.json()["data"]
+    assert detail["id"] == fb_auth.id
+    assert detail["user_id"] == pro_user.id
+    assert detail["user_email"] == pro_user.email
+    assert detail["user_full_name"] == pro_user.full_name
+    assert detail["user_role"] == "pro"
+    assert detail["name"] == "Liên Hệ Pro"
+    assert detail["email"] == "contact_pro@example.com"
+    assert detail["message"] == full_text
+    assert detail["status"] == "pending"
+    assert detail["admin_notes"] is None
+
+    # 2. Guest feedback detail has user_* fields set to None
+    res_guest_detail = client.get(f"/api/admin/feedbacks/{fb_guest.id}", headers=admin_headers)
+    assert res_guest_detail.status_code == 200
+    guest_detail = res_guest_detail.json()["data"]
+    assert guest_detail["user_id"] is None
+    assert guest_detail["user_email"] is None
+    assert guest_detail["user_role"] is None
+
+    # 3. Non-existent feedback ID returns 404 NOT_FOUND
+    res_404 = client.get("/api/admin/feedbacks/99999", headers=admin_headers)
+    assert res_404.status_code == 404
+    assert res_404.json()["error_code"] == "NOT_FOUND"
+
+
+def test_admin_update_feedback_status_notes_and_field_guardrails(admin_test_env):
+    """
+    Admin updates status and internal notes cleanly; invalid status, missing ID, and
+    attempts to mutate out-of-scope fields (message, email, name, topic, user_id) are rejected.
+    """
+    from app.models.feedback import Feedback, FeedbackStatus, FeedbackTopic
+
+    db_session = admin_test_env["session"]
+    free_user = admin_test_env["free"]
+    admin_headers = {"Authorization": f"Bearer {admin_test_env['admin_token']}"}
+
+    fb = Feedback(
+        user_id=free_user.id,
+        name="Nguyễn Văn Free",
+        email="free_user@example.com",
+        topic=FeedbackTopic.BUG,
+        message="Bản dịch tiếng Pháp bị thiếu đoạn cuối trang 3.",
+        status=FeedbackStatus.PENDING,
+    )
+    db_session.add(fb)
+    db_session.commit()
+    db_session.refresh(fb)
+
+    # 1. Transition pending -> in_progress with admin_notes
+    res_prog = client.patch(
+        f"/api/admin/feedbacks/{fb.id}/status",
+        json={"status": "in_progress", "admin_notes": "  Đang kiểm tra pipeline dịch trang 3  "},
+        headers=admin_headers,
+    )
+    assert res_prog.status_code == 200
+    prog_data = res_prog.json()["data"]
+    assert prog_data["status"] == "in_progress"
+    assert prog_data["admin_notes"] == "Đang kiểm tra pipeline dịch trang 3"
+
+    # 2. Transition in_progress -> resolved WITHOUT sending admin_notes preserves existing notes
+    res_resolved = client.patch(
+        f"/api/admin/feedbacks/{fb.id}/status",
+        json={"status": "resolved"},
+        headers=admin_headers,
+    )
+    assert res_resolved.status_code == 200
+    resolved_data = res_resolved.json()["data"]
+    assert resolved_data["status"] == "resolved"
+    assert resolved_data["admin_notes"] == "Đang kiểm tra pipeline dịch trang 3"
+
+    # 3. Explicitly clearing admin_notes with empty/whitespace string sets it to None
+    res_clear_notes = client.patch(
+        f"/api/admin/feedbacks/{fb.id}/status",
+        json={"status": "resolved", "admin_notes": "   "},
+        headers=admin_headers,
+    )
+    assert res_clear_notes.status_code == 200
+    assert res_clear_notes.json()["data"]["admin_notes"] is None
+
+    # 4. Invalid status value is rejected (422 VALIDATION_ERROR)
+    res_invalid_status = client.patch(
+        f"/api/admin/feedbacks/{fb.id}/status",
+        json={"status": "archived_unknown"},
+        headers=admin_headers,
+    )
+    assert res_invalid_status.status_code == 422
+    assert res_invalid_status.json()["error_code"] == "VALIDATION_ERROR"
+
+    # 5. Attempting to update out-of-scope fields (message, email, name, topic, user_id) is rejected (422)
+    for forbidden_payload in [
+        {"status": "rejected", "message": "Nội dung đã bị chỉnh sửa trái phép"},
+        {"status": "rejected", "email": "tampered@example.com"},
+        {"status": "rejected", "name": "Tên giả mạo"},
+        {"status": "rejected", "topic": "other"},
+        {"status": "rejected", "user_id": 999},
+    ]:
+        res_extra = client.patch(
+            f"/api/admin/feedbacks/{fb.id}/status",
+            json=forbidden_payload,
+            headers=admin_headers,
+        )
+        assert res_extra.status_code == 422
+        assert res_extra.json()["error_code"] == "VALIDATION_ERROR"
+
+    # Verify original user-submitted fields remain completely untouched in DB
+    db_session.refresh(fb)
+    assert fb.name == "Nguyễn Văn Free"
+    assert fb.email == "free_user@example.com"
+    assert fb.topic == FeedbackTopic.BUG
+    assert fb.message == "Bản dịch tiếng Pháp bị thiếu đoạn cuối trang 3."
+    assert fb.user_id == free_user.id
+    assert fb.status == FeedbackStatus.RESOLVED
+
+    # 6. Updating non-existent feedback ID returns 404 NOT_FOUND
+    res_404 = client.patch(
+        "/api/admin/feedbacks/99999/status",
+        json={"status": "rejected"},
+        headers=admin_headers,
+    )
+    assert res_404.status_code == 404
+    assert res_404.json()["error_code"] == "NOT_FOUND"
+
+
+
 
 
