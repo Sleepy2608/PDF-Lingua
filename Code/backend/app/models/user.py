@@ -70,7 +70,7 @@ class User(Base):
 
     # ── Authorisation ─────────────────────────────────────────────────────────
     role: Mapped[UserRole] = mapped_column(
-        Enum(UserRole, name="user_role"),
+        Enum(UserRole, name="user_role", values_callable=lambda obj: [e.value for e in obj]),
         nullable=False,
         default=UserRole.FREE,
         server_default=UserRole.FREE.value,
