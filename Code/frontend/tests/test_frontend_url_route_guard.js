@@ -61,6 +61,7 @@ function createEnvironment(role = null, token = null) {
     sideNavAdminUsers: new MockElement('sideNavAdminUsers'),
     sideNavAdminAccessLogs: new MockElement('sideNavAdminAccessLogs'),
     sideNavAdminTransactions: new MockElement('sideNavAdminTransactions'),
+    sideNavAdminFeedbacks: new MockElement('sideNavAdminFeedbacks'),
     sideNavAiCopilot: new MockElement('sideNavAiCopilot'),
     sideNavAiSummarize: new MockElement('sideNavAiSummarize'),
     sideNavPricing: new MockElement('sideNavPricing'),
@@ -184,6 +185,27 @@ console.log('Running Frontend URL Route Guard Tests...');
   assert.strictEqual(elements.adminSection.style.display, 'block', 'Admin section must be shown for admin user');
   assert.strictEqual(toasts.length, 0, 'No warning toast should be shown for admin');
   console.log('  PASS: Admin user with token successfully accesses admin subview');
+}
+
+// 6. Guest & Pro users rejected from #admin-feedbacks; Admin navigates to feedbacks tab cleanly
+{
+  const guestEnv = createEnvironment(null, null);
+  guestEnv.context.window.location.hash = '#admin-feedbacks';
+  guestEnv.context.window.PDFLinguaSidebar.enforceAdminUrlRouteGuard();
+  assert.strictEqual(guestEnv.elements.adminSection.style.display, 'none', 'Guest blocked from #admin-feedbacks');
+  assert(guestEnv.historyCalls.includes('#translate'), 'Guest hash reset to #translate');
+
+  const proEnv = createEnvironment('pro', 'jwt-token-pro');
+  proEnv.context.window.PDFLinguaSidebar.navigateToAdminSubView('feedbacks');
+  assert.strictEqual(proEnv.elements.adminSection.style.display, 'none', 'Pro user blocked from feedbacks subview');
+  proEnv.context.window.PDFLinguaSidebar.setActiveNav('admin-feedbacks');
+  assert.strictEqual(proEnv.elements.adminSection.style.display, 'none', 'Pro user blocked from setActiveNav admin-feedbacks');
+
+  const adminEnv = createEnvironment('admin', 'jwt-token-admin');
+  adminEnv.context.window.PDFLinguaSidebar.navigateToAdminSubView('feedbacks');
+  assert.strictEqual(adminEnv.elements.adminSection.style.display, 'block', 'Admin opens feedbacks subview');
+  assert.strictEqual(adminEnv.elements.sideNavAdminFeedbacks.classList.contains('active'), true, 'Feedbacks submenu highlighted');
+  console.log('  PASS: RBAC route guard enforced and Admin navigation verified for #admin-feedbacks');
 }
 
 console.log('All Frontend URL Route Guard Tests PASSED!');

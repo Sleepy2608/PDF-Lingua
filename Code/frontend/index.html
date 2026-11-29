@@ -291,6 +291,14 @@
                                         <span class="admin-tab-badge pending font-mono" id="adminTabPendingTxBadge" style="display: none;">0</span>
                                     </a>
                                 </li>
+                                <li role="none">
+                                    <a href="#admin-feedbacks" class="sidebar-submenu-item"
+                                        id="sideNavAdminFeedbacks" data-admin-tab="feedbacks" role="menuitem">
+                                        <span class="submenu-dot" aria-hidden="true"></span>
+                                        <span class="submenu-item-text" data-i18n="admin_tab_feedbacks">Phản hồi &amp; Báo lỗi</span>
+                                        <span class="admin-tab-badge pending font-mono" id="adminTabPendingFbBadge" style="display: none;">0</span>
+                                    </a>
+                                </li>
                             </ul>
                         </li>
                     </ul>
@@ -3670,6 +3678,129 @@
                             </div>
                         </div>
                         </div> <!-- End #adminTabTransactions -->
+
+                        <!-- TAB 5: User Feedbacks & Bug Reports Moderation -->
+                        <div class="admin-tab-panel" id="adminTabFeedbacks" role="tabpanel" style="display: none;">
+                        <div class="admin-table-card admin-fb-card" id="adminFbCard">
+                            <div class="admin-table-header">
+                                <div class="table-title-group">
+                                    <div class="table-icon-pill">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                            stroke-linejoin="round">
+                                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                                            <line x1="9" y1="9" x2="15" y2="9"></line>
+                                            <line x1="9" y1="13" x2="13" y2="13"></line>
+                                        </svg>
+                                    </div>
+                                    <div>
+                                        <h3 class="table-title" data-i18n="admin_fb_title">Phản hồi &amp; Báo cáo lỗi Người dùng</h3>
+                                        <p class="table-subtitle" data-i18n="admin_fb_subtitle">Tiếp nhận, phân loại và quản lý tiến độ xử lý góp ý, báo cáo lỗi gửi trực tiếp từ ứng dụng</p>
+                                    </div>
+                                </div>
+                                <div class="admin-tx-summary-pills" id="adminFbSummaryPills">
+                                    <span class="tx-summary-pill pending font-mono" id="adminFbPendingBadge"
+                                        data-i18n="admin_fb_pending_default">Chờ xử lý: 0</span>
+                                    <span class="fb-summary-pill in-progress font-mono" id="adminFbInProgressBadge"
+                                        data-i18n="admin_fb_in_progress_default">Đang xử lý: 0</span>
+                                    <span class="tx-summary-pill revenue font-mono" id="adminFbResolvedBadge"
+                                        data-i18n="admin_fb_resolved_default">Đã giải quyết: 0</span>
+                                    <span class="table-count-badge font-mono" id="adminFbTotalBadge"
+                                        data-i18n="admin_fb_total_default">0 phản hồi</span>
+                                </div>
+                            </div>
+
+                            <!-- Feedback Toolbar -->
+                            <div class="admin-toolbar">
+                                <div class="admin-search-wrap">
+                                    <svg class="search-icon-svg" width="15" height="15" viewBox="0 0 24 24" fill="none"
+                                        stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                        stroke-linejoin="round">
+                                        <circle cx="11" cy="11" r="8"></circle>
+                                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                                    </svg>
+                                    <input type="text" class="admin-search-input" id="adminFbSearchInput"
+                                        placeholder="Tìm theo tên, email, nội dung hoặc ghi chú xử lý..."
+                                        data-i18n-attr="placeholder:admin_fb_search_placeholder">
+                                </div>
+                                <div class="admin-filter-wrap">
+                                    <select class="admin-filter-select" id="adminFbTopicFilter" aria-label="Lọc theo chủ đề phản hồi"
+                                        data-i18n-attr="aria-label:admin_fb_topic_filter_aria">
+                                        <option value="all" data-i18n="admin_fb_filter_topic_all">Tất cả chủ đề</option>
+                                        <option value="bug" data-i18n="admin_fb_topic_bug">Báo lỗi OCR / Dịch</option>
+                                        <option value="feature" data-i18n="admin_fb_topic_feature">Đề xuất tính năng</option>
+                                        <option value="support" data-i18n="admin_fb_topic_support">Hỗ trợ sử dụng</option>
+                                        <option value="other" data-i18n="admin_fb_topic_other">Ý kiến khác</option>
+                                    </select>
+                                </div>
+                                <div class="admin-filter-wrap">
+                                    <select class="admin-filter-select" id="adminFbStatusFilter" aria-label="Lọc theo trạng thái xử lý"
+                                        data-i18n-attr="aria-label:admin_fb_status_filter_aria">
+                                        <option value="all" data-i18n="admin_fb_filter_status_all">Tất cả trạng thái</option>
+                                        <option value="pending" data-i18n="admin_fb_status_pending">Chờ xử lý</option>
+                                        <option value="in_progress" data-i18n="admin_fb_status_in_progress">Đang xử lý</option>
+                                        <option value="resolved" data-i18n="admin_fb_status_resolved">Đã giải quyết</option>
+                                        <option value="rejected" data-i18n="admin_fb_status_rejected">Đã từ chối</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Feedbacks Table -->
+                            <div class="admin-table-wrapper">
+                                <table class="admin-users-table" id="adminFbTable">
+                                    <thead>
+                                        <tr>
+                                            <th data-i18n="admin_fb_th_id">ID</th>
+                                            <th data-i18n="admin_fb_th_sender">Người gửi</th>
+                                            <th data-i18n="admin_fb_th_topic">Chủ đề</th>
+                                            <th data-i18n="admin_fb_th_preview">Nội dung tóm tắt</th>
+                                            <th data-i18n="admin_fb_th_status">Trạng thái</th>
+                                            <th data-i18n="admin_fb_th_time">Thời gian</th>
+                                            <th class="text-right" data-i18n="admin_fb_th_actions">Thao tác</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="adminFbTableBody">
+                                        <!-- Populated dynamically by admin.js -->
+                                    </tbody>
+                                </table>
+                                <div class="admin-table-empty" id="adminFbTableEmpty" style="display: none;">
+                                    <div class="empty-icon-wrap" aria-hidden="true">
+                                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                            stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                                        </svg>
+                                    </div>
+                                    <h4 class="empty-title" id="adminFbEmptyTitle" data-i18n="admin_fb_empty_title">Chưa có phản hồi hoặc báo cáo lỗi nào</h4>
+                                    <p class="empty-text" id="adminFbEmptyDesc" data-i18n="admin_fb_empty_desc">Các góp ý và báo cáo lỗi do người dùng gửi từ mục Liên hệ sẽ hiển thị tại đây để bạn theo dõi và xử lý.</p>
+                                </div>
+                            </div>
+
+                            <!-- Feedback Pagination Footer -->
+                            <div class="admin-pagination-footer" id="adminFbPagination">
+                                <div class="pagination-info font-mono" id="adminFbPaginationInfo"
+                                    data-i18n="admin_page_default">Trang 1 / 1</div>
+                                <div class="pagination-controls">
+                                    <button type="button" class="btn btn-admin-pager" id="btnAdminFbPrevPage" disabled>
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                                            stroke-linejoin="round">
+                                            <polyline points="15 18 9 12 15 6"></polyline>
+                                        </svg>
+                                        <span data-i18n="admin_btn_prev">Trước</span>
+                                    </button>
+                                    <span class="pagination-current-page font-mono" id="adminFbCurrentPageBadge">1</span>
+                                    <button type="button" class="btn btn-admin-pager" id="btnAdminFbNextPage" disabled>
+                                        <span data-i18n="admin_btn_next">Sau</span>
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                                            stroke-linejoin="round">
+                                            <polyline points="9 18 15 12 9 6"></polyline>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        </div> <!-- End #adminTabFeedbacks -->
                     </div>
                 </section>
 
@@ -3816,6 +3947,88 @@
                             data-i18n="common_cancel">Hủy bỏ</button>
                         <button type="button" class="btn btn-danger" id="btnProceedAdminConfirm"
                             data-i18n="admin_confirm_proceed">Xác nhận thực hiện</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Admin Feedback Detail & Status Moderation Modal -->
+            <div class="modal-overlay" id="adminFeedbackDetailModal" style="display: none;" role="dialog"
+                aria-modal="true" aria-labelledby="adminFbModalTitle">
+                <div class="admin-fb-modal-card">
+                    <div class="admin-fb-modal-header">
+                        <div class="admin-fb-modal-title-group">
+                            <h3 class="admin-fb-modal-title" id="adminFbModalTitle" data-i18n="admin_fb_modal_title">Chi tiết Phản hồi</h3>
+                            <span class="tx-code-chip font-mono" id="fbModalIdBadge">#0</span>
+                        </div>
+                        <button type="button" class="btn-modal-action admin-fb-modal-close" id="btnCloseAdminFbModal"
+                            aria-label="Đóng hộp thoại" data-i18n-attr="aria-label:common_close">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="18" y1="6" x2="6" y2="18"></line>
+                                <line x1="6" y1="6" x2="18" y2="18"></line>
+                            </svg>
+                        </button>
+                    </div>
+
+                    <div class="admin-fb-modal-body">
+                        <div class="admin-fb-modal-loading" id="fbModalLoading" style="display: none;"
+                            data-i18n="admin_fb_modal_loading">Đang tải chi tiết phản hồi...</div>
+
+                        <div id="fbModalBodyContent">
+                            <div class="admin-fb-meta-grid">
+                                <div class="admin-fb-meta-cell">
+                                    <div class="admin-fb-meta-label" data-i18n="admin_fb_lbl_sender">Thông tin người gửi</div>
+                                    <div class="admin-fb-sender-name" id="fbDetailSenderName">--</div>
+                                    <div class="admin-fb-sender-email font-mono" id="fbDetailSenderEmail">--</div>
+                                    <div class="admin-fb-account-meta" id="fbDetailAccountMeta">--</div>
+                                </div>
+                                <div class="admin-fb-meta-cell">
+                                    <div class="admin-fb-meta-label" data-i18n="admin_fb_lbl_classification">Phân loại &amp; Thời gian</div>
+                                    <div class="admin-fb-badges-row">
+                                        <span class="fb-topic-pill" id="fbDetailTopicBadge">--</span>
+                                        <span class="fb-status-pill pending" id="fbDetailStatusBadge"><span class="tx-status-dot"></span>--</span>
+                                    </div>
+                                    <div class="admin-fb-timestamps font-mono">
+                                        <div><span data-i18n="admin_fb_lbl_created">Gửi lúc:</span> <strong id="fbDetailCreatedAt">--</strong></div>
+                                        <div><span data-i18n="admin_fb_lbl_updated">Cập nhật:</span> <strong id="fbDetailUpdatedAt">--</strong></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="admin-fb-message-section">
+                                <div class="admin-fb-meta-label" data-i18n="admin_fb_lbl_message">Nội dung phản hồi / Báo cáo lỗi</div>
+                                <div class="admin-fb-message-box" id="fbDetailMessage">--</div>
+                            </div>
+
+                            <form class="admin-fb-update-form" id="adminFbUpdateForm" novalidate>
+                                <div class="admin-fb-form-row">
+                                    <div class="admin-fb-form-group">
+                                        <label for="fbDetailStatusSelect" data-i18n="admin_fb_lbl_update_status">Trạng thái xử lý</label>
+                                        <select class="admin-filter-select admin-fb-status-select" id="fbDetailStatusSelect">
+                                            <option value="pending" data-i18n="admin_fb_status_pending">Chờ xử lý</option>
+                                            <option value="in_progress" data-i18n="admin_fb_status_in_progress">Đang xử lý</option>
+                                            <option value="resolved" data-i18n="admin_fb_status_resolved">Đã giải quyết</option>
+                                            <option value="rejected" data-i18n="admin_fb_status_rejected">Đã từ chối</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="admin-fb-form-group">
+                                    <label for="fbDetailAdminNotes" data-i18n="admin_fb_lbl_admin_notes">Ghi chú xử lý nội bộ (Admin)</label>
+                                    <textarea class="admin-fb-notes-input" id="fbDetailAdminNotes" rows="3" maxlength="2000"
+                                        placeholder="Nhập ghi chú nguyên nhân lỗi, hướng khắc phục hoặc phản hồi nội bộ..."
+                                        data-i18n-attr="placeholder:admin_fb_notes_placeholder"></textarea>
+                                </div>
+                                <div class="form-alert" id="fbDetailModalAlert" role="alert" aria-live="polite" style="display: none;"></div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div class="admin-fb-modal-footer">
+                        <button type="button" class="btn btn-secondary" id="btnCancelAdminFbModal"
+                            data-i18n="common_close">Đóng</button>
+                        <button type="button" class="btn btn-primary" id="btnSaveAdminFbStatus">
+                            <span data-i18n="admin_fb_btn_save">Lưu cập nhật</span>
+                        </button>
                     </div>
                 </div>
             </div>

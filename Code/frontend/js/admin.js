@@ -49,6 +49,18 @@
   let lastUsersItems = null;
   let lastAccessLogsData = null;
   let lastTransactionsData = null;
+  let lastFeedbacksData = null;
+  let lastFeedbackDetailData = null;
+
+  // Feedback moderation table & detail modal state
+  let fbPage = 1;
+  let fbTotalPages = 1;
+  let fbSearch = '';
+  let fbTopicFilter = 'all';
+  let fbStatusFilter = 'all';
+  let fbSearchDebounceTimer = null;
+  let activeFeedbackId = null;
+  let isSavingFeedbackStatus = false;
 
   // ── Helper Utilities ────────────────────────────────────────────────────────
   function t(key, fallback, params) {
@@ -788,7 +800,7 @@
 
   // ── Master Loader ───────────────────────────────────────────────────────────
   function switchAdminTab(tabName) {
-    const validTabs = ['overview', 'users', 'access-logs', 'transactions'];
+    const validTabs = ['overview', 'users', 'access-logs', 'transactions', 'feedbacks'];
     const targetTab = validTabs.includes(tabName) ? tabName : 'overview';
     activeAdminTab = targetTab;
 
@@ -797,12 +809,14 @@
       users: document.getElementById('adminTabUsers'),
       'access-logs': document.getElementById('adminTabAccessLogs'),
       transactions: document.getElementById('adminTabTransactions'),
+      feedbacks: document.getElementById('adminTabFeedbacks'),
     };
     const btnMap = {
       overview: document.getElementById('sideNavAdminOverview'),
       users: document.getElementById('sideNavAdminUsers'),
       'access-logs': document.getElementById('sideNavAdminAccessLogs'),
       transactions: document.getElementById('sideNavAdminTransactions'),
+      feedbacks: document.getElementById('sideNavAdminFeedbacks'),
     };
 
     validTabs.forEach((key) => {
@@ -830,6 +844,7 @@
     fetchAdminUsers(1);
     fetchAdminAccessLogs(1);
     fetchAdminTransactions(1);
+    fetchAdminFeedbacks(1);
   }
 
   // ── API Fetch & Actions: User Access & IP Audit Logs ───────────────────────
@@ -1467,6 +1482,505 @@
     }
   }
 
+  // ── API Fetch & Actions: User Feedbacks & Bug Reports ──────────────────────
+  function getFeedbackTopicMeta(topic) {
+    const map = {
+      bug: { label: t('admin_fb_topic_bug', 'Báo lỗi OCR / Dịch'), cls: 'bug' },
+      feature: { label: t('admin_fb_topic_feature', 'Đề xuất tính năng'), cls: 'feature' },
+      support: { label: t('admin_fb_topic_support', 'Hỗ trợ sử dụng'), cls: 'support' },
+      other: { label: t('admin_fb_topic_other', 'Ý kiến khác'), cls: 'other' },
+    };
+    const key = String(topic || 'other').toLowerCase();
+    return map[key] || { label: String(topic || 'other'), cls: 'other' };
+  }
+
+  function getFeedbackStatusMeta(status) {
+    const map = {
+      pending: { label: t('admin_fb_status_pending', 'Chờ xử lý'), cls: 'pending' },
+      in_progress: { label: t('admin_fb_status_in_progress', 'Đang xử lý'), cls: 'in_progress' },
+      resolved: { label: t('admin_fb_status_resolved', 'Đã giải quyết'), cls: 'resolved' },
+      rejected: { label: t('admin_fb_status_rejected', 'Đã từ chối'), cls: 'rejected' },
+    };
+    const key = String(status || 'pending').toLowerCase();
+    return map[key] || { label: String(status || 'pending'), cls: 'pending' };
+  }
+
+  function getRoleDisplayLabel(role) {
+    const key = String(role || '').toLowerCase();
+    if (key === 'admin') return t('common_admin', 'Quản trị');
+    if (key === 'pro') return 'PRO';
+    if (key === 'free') return t('common_free', 'Miễn phí');
+    return t('admin_fb_guest_label', 'Khách');
+  }
+
+  function renderAdminFeedbackLoading() {
+    const tbody = document.getElementById('adminFbTableBody');
+    const tableEl = document.getElementById('adminFbTable');
+    const emptyEl = document.getElementById('adminFbTableEmpty');
+    if (!tbody) return;
+    if (tableEl) tableEl.style.display = 'table';
+    if (emptyEl) emptyEl.style.display = 'none';
+    const loadingText = escapeHtml(t('admin_fb_loading', 'Đang tải danh sách phản hồi...'));
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center date-mono">${loadingText}</td></tr>`;
+  }
+
+  function renderAdminFeedbackLoadError(errorMsg) {
+    const tbody = document.getElementById('adminFbTableBody');
+    const tableEl = document.getElementById('adminFbTable');
+    const emptyEl = document.getElementById('adminFbTableEmpty');
+    const emptyTitle = document.getElementById('adminFbEmptyTitle');
+    const emptyDesc = document.getElementById('adminFbEmptyDesc');
+    if (tbody) tbody.innerHTML = '';
+    if (tableEl) tableEl.style.display = 'none';
+    if (emptyEl) emptyEl.style.display = 'block';
+    if (emptyTitle) {
+      emptyTitle.textContent = t('admin_fb_load_error_title', 'Không thể tải danh sách phản hồi');
+    }
+    if (emptyDesc) {
+      emptyDesc.textContent = errorMsg || t(
+        'admin_fb_load_error_desc',
+        'Đã xảy ra lỗi kết nối khi tải dữ liệu phản hồi. Vui lòng thử làm mới lại.'
+      );
+    }
+  }
+
+  async function fetchAdminFeedbacks(page = 1) {
+    const token = getStoredToken();
+    if (!token) return;
+
+    fbPage = Math.max(1, page || 1);
+    const params = new URLSearchParams({
+      page: String(fbPage),
+      limit: String(currentLimit),
+    });
+    if (fbSearch && fbSearch.trim()) params.append('search', fbSearch.trim());
+    if (fbTopicFilter && fbTopicFilter !== 'all') params.append('topic', fbTopicFilter);
+    if (fbStatusFilter && fbStatusFilter !== 'all') params.append('status', fbStatusFilter);
+
+    if (!lastFeedbacksData) {
+      renderAdminFeedbackLoading();
+    }
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/admin/feedbacks?${params.toString()}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/json',
+        },
+      });
+      if (res.status === 200) {
+        const json = await res.json();
+        renderAdminFeedbacks(json.data);
+      } else if (res.status === 401 || res.status === 403) {
+        notifyUser(t('admin_session_expired_toast', 'Phiên làm việc hết hạn hoặc bạn không có quyền Admin.'), 'error');
+        closeFeedbackDetailModal(true);
+        closeAdminView();
+      } else {
+        let errJson = null;
+        try { errJson = await res.json(); } catch (_e) {}
+        const msg = (errJson && errJson.message) || t('admin_fb_load_error_title', 'Không thể tải danh sách phản hồi');
+        renderAdminFeedbackLoadError(msg);
+        notifyUser(msg, 'error');
+      }
+    } catch (err) {
+      console.error('[PDF-Lingua Admin] Error loading feedbacks:', err);
+      const msg = t(
+        'admin_fb_load_error_desc',
+        'Đã xảy ra lỗi kết nối khi tải dữ liệu phản hồi. Vui lòng thử làm mới lại.'
+      );
+      renderAdminFeedbackLoadError(msg);
+    }
+  }
+
+  function renderAdminFeedbacks(data) {
+    if (!data) return;
+    lastFeedbacksData = data;
+    const locale = getLocale();
+
+    const pendingCnt = data.pending_count || 0;
+    const inProgCnt = data.in_progress_count || 0;
+    const resolvedCnt = data.resolved_count || 0;
+    const totalCnt = data.total_count || 0;
+
+    const pendingBadge = document.getElementById('adminFbPendingBadge');
+    const inProgBadge = document.getElementById('adminFbInProgressBadge');
+    const resolvedBadge = document.getElementById('adminFbResolvedBadge');
+    const totalBadge = document.getElementById('adminFbTotalBadge');
+    const tabPendingBadge = document.getElementById('adminTabPendingFbBadge');
+
+    if (pendingBadge) {
+      pendingBadge.textContent = t('admin_fb_pending_badge', `Chờ xử lý: ${pendingCnt}`, { count: pendingCnt });
+    }
+    if (inProgBadge) {
+      inProgBadge.textContent = t('admin_fb_in_progress_badge', `Đang xử lý: ${inProgCnt}`, { count: inProgCnt });
+    }
+    if (resolvedBadge) {
+      resolvedBadge.textContent = t('admin_fb_resolved_badge', `Đã giải quyết: ${resolvedCnt}`, { count: resolvedCnt });
+    }
+    if (totalBadge) {
+      totalBadge.textContent = t('admin_fb_total_badge', `${totalCnt} phản hồi`, { count: totalCnt });
+    }
+    if (tabPendingBadge) {
+      tabPendingBadge.textContent = String(pendingCnt);
+      tabPendingBadge.style.display = pendingCnt > 0 ? 'inline-flex' : 'none';
+    }
+
+    const tbody = document.getElementById('adminFbTableBody');
+    const emptyEl = document.getElementById('adminFbTableEmpty');
+    const emptyTitle = document.getElementById('adminFbEmptyTitle');
+    const emptyDesc = document.getElementById('adminFbEmptyDesc');
+    const tableEl = document.getElementById('adminFbTable');
+    const pageInfo = document.getElementById('adminFbPaginationInfo');
+    const pageBadge = document.getElementById('adminFbCurrentPageBadge');
+    const prevBtn = document.getElementById('btnAdminFbPrevPage');
+    const nextBtn = document.getElementById('btnAdminFbNextPage');
+
+    fbTotalPages = data.total_pages || 1;
+    const currentPageNum = data.page || 1;
+    fbPage = currentPageNum;
+
+    if (pageInfo) {
+      pageInfo.textContent = t(
+        'admin_fb_pagination_info',
+        `Trang ${currentPageNum} / ${fbTotalPages} (Tổng ${totalCnt} phản hồi)`,
+        { current: currentPageNum, total: fbTotalPages, count: totalCnt }
+      );
+    }
+    if (pageBadge) pageBadge.textContent = String(currentPageNum);
+    if (prevBtn) prevBtn.disabled = currentPageNum <= 1;
+    if (nextBtn) nextBtn.disabled = currentPageNum >= fbTotalPages;
+
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    const items = data.items || [];
+    if (items.length === 0) {
+      if (tableEl) tableEl.style.display = 'none';
+      if (emptyEl) emptyEl.style.display = 'block';
+      const hasActiveFilters = Boolean(
+        (fbSearch && fbSearch.trim()) ||
+        (fbTopicFilter && fbTopicFilter !== 'all') ||
+        (fbStatusFilter && fbStatusFilter !== 'all')
+      );
+      if (emptyTitle) {
+        emptyTitle.textContent = hasActiveFilters
+          ? t('admin_fb_empty_filtered_title', 'Không tìm thấy phản hồi phù hợp')
+          : t('admin_fb_empty_title', 'Chưa có phản hồi hoặc báo cáo lỗi nào');
+      }
+      if (emptyDesc) {
+        emptyDesc.textContent = hasActiveFilters
+          ? t('admin_fb_empty_filtered_desc', 'Không có phản hồi nào khớp với từ khóa tìm kiếm hoặc bộ lọc chủ đề/trạng thái hiện tại.')
+          : t('admin_fb_empty_desc', 'Các góp ý và báo cáo lỗi do người dùng gửi từ mục Liên hệ sẽ hiển thị tại đây để bạn theo dõi và xử lý.');
+      }
+      return;
+    }
+
+    if (tableEl) tableEl.style.display = 'table';
+    if (emptyEl) emptyEl.style.display = 'none';
+
+    const guestLabel = escapeHtml(t('admin_fb_guest_label', 'Khách'));
+    const notesLabel = escapeHtml(t('admin_fb_has_notes', 'Ghi chú'));
+    const detailBtnText = escapeHtml(t('admin_fb_btn_detail', 'Chi tiết'));
+
+    items.forEach((fb) => {
+      const tr = document.createElement('tr');
+      const safeId = Number(fb.id) || 0;
+      const safeName = escapeHtml(fb.name || '--');
+      const safeEmail = escapeHtml(fb.email || '--');
+      const safePreview = escapeHtml(fb.message_preview || fb.message || '');
+      const topicMeta = getFeedbackTopicMeta(fb.topic);
+      const statusMeta = getFeedbackStatusMeta(fb.status);
+      const dateStr = fb.created_at ? new Date(fb.created_at).toLocaleString(locale) : '--';
+
+      let senderBadgeHtml = `<span class="fb-guest-badge">${guestLabel}</span>`;
+      if (fb.user_id && fb.user_role) {
+        const roleKey = String(fb.user_role).toLowerCase();
+        const safeRoleCls = ['free', 'pro', 'admin'].includes(roleKey) ? roleKey : 'free';
+        senderBadgeHtml = `<span class="role-badge ${safeRoleCls}">${escapeHtml(getRoleDisplayLabel(safeRoleCls))}</span>`;
+      }
+
+      const notesChipHtml = fb.has_admin_notes
+        ? `<span class="fb-notes-tag">${notesLabel}</span>`
+        : '';
+
+      tr.innerHTML = `
+        <td><span class="user-id-mono">#${safeId}</span></td>
+        <td>
+          <div class="fb-sender-cell">
+            <div class="fb-sender-top">
+              <span class="user-cell-name">${safeName}</span>
+              ${senderBadgeHtml}
+            </div>
+            <div class="user-cell-email">${safeEmail}</div>
+          </div>
+        </td>
+        <td><span class="fb-topic-pill ${topicMeta.cls}">${escapeHtml(topicMeta.label)}</span></td>
+        <td>
+          <div class="fb-preview-wrap">
+            <span class="fb-preview-text" title="${safePreview}">${safePreview}</span>
+            ${notesChipHtml}
+          </div>
+        </td>
+        <td><span class="fb-status-pill ${statusMeta.cls}"><span class="tx-status-dot"></span>${escapeHtml(statusMeta.label)}</span></td>
+        <td><span class="date-mono">${escapeHtml(dateStr)}</span></td>
+        <td class="text-right">
+          <button type="button" class="btn-fb-detail" data-fb-action="detail" data-fb-id="${safeId}">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            ${detailBtnText}
+          </button>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  function showFbDetailModalAlert(message, type) {
+    const alertEl = document.getElementById('fbDetailModalAlert');
+    if (!alertEl) return;
+    if (!message) {
+      alertEl.textContent = '';
+      alertEl.className = 'form-alert';
+      alertEl.style.display = 'none';
+      return;
+    }
+    alertEl.className = type === 'error' ? 'form-alert alert-error' : 'form-alert alert-success';
+    alertEl.textContent = message;
+    alertEl.style.display = 'flex';
+  }
+
+  function renderFeedbackDetailModal(detail, opts = {}) {
+    if (!detail) return;
+    lastFeedbackDetailData = detail;
+    const locale = getLocale();
+
+    const idBadge = document.getElementById('fbModalIdBadge');
+    const senderName = document.getElementById('fbDetailSenderName');
+    const senderEmail = document.getElementById('fbDetailSenderEmail');
+    const accountMeta = document.getElementById('fbDetailAccountMeta');
+    const topicBadge = document.getElementById('fbDetailTopicBadge');
+    const statusBadge = document.getElementById('fbDetailStatusBadge');
+    const createdAt = document.getElementById('fbDetailCreatedAt');
+    const updatedAt = document.getElementById('fbDetailUpdatedAt');
+    const msgBox = document.getElementById('fbDetailMessage');
+    const statusSelect = document.getElementById('fbDetailStatusSelect');
+    const notesInput = document.getElementById('fbDetailAdminNotes');
+
+    if (idBadge) idBadge.textContent = `#${detail.id || 0}`;
+    if (senderName) senderName.textContent = detail.name || '--';
+    if (senderEmail) senderEmail.textContent = detail.email || '--';
+
+    if (accountMeta) {
+      if (detail.user_id) {
+        const linkedEmail = detail.user_email || detail.email || `#${detail.user_id}`;
+        const roleName = getRoleDisplayLabel(detail.user_role || 'free');
+        accountMeta.textContent = t(
+          'admin_fb_account_linked',
+          `Tài khoản: ${linkedEmail} (${roleName})`,
+          { email: linkedEmail, role: roleName }
+        );
+      } else {
+        accountMeta.textContent = t('admin_fb_account_guest', 'Khách vãng lai (Chưa đăng nhập)');
+      }
+    }
+
+    const topicMeta = getFeedbackTopicMeta(detail.topic);
+    if (topicBadge) {
+      topicBadge.className = `fb-topic-pill ${topicMeta.cls}`;
+      topicBadge.textContent = topicMeta.label;
+    }
+
+    const statusMeta = getFeedbackStatusMeta(detail.status);
+    if (statusBadge) {
+      statusBadge.className = `fb-status-pill ${statusMeta.cls}`;
+      statusBadge.innerHTML = `<span class="tx-status-dot"></span>${escapeHtml(statusMeta.label)}`;
+    }
+
+    if (createdAt) {
+      createdAt.textContent = detail.created_at ? new Date(detail.created_at).toLocaleString(locale) : '--';
+    }
+    if (updatedAt) {
+      updatedAt.textContent = detail.updated_at ? new Date(detail.updated_at).toLocaleString(locale) : '--';
+    }
+    if (msgBox) {
+      msgBox.textContent = detail.message || '';
+    }
+
+    if (!opts.preserveInputs) {
+      if (statusSelect) {
+        statusSelect.value = detail.status || 'pending';
+      }
+      if (notesInput) {
+        notesInput.value = detail.admin_notes || '';
+      }
+    }
+  }
+
+  async function openFeedbackDetailModal(feedbackId) {
+    const token = getStoredToken();
+    const user = getCurrentUser();
+    if (!token || !user || user.role !== 'admin') {
+      notifyUser(t('admin_forbidden_toast', 'Bạn không có quyền truy cập bảng quản trị.'), 'error');
+      return false;
+    }
+
+    const numId = parseInt(feedbackId, 10);
+    if (!numId || isNaN(numId)) return false;
+
+    activeFeedbackId = numId;
+    showFbDetailModalAlert('', '');
+
+    const modal = document.getElementById('adminFeedbackDetailModal');
+    const loadingEl = document.getElementById('fbModalLoading');
+    const contentEl = document.getElementById('fbModalBodyContent');
+    const idBadge = document.getElementById('fbModalIdBadge');
+
+    if (idBadge) idBadge.textContent = `#${numId}`;
+    if (loadingEl) loadingEl.style.display = 'block';
+    if (contentEl) contentEl.style.display = 'none';
+    if (modal) modal.style.display = 'flex';
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/admin/feedbacks/${numId}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/json',
+        },
+      });
+
+      if (res.status === 200) {
+        const json = await res.json();
+        if (loadingEl) loadingEl.style.display = 'none';
+        if (contentEl) contentEl.style.display = 'block';
+        renderFeedbackDetailModal(json.data);
+        return true;
+      }
+
+      if (res.status === 401 || res.status === 403) {
+        closeFeedbackDetailModal(true);
+        closeAdminView();
+        notifyUser(t('admin_session_expired_toast', 'Phiên làm việc hết hạn hoặc bạn không có quyền Admin.'), 'error');
+        return false;
+      }
+
+      let errJson = null;
+      try { errJson = await res.json(); } catch (_e) {}
+      const errMsg = (errJson && errJson.message) || t('admin_fb_detail_failed', 'Không thể tải chi tiết phản hồi.');
+      closeFeedbackDetailModal(true);
+      notifyUser(errMsg, 'error');
+      return false;
+    } catch (err) {
+      console.error('[PDF-Lingua Admin] Feedback detail error:', err);
+      closeFeedbackDetailModal(true);
+      notifyUser(t('admin_fb_detail_failed', 'Không thể tải chi tiết phản hồi.'), 'error');
+      return false;
+    }
+  }
+
+  function closeFeedbackDetailModal(force = false) {
+    if (isSavingFeedbackStatus && !force) return;
+    const modal = document.getElementById('adminFeedbackDetailModal');
+    if (modal) modal.style.display = 'none';
+    activeFeedbackId = null;
+    lastFeedbackDetailData = null;
+    showFbDetailModalAlert('', '');
+  }
+
+  async function saveFeedbackStatusUpdate(e) {
+    if (e && typeof e.preventDefault === 'function') {
+      e.preventDefault();
+    }
+    if (!activeFeedbackId || isSavingFeedbackStatus) return false;
+
+    const token = getStoredToken();
+    const user = getCurrentUser();
+    if (!token || !user || user.role !== 'admin') {
+      notifyUser(t('admin_forbidden_toast', 'Bạn không có quyền truy cập bảng quản trị.'), 'error');
+      return false;
+    }
+
+    const statusSelect = document.getElementById('fbDetailStatusSelect');
+    const notesInput = document.getElementById('fbDetailAdminNotes');
+    const btnSave = document.getElementById('btnSaveAdminFbStatus');
+
+    const selectedStatus = statusSelect && statusSelect.value ? statusSelect.value.trim().toLowerCase() : 'pending';
+    if (!['pending', 'in_progress', 'resolved', 'rejected'].includes(selectedStatus)) {
+      const invalidMsg = t('admin_fb_update_failed', 'Không thể cập nhật trạng thái phản hồi.');
+      showFbDetailModalAlert(invalidMsg, 'error');
+      return false;
+    }
+
+    const notesVal = notesInput ? notesInput.value : '';
+    showFbDetailModalAlert('', '');
+
+    isSavingFeedbackStatus = true;
+    if (btnSave) {
+      btnSave.disabled = true;
+      btnSave.innerHTML = `<span>${escapeHtml(t('admin_fb_saving', 'Đang lưu...'))}</span>`;
+    }
+
+    try {
+      const targetId = activeFeedbackId;
+      const res = await fetch(`${API_BASE_URL}/api/admin/feedbacks/${targetId}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: JSON.stringify({
+          status: selectedStatus,
+          admin_notes: notesVal,
+        }),
+      });
+
+      let json = null;
+      try { json = await res.json(); } catch (_e) {}
+
+      if (res.ok && json && json.success !== false) {
+        if (json.data) {
+          renderFeedbackDetailModal(json.data);
+        }
+        const okMsg = t(
+          'admin_fb_update_success',
+          `Đã cập nhật trạng thái phản hồi #${targetId} thành công.`,
+          { id: targetId }
+        );
+        notifyUser(okMsg, 'success');
+        isSavingFeedbackStatus = false;
+        closeFeedbackDetailModal(true);
+        await fetchAdminFeedbacks(fbPage);
+        return true;
+      }
+
+      if (res.status === 401 || res.status === 403) {
+        isSavingFeedbackStatus = false;
+        closeFeedbackDetailModal(true);
+        closeAdminView();
+        notifyUser(t('admin_session_expired_toast', 'Phiên làm việc hết hạn hoặc bạn không có quyền Admin.'), 'error');
+        return false;
+      }
+
+      const failMsg = (json && json.message) || t('admin_fb_update_failed', 'Không thể cập nhật trạng thái phản hồi.');
+      showFbDetailModalAlert(failMsg, 'error');
+      notifyUser(failMsg, 'error');
+      return false;
+    } catch (err) {
+      console.error('[PDF-Lingua Admin] Feedback update error:', err);
+      const netMsg = t('admin_fb_update_failed', 'Không thể cập nhật trạng thái phản hồi.');
+      showFbDetailModalAlert(netMsg, 'error');
+      notifyUser(netMsg, 'error');
+      return false;
+    } finally {
+      isSavingFeedbackStatus = false;
+      if (btnSave) {
+        btnSave.disabled = false;
+        btnSave.innerHTML = `<span data-i18n="admin_fb_btn_save">${escapeHtml(t('admin_fb_btn_save', 'Lưu cập nhật'))}</span>`;
+      }
+    }
+  }
+
   // ── Event Bindings ──────────────────────────────────────────────────────────
   function initAdminEvents() {
     // 1. Navigation Buttons (Admin navigation handled via left sidebar #sideNavAdmin)
@@ -1626,6 +2140,11 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        const fbModal = document.getElementById('adminFeedbackDetailModal');
+        if (fbModal && fbModal.style.display !== 'none') {
+          closeFeedbackDetailModal();
+          return;
+        }
         const modal = document.getElementById('adminConfirmModal');
         if (modal && modal.style.display !== 'none') {
           closeConfirmModal();
@@ -1746,6 +2265,89 @@
       });
     }
 
+    // 9. User Feedbacks Toolbar, Pagination, Table Delegation & Detail Modal
+    const fbSearchInput = document.getElementById('adminFbSearchInput');
+    if (fbSearchInput) {
+      fbSearchInput.addEventListener('input', (e) => {
+        fbSearch = e.target.value;
+        clearTimeout(fbSearchDebounceTimer);
+        fbSearchDebounceTimer = setTimeout(() => fetchAdminFeedbacks(1), 300);
+      });
+    }
+
+    const fbTopicSelect = document.getElementById('adminFbTopicFilter');
+    if (fbTopicSelect) {
+      fbTopicSelect.addEventListener('change', (e) => {
+        fbTopicFilter = e.target.value;
+        fetchAdminFeedbacks(1);
+      });
+    }
+
+    const fbStatusSelect = document.getElementById('adminFbStatusFilter');
+    if (fbStatusSelect) {
+      fbStatusSelect.addEventListener('change', (e) => {
+        fbStatusFilter = e.target.value;
+        fetchAdminFeedbacks(1);
+      });
+    }
+
+    const btnFbPrev = document.getElementById('btnAdminFbPrevPage');
+    if (btnFbPrev) {
+      btnFbPrev.addEventListener('click', () => {
+        if (fbPage > 1) fetchAdminFeedbacks(fbPage - 1);
+      });
+    }
+
+    const btnFbNext = document.getElementById('btnAdminFbNextPage');
+    if (btnFbNext) {
+      btnFbNext.addEventListener('click', () => {
+        if (fbPage < fbTotalPages) fetchAdminFeedbacks(fbPage + 1);
+      });
+    }
+
+    const fbTableBody = document.getElementById('adminFbTableBody');
+    if (fbTableBody) {
+      fbTableBody.addEventListener('click', (e) => {
+        const btn = e.target && typeof e.target.closest === 'function'
+          ? e.target.closest('button[data-fb-action="detail"]')
+          : null;
+        if (!btn) return;
+        const fbId = btn.getAttribute('data-fb-id');
+        if (fbId) {
+          openFeedbackDetailModal(fbId);
+        }
+      });
+    }
+
+    const btnCloseFbModal = document.getElementById('btnCloseAdminFbModal');
+    if (btnCloseFbModal) {
+      btnCloseFbModal.addEventListener('click', () => closeFeedbackDetailModal());
+    }
+
+    const btnCancelFbModal = document.getElementById('btnCancelAdminFbModal');
+    if (btnCancelFbModal) {
+      btnCancelFbModal.addEventListener('click', () => closeFeedbackDetailModal());
+    }
+
+    const fbDetailModal = document.getElementById('adminFeedbackDetailModal');
+    if (fbDetailModal) {
+      fbDetailModal.addEventListener('click', (e) => {
+        if (e.target === fbDetailModal) {
+          closeFeedbackDetailModal();
+        }
+      });
+    }
+
+    const btnSaveFbStatus = document.getElementById('btnSaveAdminFbStatus');
+    if (btnSaveFbStatus) {
+      btnSaveFbStatus.addEventListener('click', saveFeedbackStatusUpdate);
+    }
+
+    const fbUpdateForm = document.getElementById('adminFbUpdateForm');
+    if (fbUpdateForm) {
+      fbUpdateForm.addEventListener('submit', saveFeedbackStatusUpdate);
+    }
+
     // Re-render dynamic admin tables & stats immediately when language changes
     document.addEventListener('languageChanged', () => {
       if (lastStatsData) renderAdminStats(lastStatsData);
@@ -1755,6 +2357,10 @@
       }
       if (lastAccessLogsData) renderAdminAccessLogs(lastAccessLogsData);
       if (lastTransactionsData) renderAdminTransactions(lastTransactionsData);
+      if (lastFeedbacksData) renderAdminFeedbacks(lastFeedbacksData);
+      if (lastFeedbackDetailData && activeFeedbackId) {
+        renderFeedbackDetailModal(lastFeedbackDetailData, { preserveInputs: true });
+      }
       if (logFilterUserId) {
         const chipLabel = document.getElementById('adminLogUserFilterLabel');
         if (chipLabel) {
@@ -1788,6 +2394,12 @@
     renderAdminTransactions,
     executeApproveTransaction,
     executeRejectTransaction,
+    fetchAdminFeedbacks,
+    renderAdminFeedbacks,
+    openFeedbackDetailModal,
+    renderFeedbackDetailModal,
+    closeFeedbackDetailModal,
+    saveFeedbackStatusUpdate,
     switchAdminTab,
     fetchAdminAccessLogs,
     renderAdminAccessLogs,
