@@ -1256,8 +1256,8 @@ async function main() {
     assert.strictEqual(deleteSent, false);
   });
 
-  // Test 23: Table row includes delete button and disables delete for PENDING records (PDFL-166.2)
-  await runTest('PDFL-166.2: Table row includes delete button and disables delete for PENDING records', async () => {
+  // Test 23: Table row includes delete button for final states (SUCCESS / FAILED) and excludes PENDING records
+  await runTest('PDFL-166.2: Table row includes delete button for SUCCESS/FAILED and excludes PENDING records', async () => {
     const env = createTestEnvironment({ pdfl_token: 'token-rows' });
 
     const mockRecords = [
@@ -1269,7 +1269,8 @@ async function main() {
     env.context.window.PDFLinguaSidebar.renderHistoryPageList(mockRecords, 'token-rows');
 
     const rows = env.elements.historyTableBody.children;
-    assert.strictEqual(rows.length, 3);
+    assert.strictEqual(rows.length, 2, 'PENDING records must be excluded from History UI');
+    assert.strictEqual(env.elements.historyCountBadge.textContent, '2 bản ghi');
 
     // Row 1 (SUCCESS): has .history-btn-reopen AND .history-btn-delete (enabled)
     const row1Html = rows[0].innerHTML;
@@ -1283,10 +1284,10 @@ async function main() {
     assert.ok(row2Html.includes('history-btn-delete'));
     assert.ok(!row2Html.includes('disabled title="Không thể xóa khi đang xử lý"'));
 
-    // Row 3 (PENDING): has .history-btn-delete disabled
-    const row3Html = rows[2].innerHTML;
-    assert.ok(row3Html.includes('history-btn-delete'));
-    assert.ok(row3Html.includes('disabled title="Không thể xóa khi đang xử lý"'));
+    // Ensure no PENDING record is rendered anywhere in the table
+    const combinedHtml = rows.map((r) => r.innerHTML).join('\n');
+    assert.ok(!combinedHtml.includes('pending.pdf'));
+    assert.ok(!combinedHtml.includes('history-status-pill-pending'));
   });
 
   // Test 24: PDFL-169: Execution time calculation & display in history table
@@ -1326,10 +1327,11 @@ async function main() {
         id: 104,
         document_id: 4,
         action_type: 'TRANSLATE',
-        status: 'PENDING',
+        status: 'FAILED',
         execution_time_ms: null,
         created_at: '2026-11-14T16:10:00Z',
-        document_filename: 'pending_doc.pdf',
+        document_filename: 'no_duration_doc.pdf',
+        error_message: 'Người dùng đã hủy tác vụ xử lý.',
       },
     ];
 
@@ -1348,8 +1350,8 @@ async function main() {
     // Row 3: fallback timestamp difference (3200 ms) -> 3.20s
     assert.ok(rows[2].innerHTML.includes('3.20s'), 'Row 3 fallback must display 3.20s');
 
-    // Row 4: pending -> '-'
-    assert.ok(rows[3].innerHTML.includes('<td class="font-mono text-muted history-cell-duration">-</td>'), 'Row 4 pending must display -');
+    // Row 4: missing duration & updated_at -> '-'
+    assert.ok(rows[3].innerHTML.includes('<td class="font-mono text-muted history-cell-duration">-</td>'), 'Row 4 without duration must display -');
   });
 
   console.log('\n================================================================');
