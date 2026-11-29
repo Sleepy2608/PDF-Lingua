@@ -105,3 +105,22 @@ def test_seed_admin_is_idempotent(test_db_session, monkeypatch):
 
     assert first_run.id == second_run.id
     assert test_db_session.query(User).filter(User.email == test_email).count() == 1
+
+
+def test_seed_admin_multiple_comma_separated_emails(test_db_session, monkeypatch):
+    """Multiple comma-separated emails in ADMIN_EMAIL must seed multiple administrator accounts."""
+    emails = "admin1@example.com, admin2@example.com"
+    passwords = "Pass1!2026, Pass2!2026"
+
+    monkeypatch.setattr(settings, "ADMIN_EMAIL", emails)
+    monkeypatch.setattr(settings, "ADMIN_PASSWORD", passwords)
+
+    seed_default_admin(test_db_session)
+
+    user1 = test_db_session.query(User).filter(User.email == "admin1@example.com").first()
+    user2 = test_db_session.query(User).filter(User.email == "admin2@example.com").first()
+
+    assert user1 is not None and user1.role == UserRole.ADMIN
+    assert user2 is not None and user2.role == UserRole.ADMIN
+    assert verify_password("Pass1!2026", user1.hashed_password) is True
+    assert verify_password("Pass2!2026", user2.hashed_password) is True
