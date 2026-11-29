@@ -565,12 +565,16 @@ async function runAsyncTest(name, fn) {
   }
 }
 
-test('Admin Feedback HTML & CSS: Tab, summary pills, filters, table, modal, and nowrap rules exist', () => {
+test('Admin Feedback HTML & CSS: Tab, summary pills, filters, table, modal, nowrap, and theme color rules', () => {
   assert(htmlSource.includes('id="sideNavAdminFeedbacks"'), 'Missing #sideNavAdminFeedbacks in index.html');
   assert(htmlSource.includes('id="adminTabPendingFbBadge"'), 'Missing #adminTabPendingFbBadge in index.html');
   assert(htmlSource.includes('id="adminTabFeedbacks"'), 'Missing #adminTabFeedbacks in index.html');
   assert(htmlSource.includes('id="adminFbTable"'), 'Missing #adminFbTable in index.html');
   assert(htmlSource.includes('id="adminFeedbackDetailModal"'), 'Missing #adminFeedbackDetailModal in index.html');
+  assert(
+    htmlSource.includes('class="btn btn-gradient" id="btnSaveAdminFbStatus"'),
+    '#btnSaveAdminFbStatus must use PDF-Lingua primary CTA class btn-gradient'
+  );
 
   ['.fb-summary-pill {', '.fb-topic-pill {', '.fb-status-pill {', '.btn-fb-detail {'].forEach((sel) => {
     const idx = componentsCssSource.indexOf(sel);
@@ -579,6 +583,24 @@ test('Admin Feedback HTML & CSS: Tab, summary pills, filters, table, modal, and 
     assert(block.includes('white-space: nowrap'), `${sel} must enforce single-line nowrap`);
   });
   assert(componentsCssSource.includes('.admin-fb-meta-grid'), 'Missing .admin-fb-meta-grid in CSS');
+
+  const fbCssStart = componentsCssSource.indexOf('.admin-fb-card {');
+  const fbCssEnd = componentsCssSource.indexOf('.btn-tx-approve:focus-visible');
+  assert(fbCssStart !== -1 && fbCssEnd > fbCssStart, 'Unable to isolate Admin Feedback CSS section');
+  const fbCssBlock = componentsCssSource.slice(fbCssStart, fbCssEnd);
+
+  ['#6366F1', '#4338CA', '#EEF2FF', '#C7D2FE', '#3730A3', '#4F46E5'].forEach((offThemeHex) => {
+    assert(
+      !fbCssBlock.toUpperCase().includes(offThemeHex),
+      `Admin Feedback CSS must not contain off-theme indigo/violet color ${offThemeHex}`
+    );
+  });
+  ['#E5322D', '#FFF1F0', '#C9201C', '#EFF6FF', '#1D4ED8', '#FFFBEB', '#B45309', '#ECFDF5', '#047857'].forEach((themeHex) => {
+    assert(
+      fbCssBlock.toUpperCase().includes(themeHex),
+      `Admin Feedback CSS must include PDF-Lingua theme token ${themeHex}`
+    );
+  });
 });
 
 test('Admin Feedback Rendering: Summary badges, Guest/Role pills, XSS escaping, empty state, and VI->EN live switch', () => {

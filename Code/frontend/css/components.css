@@ -3581,9 +3581,9 @@
 }
 
 .fb-summary-pill.in-progress {
-  background: #EEF2FF;
-  color: #4338CA;
-  border: 1px solid #C7D2FE;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border: 1px solid #BFDBFE;
 }
 
 .fb-sender-cell {
@@ -3607,8 +3607,8 @@
   border-radius: 9999px;
   font-size: 0.68rem;
   font-weight: 600;
-  background: #F1F5F9;
-  color: #64748B;
+  background: #F8FAFC;
+  color: #475569;
   border: 1px solid #E2E8F0;
   white-space: nowrap;
   flex-shrink: 0;
@@ -3631,21 +3631,21 @@
 }
 
 .fb-topic-pill.bug {
-  background: #FFF1F2;
-  color: #BE123C;
-  border-color: #FECDD3;
+  background: #FEF2F2;
+  color: #DC2626;
+  border-color: #FECACA;
 }
 
 .fb-topic-pill.feature {
-  background: #EEF2FF;
-  color: #4338CA;
-  border-color: #C7D2FE;
+  background: #FFFBEB;
+  color: #B45309;
+  border-color: #FDE68A;
 }
 
 .fb-topic-pill.support {
-  background: #F0F9FF;
-  color: #0369A1;
-  border-color: #BAE6FD;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border-color: #BFDBFE;
 }
 
 .fb-topic-pill.other {
@@ -3678,9 +3678,9 @@
   border-radius: 6px;
   font-size: 0.68rem;
   font-weight: 600;
-  background: #F1F5F9;
-  color: #475569;
-  border: 1px solid #CBD5E1;
+  background: #FFF1F0;
+  color: #C9201C;
+  border: 1px solid #FFCDD2;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -3699,26 +3699,26 @@
 
 .fb-status-pill.pending {
   background: #FFFBEB;
-  color: #92400E;
+  color: #B45309;
   border: 1px solid #FDE68A;
 }
 
 .fb-status-pill.in_progress {
-  background: #EEF2FF;
-  color: #3730A3;
-  border: 1px solid #C7D2FE;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border: 1px solid #BFDBFE;
 }
 
 .fb-status-pill.resolved {
   background: #ECFDF5;
-  color: #065F46;
+  color: #047857;
   border: 1px solid #A7F3D0;
 }
 
 .fb-status-pill.rejected {
-  background: #FFF1F2;
-  color: #9F1239;
-  border: 1px solid #FECDD3;
+  background: #FEF2F2;
+  color: #B91C1C;
+  border: 1px solid #FECACA;
 }
 
 .btn-fb-detail {
@@ -3732,24 +3732,26 @@
   font-weight: 600;
   color: #334155;
   background: #FFFFFF;
-  border: 1px solid #E2E8F0;
+  border: 1px solid #CBD5E1;
   border-radius: 6px;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
   transition: background-color 0.15s cubic-bezier(0.22, 1, 0.36, 1),
     border-color 0.15s cubic-bezier(0.22, 1, 0.36, 1),
-    color 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+    color 0.15s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.15s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .btn-fb-detail:hover {
-  background: #EEF2FF;
-  border-color: #C7D2FE;
-  color: #4F46E5;
+  background: #FFF1F0;
+  border-color: #FECACA;
+  color: #C9201C;
+  transform: translateY(-1px);
 }
 
 .btn-fb-detail:focus-visible {
-  outline: 2px solid #6366F1;
+  outline: 2px solid #E5322D;
   outline-offset: 2px;
 }
 
@@ -3765,6 +3767,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  animation: modalScaleIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .admin-fb-modal-header {
@@ -3808,6 +3811,11 @@
 .admin-fb-modal-close:hover {
   background: #F1F5F9;
   color: #0F172A;
+}
+
+.admin-fb-modal-close:focus-visible {
+  outline: 2px solid #E5322D;
+  outline-offset: 2px;
 }
 
 .admin-fb-modal-body {
@@ -3932,14 +3940,19 @@
 
 .admin-fb-status-select {
   width: 100%;
-  background-color: #F8FAFC;
-  border-color: #E2E8F0;
+  background-color: #FFFFFF;
+  border-color: #CBD5E1;
+  color: #0F172A;
+}
+
+.admin-fb-status-select:hover {
+  border-color: #94A3B8;
 }
 
 .admin-fb-status-select:focus {
-  border-color: #6366F1;
+  border-color: #E5322D;
   background-color: #FFFFFF;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+  box-shadow: 0 0 0 3px rgba(229, 50, 45, 0.12);
 }
 
 .admin-fb-notes-input {
@@ -3949,19 +3962,23 @@
   font-size: 0.84rem;
   line-height: 1.5;
   color: #0F172A;
-  background: #F8FAFC;
-  border: 1px solid #E2E8F0;
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
   border-radius: 8px;
   resize: vertical;
   min-height: 76px;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
+.admin-fb-notes-input:hover {
+  border-color: #94A3B8;
+}
+
 .admin-fb-notes-input:focus {
   outline: none;
-  border-color: #6366F1;
+  border-color: #E5322D;
   background: #FFFFFF;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+  box-shadow: 0 0 0 3px rgba(229, 50, 45, 0.12);
 }
 
 .admin-fb-modal-footer {
@@ -3992,6 +4009,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .admin-fb-modal-card {
+    animation: none !important;
+  }
+
   .btn-fb-detail,
   .admin-fb-notes-input,
   .admin-fb-status-select {
