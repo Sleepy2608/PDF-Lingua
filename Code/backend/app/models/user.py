@@ -147,6 +147,7 @@ class User(Base):
 def seed_default_admin(db: Any) -> User | None:
     """
     Seed or elevate the initial system administrator account from environment variables.
+    Supports a single email or a comma-separated list of emails (e.g. 'admin1@gmail.com, admin2@gmail.com').
 
     If `ADMIN_EMAIL` and `ADMIN_PASSWORD` are provided via environment variables,
     this function ensures that an account with that email exists, possesses `UserRole.ADMIN`,
@@ -158,52 +159,59 @@ def seed_default_admin(db: Any) -> User | None:
     from app.core.security import hash_password, verify_password
 
     admin_email_raw = getattr(settings, "ADMIN_EMAIL", None)
-    admin_password = getattr(settings, "ADMIN_PASSWORD", None)
+    admin_password_raw = getattr(settings, "ADMIN_PASSWORD", None)
 
-    if not admin_email_raw or not admin_password:
+    if not admin_email_raw or not admin_password_raw:
         return None
 
-    admin_email = admin_email_raw.strip().lower()
-    if not admin_email:
+    raw_emails = [e.strip().lower() for e in admin_email_raw.split(",") if e.strip()]
+    if not raw_emails:
         return None
 
-    existing = db.query(User).filter(User.email == admin_email).first()
-    if existing is None:
-        logger.info(f"[Admin Seeding] Creating initial system administrator for {admin_email}...")
-        admin_user = User(
-            email=admin_email,
-            hashed_password=hash_password(admin_password),
-            full_name="Quản Trị Viên",
-            role=UserRole.ADMIN,
-            is_active=True,
-        )
-        db.add(admin_user)
-        db.commit()
-        db.refresh(admin_user)
-        logger.info(f"[Admin Seeding] Initial administrator {admin_email} successfully created.")
-        return admin_user
+    raw_passwords = [p.strip() for p in admin_password_raw.split(",") if p.strip()]
 
-    # Elevate role if currently free or pro
-    updated = False
-    if existing.role != UserRole.ADMIN:
-        logger.info(f"[Admin Seeding] Elevating existing user {admin_email} to UserRole.ADMIN...")
-        existing.role = UserRole.ADMIN
-        updated = True
+    last_user = None
+    for idx, admin_email in enumerate(raw_emails):
+        admin_password = raw_passwords[idx] if idx < len(raw_passwords) else raw_passwords[0]
 
-    if not existing.is_active:
-        existing.is_active = True
-        updated = True
+        existing = db.query(User).filter(User.email == admin_email).first()
+        if existing is None:
+            logger.info(f"[Admin Seeding] Creating initial system administrator for {admin_email}...")
+            admin_user = User(
+                email=admin_email,
+                hashed_password=hash_password(admin_password),
+                full_name="Quản Trị Viên",
+                role=UserRole.ADMIN,
+                is_active=True,
+            )
+            db.add(admin_user)
+            db.commit()
+            db.refresh(admin_user)
+            logger.info(f"[Admin Seeding] Initial administrator {admin_email} successfully created.")
+            last_user = admin_user
+        else:
+            # Elevate role if currently free or pro
+            updated = False
+            if existing.role != UserRole.ADMIN:
+                logger.info(f"[Admin Seeding] Elevating existing user {admin_email} to UserRole.ADMIN...")
+                existing.role = UserRole.ADMIN
+                updated = True
 
-    # Synchronize password if different
-    if not verify_password(admin_password, existing.hashed_password):
-        logger.info(f"[Admin Seeding] Updating administrator password for {admin_email}...")
-        existing.hashed_password = hash_password(admin_password)
-        updated = True
+            if not existing.is_active:
+                existing.is_active = True
+                updated = True
 
-    if updated:
-        db.commit()
-        db.refresh(existing)
-        logger.info(f"[Admin Seeding] Administrator {admin_email} updated successfully.")
+            # Synchronize password if different
+            if not verify_password(admin_password, existing.hashed_password):
+                logger.info(f"[Admin Seeding] Updating administrator password for {admin_email}...")
+                existing.hashed_password = hash_password(admin_password)
+                updated = True
 
-    return existing
+            if updated:
+                db.commit()
+                db.refresh(existing)
+                logger.info(f"[Admin Seeding] Administrator {admin_email} updated successfully.")
+            last_user = existing
+
+    return last_user
 
