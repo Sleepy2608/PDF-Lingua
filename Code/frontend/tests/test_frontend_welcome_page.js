@@ -797,9 +797,261 @@ runTest('i18n Dictionary Parity: All welcome.html i18n keys resolve in vi and en
 });
 
 // -----------------------------------------------------------------------------
-// Summary
+// Part 16: Welcome Page Contact & Bug Report Form API Integration
 // -----------------------------------------------------------------------------
-console.log('\n================================================================');
-console.log(`SUMMARY: ${passedTests}/${totalTests} tests passed (0 failed).`);
-console.log('================================================================\n');
+console.log('\n--- 16. Welcome Page Contact & Bug Report Form API Integration ---');
+
+const vm = require('vm');
+
+async function runAsyncTest(name, fn) {
+  totalTests++;
+  try {
+    await fn();
+    passedTests++;
+    console.log(`[PASS] ${name}`);
+  } catch (err) {
+    console.error(`[FAIL] ${name}`);
+    console.error(`       Reason: ${err.message}`);
+    process.exitCode = 1;
+  }
+}
+
+runTest('HTML & CSS: welcome.html includes #feedbackFormAlert, #toastContainer, and toast styles without alert()', () => {
+  assert.ok(htmlContent.includes('id="feedbackFormAlert"'), 'Missing #feedbackFormAlert in welcome.html');
+  assert.ok(htmlContent.includes('id="toastContainer"'), 'Missing #toastContainer in welcome.html');
+  assert.ok(cssContent.includes('.toast-container'), 'Missing .toast-container in welcome.css');
+  assert.strictEqual(jsContent.includes('alert(alertMsg)'), false, 'welcome.js must not use legacy alert(alertMsg)');
+  assert.ok(jsContent.includes('/api/process/feedback'), 'welcome.js must submit to /api/process/feedback');
+});
+
+function createWelcomeFeedbackEnv(options = {}) {
+  const storageMap = new Map();
+  if (options.token) storageMap.set('pdfl_token', options.token);
+  if (options.user) storageMap.set('pdfl_user', JSON.stringify(options.user));
+
+  const mockLocalStorage = {
+    getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+    setItem: (k, v) => storageMap.set(k, String(v)),
+    removeItem: (k) => storageMap.delete(k),
+  };
+
+  function makeEl(id) {
+    const listeners = {};
+    const attrs = {};
+    const classSet = new Set();
+    return {
+      id,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      className: '',
+      disabled: false,
+      style: {},
+      children: [],
+      classList: {
+        add: (c) => classSet.add(c),
+        remove: (c) => classSet.delete(c),
+        contains: (c) => classSet.has(c),
+        toggle: (c, force) => {
+          const next = typeof force === 'boolean' ? force : !classSet.has(c);
+          if (next) classSet.add(c); else classSet.delete(c);
+          return next;
+        },
+      },
+      addEventListener: (ev, fn) => {
+        listeners[ev] = listeners[ev] || [];
+        listeners[ev].push(fn);
+      },
+      listeners,
+      setAttribute: (k, v) => { attrs[k] = String(v); },
+      getAttribute: (k) => (k in attrs ? attrs[k] : null),
+      removeAttribute: (k) => { delete attrs[k]; },
+      hasAttribute: (k) => (k in attrs),
+      appendChild: function (child) { this.children.push(child); return child; },
+      remove: () => {},
+      focus: () => {},
+      querySelector: () => null,
+      querySelectorAll: () => [],
+    };
+  }
+
+  const els = {
+    legalModalOverlay: makeEl('legalModalOverlay'),
+    feedbackForm: makeEl('feedbackForm'),
+    feedbackName: makeEl('feedbackName'),
+    feedbackEmail: makeEl('feedbackEmail'),
+    feedbackTopic: makeEl('feedbackTopic'),
+    feedbackMessage: makeEl('feedbackMessage'),
+    feedbackFormAlert: makeEl('feedbackFormAlert'),
+    btnSubmitFeedback: makeEl('btnSubmitFeedback'),
+    toastContainer: makeEl('toastContainer'),
+  };
+  els.feedbackTopic.value = 'bug';
+  els.feedbackForm.reset = () => {
+    els.feedbackName.value = '';
+    els.feedbackEmail.value = '';
+    els.feedbackTopic.value = 'bug';
+    els.feedbackMessage.value = '';
+  };
+
+  const calls = [];
+  let alertCalled = false;
+  const defaultFetch = async (url, init) => {
+    calls.push({ url, init });
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        message: 'Cảm ơn bạn! Phản hồi đã được ghi nhận và gửi đến nhóm phát triển.',
+        data: { id: 205, status: 'pending' },
+      }),
+    };
+  };
+
+  const mockDoc = {
+    readyState: 'complete',
+    documentElement: makeEl('html'),
+    body: makeEl('body'),
+    addEventListener: () => {},
+    getElementById: (id) => els[id] || null,
+    querySelectorAll: () => [],
+    createElement: (tag) => makeEl(tag),
+  };
+
+  const mockWin = {
+    location: { protocol: 'http:', port: '8000', hostname: 'localhost' },
+    innerWidth: 1280,
+    scrollY: 0,
+    localStorage: mockLocalStorage,
+    sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    i18n,
+    addEventListener: () => {},
+    matchMedia: () => ({ matches: true }),
+    document: mockDoc,
+  };
+
+  const ctx = vm.createContext({
+    window: mockWin,
+    document: mockDoc,
+    localStorage: mockLocalStorage,
+    sessionStorage: mockWin.sessionStorage,
+    navigator: {},
+    fetch: options.fetchImpl || defaultFetch,
+    alert: () => { alertCalled = true; },
+    console,
+    setTimeout,
+    clearTimeout,
+  });
+
+  i18n.setLanguage('vi');
+  vm.runInContext(jsContent, ctx);
+
+  return { els, mockWin, ctx, calls, wasAlertCalled: () => alertCalled };
+}
+
+(async () => {
+  await runAsyncTest('Welcome Feedback: Guest submits valid payload without token, renders toast/alert, and resets form', async () => {
+    const env = createWelcomeFeedbackEnv();
+    const { els, calls, wasAlertCalled } = env;
+
+    els.feedbackName.value = '  Hoàng Khách  ';
+    els.feedbackEmail.value = '  hoang_guest@example.com  ';
+    els.feedbackTopic.value = 'support';
+    els.feedbackMessage.value = '  Cho tôi hỏi giới hạn kích thước tệp của gói miễn phí.  ';
+
+    await els.feedbackForm.listeners['submit'][0]({ preventDefault: () => {} });
+
+    assert.strictEqual(wasAlertCalled(), false, 'Must not invoke browser alert()');
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(calls[0].url, '/api/process/feedback');
+    assert.strictEqual(calls[0].init.headers['Authorization'], undefined, 'Guest must not send Authorization header');
+    assert.deepStrictEqual(JSON.parse(calls[0].init.body), {
+      name: 'Hoàng Khách',
+      email: 'hoang_guest@example.com',
+      topic: 'support',
+      message: 'Cho tôi hỏi giới hạn kích thước tệp của gói miễn phí.',
+    });
+    assert.strictEqual(els.feedbackName.value, '');
+    assert.strictEqual(els.feedbackMessage.value, '');
+    assert.ok(els.feedbackFormAlert.className.includes('alert-success'));
+    assert.strictEqual(els.toastContainer.children.length, 1);
+  });
+
+  await runAsyncTest('Welcome Feedback: Logged-in user prefills account info and sends Bearer token', async () => {
+    const token = 'welcome_user_jwt_token_456';
+    const env = createWelcomeFeedbackEnv({
+      token,
+      user: { id: 12, email: 'welcome_pro@example.com', full_name: 'Đỗ Thu Hà', role: 'pro' },
+    });
+    const { els, calls } = env;
+
+    assert.strictEqual(els.feedbackName.value, 'Đỗ Thu Hà');
+    assert.strictEqual(els.feedbackEmail.value, 'welcome_pro@example.com');
+
+    els.feedbackTopic.value = 'bug';
+    els.feedbackMessage.value = 'Trang chào mừng trên màn hình nhỏ cần kiểm tra lại khoảng cách.';
+
+    await els.feedbackForm.listeners['submit'][0]({ preventDefault: () => {} });
+
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(calls[0].init.headers['Authorization'], 'Bearer ' + token);
+    assert.strictEqual(els.feedbackFormAlert.textContent.includes(token), false, 'Access token must never leak in UI');
+  });
+
+  await runAsyncTest('Welcome Feedback: Failed API response and invalid input do not reset form, and rapid clicks do not duplicate requests', async () => {
+    let resolveReq;
+    let reqCount = 0;
+    const env = createWelcomeFeedbackEnv({
+      fetchImpl: () => {
+        reqCount++;
+        return new Promise((resolve) => { resolveReq = resolve; });
+      },
+    });
+    const { els } = env;
+
+    // 1. Client validation blocks invalid email without firing fetch
+    els.feedbackName.value = 'Vũ Nam';
+    els.feedbackEmail.value = 'sai-dinh-dang-email';
+    els.feedbackTopic.value = 'bug';
+    els.feedbackMessage.value = 'Nội dung hợp lệ dài hơn năm ký tự.';
+
+    await els.feedbackForm.listeners['submit'][0]({ preventDefault: () => {} });
+    assert.strictEqual(reqCount, 0, 'Invalid email must not send fetch request');
+    assert.strictEqual(els.feedbackMessage.value, 'Nội dung hợp lệ dài hơn năm ký tự.');
+    assert.ok(els.feedbackFormAlert.className.includes('alert-error'));
+
+    // 2. Rapid double click while request is in flight sends only 1 request, and 500 error preserves form values
+    els.feedbackEmail.value = 'vunam@example.com';
+    const p1 = els.feedbackForm.listeners['submit'][0]({ preventDefault: () => {} });
+    const p2 = els.feedbackForm.listeners['submit'][0]({ preventDefault: () => {} });
+
+    assert.strictEqual(reqCount, 1, 'Duplicate submit click must be ignored while in-flight');
+    assert.strictEqual(els.btnSubmitFeedback.disabled, true);
+
+    resolveReq({
+      ok: false,
+      status: 500,
+      json: async () => ({
+        success: false,
+        error_code: 'DATABASE_ERROR',
+        message: 'Không thể lưu phản hồi vào cơ sở dữ liệu lúc này.',
+      }),
+    });
+    await Promise.all([p1, p2]);
+
+    assert.strictEqual(els.feedbackName.value, 'Vũ Nam', 'Form must not reset on 500 error');
+    assert.strictEqual(els.feedbackEmail.value, 'vunam@example.com', 'Email must not reset on 500 error');
+    assert.strictEqual(els.feedbackMessage.value, 'Nội dung hợp lệ dài hơn năm ký tự.', 'Message must not reset on 500 error');
+    assert.ok(els.feedbackFormAlert.className.includes('alert-error'));
+    assert.strictEqual(els.btnSubmitFeedback.disabled, false);
+  });
+
+  // -----------------------------------------------------------------------------
+  // Summary
+  // -----------------------------------------------------------------------------
+  console.log('\n================================================================');
+  console.log(`SUMMARY: ${passedTests}/${totalTests} tests passed (${totalTests - passedTests} failed).`);
+  console.log('================================================================\n');
+})();
 

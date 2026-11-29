@@ -5443,18 +5443,18 @@
                         </div>
 
                         <h4 data-i18n="feedback_section_feedback">Gửi phản hồi cho nhóm</h4>
-                        <form class="feedback-form" id="feedbackForm">
+                        <form class="feedback-form" id="feedbackForm" novalidate>
                             <div class="form-row">
                                 <div class="form-group">
                                     <label for="feedbackName" data-i18n-html="feedback_lbl_name_req">Họ và tên <span
                                             class="text-danger">*</span></label>
-                                    <input type="text" id="feedbackName" class="form-control" placeholder="Họ và tên"
+                                    <input type="text" id="feedbackName" class="form-control" maxlength="150" placeholder="Họ và tên"
                                         data-i18n-attr="placeholder:feedback_lbl_name" required>
                                 </div>
                                 <div class="form-group">
                                     <label for="feedbackEmail" data-i18n-html="feedback_lbl_email_req">Email liên hệ
                                         <span class="text-danger">*</span></label>
-                                    <input type="email" id="feedbackEmail" class="form-control" placeholder="Email"
+                                    <input type="email" id="feedbackEmail" class="form-control" maxlength="255" placeholder="Email"
                                         data-i18n-attr="placeholder:feedback_lbl_email" required>
                                 </div>
                             </div>
@@ -5473,10 +5473,11 @@
                             <div class="form-group">
                                 <label for="feedbackMessage" data-i18n-html="feedback_lbl_message_req">Nội dung phản hồi
                                     <span class="text-danger">*</span></label>
-                                <textarea id="feedbackMessage" class="form-control" rows="3"
+                                <textarea id="feedbackMessage" class="form-control" rows="3" maxlength="3000"
                                     placeholder="Mô tả chi tiết ý kiến hoặc lỗi bạn gặp phải..."
                                     data-i18n-attr="placeholder:feedback_placeholder_message" required></textarea>
                             </div>
+                            <div class="form-alert" id="feedbackFormAlert" role="alert" aria-live="polite" style="display: none;"></div>
                             <button type="submit" class="btn btn-gradient btn-sm" id="btnSubmitFeedback">
                                 <span data-i18n="feedback_btn_submit">Gửi phản hồi</span>
                             </button>
