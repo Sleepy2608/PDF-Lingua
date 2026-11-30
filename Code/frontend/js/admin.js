@@ -153,6 +153,22 @@
 
   // ── Navigation & View Switching ─────────────────────────────────────────────
   function openAdminView(initialTab) {
+    if (
+      typeof window !== 'undefined' &&
+      window.pdfLinguaUploadNavGuard &&
+      typeof window.pdfLinguaUploadNavGuard.guardNavigation === 'function' &&
+      window.pdfLinguaUploadNavGuard.guardNavigation()
+    ) {
+      return;
+    }
+    if (
+      typeof window !== 'undefined' &&
+      window.pdfLinguaUploadLock &&
+      typeof window.pdfLinguaUploadLock.isLocked === 'function' &&
+      window.pdfLinguaUploadLock.isLocked()
+    ) {
+      return;
+    }
     const user = getCurrentUser();
     if (!user || user.role !== 'admin') {
       const msg = (window.i18n && typeof window.i18n.t === 'function')

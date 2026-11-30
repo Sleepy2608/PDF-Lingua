@@ -168,6 +168,168 @@ if (typeof window !== 'undefined' && !window.pdfLinguaUploadLock) {
     window.pdfLinguaUploadLock = createUploadPageLockManager();
 }
 
+/**
+ * Navigation & Unload Guard for Upload Page Lock (PDFL-156 Subtask 4)
+ * Consumes window.pdfLinguaUploadLock to block in-app navigation, restore URL on
+ * blocked hashchange/popstate transitions, throttle warning toasts, and register
+ * browser beforeunload confirmation while locked.
+ */
+function initUploadNavigationGuard() {
+    if (typeof window === 'undefined' || !window) return;
+    if (window.pdfLinguaUploadNavGuard) return;
+
+    const TOAST_COOLDOWN_MS = 2000;
+    let lastBlockedToastAt = 0;
+    let lockedRouteSnapshot = null;
+    let isRestoringRoute = false;
+
+    function isUploadLocked() {
+        return Boolean(
+            window.pdfLinguaUploadLock &&
+            typeof window.pdfLinguaUploadLock.isLocked === 'function' &&
+            window.pdfLinguaUploadLock.isLocked()
+        );
+    }
+
+    function captureCurrentRoute() {
+        try {
+            if (!window.location) {
+                return { url: '', hash: '' };
+            }
+            const pathname = window.location.pathname || '';
+            const search = window.location.search || '';
+            const hash = window.location.hash || '';
+            return {
+                url: `${pathname}${search}${hash}`,
+                hash,
+            };
+        } catch (_err) {
+            return { url: '', hash: '' };
+        }
+    }
+
+    let lastKnownRoute = captureCurrentRoute();
+    if (isUploadLocked()) {
+        lockedRouteSnapshot = lastKnownRoute;
+    }
+
+    function getNavBlockedMessage() {
+        if (window.i18n && typeof window.i18n.t === 'function') {
+            const translated = window.i18n.t('upload_lock_nav_blocked');
+            if (translated && translated !== 'upload_lock_nav_blocked') {
+                return translated;
+            }
+        }
+        return 'Đang tải lên và xử lý tài liệu. Vui lòng chờ hoàn tất trước khi rời khỏi trang.';
+    }
+
+    function notifyNavigationBlocked() {
+        const now = Date.now();
+        if (now - lastBlockedToastAt < TOAST_COOLDOWN_MS) {
+            return false;
+        }
+        lastBlockedToastAt = now;
+        const msg = getNavBlockedMessage();
+        const toastFn = (typeof showToast === 'function')
+            ? showToast
+            : (typeof window.showToast === 'function' ? window.showToast : null);
+        if (toastFn) {
+            toastFn(msg, 'warning');
+        }
+        return true;
+    }
+
+    function guardNavigation() {
+        if (!isUploadLocked()) {
+            return false;
+        }
+        notifyNavigationBlocked();
+        return true;
+    }
+
+    function handleBeforeUnload(e) {
+        if (!isUploadLocked()) {
+            return undefined;
+        }
+        if (e && typeof e.preventDefault === 'function') {
+            e.preventDefault();
+        }
+        if (e) {
+            e.returnValue = '';
+        }
+        return '';
+    }
+
+    function restoreLockedRoute() {
+        const target = lockedRouteSnapshot || lastKnownRoute || { url: '', hash: '' };
+        const current = captureCurrentRoute();
+        if (current.url === target.url && current.hash === target.hash) {
+            return false;
+        }
+        isRestoringRoute = true;
+        try {
+            const nextUrl = target.url !== '' ? target.url : target.hash;
+            if (window.history && typeof window.history.replaceState === 'function') {
+                window.history.replaceState(null, '', nextUrl);
+                if (window.location && window.location.hash !== target.hash) {
+                    try {
+                        window.location.hash = target.hash;
+                    } catch (_e) {}
+                }
+            } else if (window.location) {
+                window.location.hash = target.hash;
+            }
+        } catch (_err) {
+        } finally {
+            isRestoringRoute = false;
+        }
+        return true;
+    }
+
+    function handleRouteChange() {
+        if (isRestoringRoute) {
+            return;
+        }
+        if (!isUploadLocked()) {
+            lastKnownRoute = captureCurrentRoute();
+            return;
+        }
+        restoreLockedRoute();
+        notifyNavigationBlocked();
+    }
+
+    if (typeof window.addEventListener === 'function') {
+        window.addEventListener('beforeunload', handleBeforeUnload);
+        window.addEventListener('hashchange', handleRouteChange);
+        window.addEventListener('popstate', handleRouteChange);
+        window.addEventListener('pdfl:upload-lock-change', (e) => {
+            const locked = Boolean(e && e.detail ? e.detail.locked : isUploadLocked());
+            if (locked) {
+                lockedRouteSnapshot = captureCurrentRoute();
+                lastKnownRoute = lockedRouteSnapshot;
+            } else {
+                lockedRouteSnapshot = null;
+                lastKnownRoute = captureCurrentRoute();
+            }
+        });
+    }
+
+    window.pdfLinguaUploadNavGuard = {
+        TOAST_COOLDOWN_MS,
+        isLocked: isUploadLocked,
+        guardNavigation,
+        notifyNavigationBlocked,
+        handleBeforeUnload,
+        handleRouteChange,
+        resetToastCooldown: () => {
+            lastBlockedToastAt = 0;
+        },
+        getLockedRoute: () => (lockedRouteSnapshot ? Object.assign({}, lockedRouteSnapshot) : null),
+    };
+}
+
+initUploadNavigationGuard();
+
 document.addEventListener('DOMContentLoaded', () => {
     console.log('[PDF-Lingua] Frontend initialized successfully.');
 
@@ -228,6 +390,14 @@ function initLegalModal() {
      * @param {string} tabId 
      */
     function openModal(tabId = 'tabTerms') {
+        if (
+            typeof window !== 'undefined' &&
+            window.pdfLinguaUploadNavGuard &&
+            typeof window.pdfLinguaUploadNavGuard.guardNavigation === 'function' &&
+            window.pdfLinguaUploadNavGuard.guardNavigation()
+        ) {
+            return;
+        }
         switchTab(tabId);
         overlay.style.display = 'flex';
         overlay.classList.add('active');

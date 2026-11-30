@@ -20,6 +20,10 @@ const vm = require('vm');
 
 const appSource = fs.readFileSync(path.resolve(__dirname, '../js/app.js'), 'utf8');
 const i18nSource = fs.readFileSync(path.resolve(__dirname, '../js/i18n.js'), 'utf8');
+const sidebarSource = fs.readFileSync(path.resolve(__dirname, '../js/sidebar.js'), 'utf8');
+const authSource = fs.readFileSync(path.resolve(__dirname, '../js/auth.js'), 'utf8');
+const pricingSource = fs.readFileSync(path.resolve(__dirname, '../js/pricing.js'), 'utf8');
+const adminSource = fs.readFileSync(path.resolve(__dirname, '../js/admin.js'), 'utf8');
 const indexHtml = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
 
 class MockClassList {
@@ -446,6 +450,451 @@ runTest('12. VI/EN i18n keys for upload page lock exist in i18n.js', () => {
     assert.ok(viMatch[1].includes(`"${key}"`), `Missing VI i18n key: ${key}`);
     assert.ok(enMatch[1].includes(`"${key}"`), `Missing EN i18n key: ${key}`);
   });
+});
+
+// ============================================================================
+// PDFL-156 Subtask 4: Navigation Guard, beforeunload, hashchange/popstate Tests
+// ============================================================================
+console.log('\n--- PDFL-156 Subtask 4: Navigation & Unload Guard Tests ---');
+
+function createNavGuardEnv(options = {}) {
+  const elements = {};
+  const docListeners = {};
+  const winListeners = {};
+  const toasts = [];
+  const historyReplaceCalls = [];
+  let fileInputClicks = 0;
+  let btnNewFileClicks = 0;
+  let fetchCalls = 0;
+
+  class NavElement extends MockElement {
+    constructor(id, tagName = 'div') {
+      super(id);
+      this.tagName = tagName.toUpperCase();
+      this.value = '';
+      this.textContent = '';
+      this.innerHTML = '';
+      this.disabled = false;
+      this.offsetParent = {};
+      this.dataset = {};
+    }
+    click() {
+      const evt = {
+        target: this,
+        preventDefault() {},
+        stopPropagation() {},
+      };
+      if (this.listeners['click']) {
+        this.listeners['click'].forEach((fn) => fn(evt));
+      }
+    }
+    focus() {}
+    scrollIntoView() {}
+    scrollTo() {}
+    appendChild() {}
+    removeChild() {}
+  }
+
+  const ids = [
+    'appShell', 'appSidebar', 'sidebarBackdrop', 'btnToggleSidebar', 'btnMobileSidebarToggle',
+    'sidebarBrandLink', 'headerCollapsedBrand', 'btnSidebarUpload', 'sidebarEmptyDocsState',
+    'sidebarRecentDocs', 'sidebarUserProfile', 'btnSidebarMore',
+    'sideNavHome', 'sideNavTranslate', 'sideNavDocuments', 'sideNavHistory',
+    'sideNavAiCopilot', 'sideNavAiSummarize', 'sideNavPricing', 'sideNavPricingGroup',
+    'sideNavPricingPlans', 'sideNavPricingBilling', 'sideNavPricingQuota',
+    'sideNavAdmin', 'sideNavAdminItem', 'sideNavAdminOverview', 'sideNavAdminUsers',
+    'sideNavAdminAccessLogs', 'sideNavAdminTransactions', 'sideNavAdminFeedbacks',
+    'heroSection', 'workspaceSection', 'documentsSection', 'historySection',
+    'pricingSection', 'adminSection', 'aiCopilotDrawer',
+    'btnNewFile', 'pdfFileInput', 'btnLogin', 'btnOpenRegister', 'btnLogout',
+    'btnOpenAccountModal', 'btnOpenAdmin',
+    'loginModal', 'registerModal', 'accountModal', 'documentDetailModal',
+    'legalModalOverlay', 'linkTerms', 'linkPrivacy', 'linkContact',
+    'pricingPlansContainer', 'billingHistoryContainer', 'quotaDashboardContainer',
+  ];
+  ids.forEach((id) => {
+    elements[id] = new NavElement(id);
+  });
+
+  elements.heroSection.style.display = 'block';
+  elements.workspaceSection.style.display = 'none';
+  elements.documentsSection.style.display = 'none';
+  elements.historySection.style.display = 'none';
+  elements.pricingSection.style.display = 'none';
+  elements.adminSection.style.display = 'none';
+  elements.loginModal.setAttribute('hidden', '');
+  elements.registerModal.setAttribute('hidden', '');
+  elements.accountModal.setAttribute('hidden', '');
+  elements.legalModalOverlay.style.display = 'none';
+
+  elements.pdfFileInput.click = () => {
+    fileInputClicks++;
+  };
+  elements.btnNewFile.click = () => {
+    btnNewFileClicks++;
+  };
+
+  const body = new NavElement('body', 'body');
+  const htmlEl = new NavElement('html', 'html');
+
+  const storageData = {};
+  if (options.user) {
+    storageData['pdfl_user'] = JSON.stringify(options.user);
+  }
+  if (options.token) {
+    storageData['pdfl_token'] = options.token;
+  }
+  const mockStorage = {
+    getItem: (k) => (Object.prototype.hasOwnProperty.call(storageData, k) ? storageData[k] : null),
+    setItem: (k, v) => { storageData[k] = String(v); },
+    removeItem: (k) => { delete storageData[k]; },
+  };
+
+  const locationObj = {
+    protocol: 'http:',
+    port: '8000',
+    hostname: 'localhost',
+    pathname: '/index.html',
+    search: '',
+    hash: options.initialHash || '#home',
+  };
+
+  const historyObj = {
+    state: null,
+    replaceState: (_state, _title, url) => {
+      historyReplaceCalls.push(url);
+      if (typeof url === 'string') {
+        const hashIdx = url.indexOf('#');
+        locationObj.hash = hashIdx >= 0 ? url.slice(hashIdx) : '';
+      }
+    },
+  };
+
+  class MockCustomEvent {
+    constructor(type, init) {
+      this.type = type;
+      this.detail = init ? init.detail : undefined;
+    }
+  }
+
+  let currentLang = 'vi';
+  const i18nDict = {
+    vi: {
+      upload_lock_nav_blocked: 'Đang tải lên và xử lý tài liệu. Vui lòng chờ hoàn tất trước khi rời khỏi trang.',
+      sidebar_expand_title: 'Mở rộng thanh điều hướng',
+      sidebar_collapse_title: 'Thu gọn thanh điều hướng',
+      admin_forbidden_toast: 'Bạn không có quyền truy cập khu vực quản trị.',
+    },
+    en: {
+      upload_lock_nav_blocked: 'Document upload and processing are in progress. Please wait until completion before leaving this page.',
+      sidebar_expand_title: 'Expand navigation sidebar',
+      sidebar_collapse_title: 'Collapse navigation sidebar',
+      admin_forbidden_toast: 'You do not have permission to access admin area.',
+    },
+  };
+
+  const sandbox = {
+    console: { log() {}, warn() {}, error() {} },
+    CustomEvent: MockCustomEvent,
+    URLSearchParams,
+    setTimeout: (fn) => { fn(); return 1; },
+    clearTimeout: () => {},
+    setInterval: () => 1,
+    clearInterval: () => {},
+    localStorage: mockStorage,
+    sessionStorage: mockStorage,
+    history: historyObj,
+    showToast: (msg, type) => {
+      toasts.push({ msg, type });
+    },
+    fetch: async () => {
+      fetchCalls++;
+      return { ok: true, status: 200, json: async () => ({ success: true, data: [] }) };
+    },
+    document: {
+      body,
+      documentElement: htmlEl,
+      getElementById: (id) => elements[id] || null,
+      querySelector: () => null,
+      querySelectorAll: (sel) => {
+        if (sel === '.sidebar-nav-item') {
+          return [
+            elements.sideNavHome, elements.sideNavTranslate, elements.sideNavDocuments,
+            elements.sideNavHistory, elements.sideNavAiCopilot, elements.sideNavAiSummarize,
+            elements.sideNavPricing, elements.sideNavAdmin,
+          ];
+        }
+        return [];
+      },
+      addEventListener: (evt, fn) => {
+        if (!docListeners[evt]) docListeners[evt] = [];
+        docListeners[evt].push(fn);
+      },
+      createElement: (tag) => new NavElement('dyn_' + tag, tag),
+    },
+    window: {
+      innerWidth: 1280,
+      scrollY: 0,
+      pageYOffset: 0,
+      location: locationObj,
+      history: historyObj,
+      localStorage: mockStorage,
+      sessionStorage: mockStorage,
+      CustomEvent: MockCustomEvent,
+      i18n: {
+        getLanguage: () => currentLang,
+        setLanguage: (lang) => { currentLang = lang; },
+        t: (key) => (i18nDict[currentLang] && i18nDict[currentLang][key]) || key,
+      },
+      showToast: (msg, type) => {
+        toasts.push({ msg, type });
+      },
+      scrollTo: () => {},
+      addEventListener: (evt, fn) => {
+        if (!winListeners[evt]) winListeners[evt] = [];
+        winListeners[evt].push(fn);
+      },
+      removeEventListener: (evt, fn) => {
+        if (!winListeners[evt]) return;
+        winListeners[evt] = winListeners[evt].filter((h) => h !== fn);
+      },
+      dispatchEvent: (evt) => {
+        const type = evt && evt.type;
+        if (type && winListeners[type]) {
+          winListeners[type].forEach((h) => h(evt));
+        }
+        return true;
+      },
+      pdfLinguaWorkspace: {
+        getCurrentDocData: () => ({ filename: 'prev.pdf', original_text: 'a', translated_text: 'b' }),
+      },
+    },
+  };
+
+  sandbox.window.document = sandbox.document;
+  sandbox.i18n = sandbox.window.i18n;
+
+  vm.createContext(sandbox);
+  vm.runInContext(appSource, sandbox);
+  vm.runInContext(authSource, sandbox);
+  vm.runInContext(pricingSource, sandbox);
+  vm.runInContext(adminSource, sandbox);
+  vm.runInContext(sidebarSource, sandbox);
+
+  // Fire DOMContentLoaded to initialize all listeners
+  if (docListeners['DOMContentLoaded']) {
+    docListeners['DOMContentLoaded'].forEach((fn) => fn());
+  }
+
+  return {
+    sandbox,
+    elements,
+    toasts,
+    historyReplaceCalls,
+    locationObj,
+    lock: sandbox.window.pdfLinguaUploadLock,
+    navGuard: sandbox.window.pdfLinguaUploadNavGuard,
+    sidebar: sandbox.window.PDFLinguaSidebar,
+    auth: sandbox.window.pdfLinguaAuth,
+    pricing: sandbox.window.PDFLinguaPricing,
+    admin: sandbox.window.pdfLinguaAdmin,
+    setLang: (lang) => { currentLang = lang; },
+    getFileInputClicks: () => fileInputClicks,
+    getBtnNewFileClicks: () => btnNewFileClicks,
+    getFetchCalls: () => fetchCalls,
+    fireWindowEvent: (type, eventObj = {}) => {
+      const evt = Object.assign({ type }, eventObj);
+      if (winListeners[type]) {
+        winListeners[type].forEach((fn) => fn(evt));
+      }
+      return evt;
+    },
+  };
+}
+
+runTest('13. Single & batch locks block Sidebar, Brand, Profile, Pricing, Admin, Auth, Legal navigation & throttle toast spam', () => {
+  const env = createNavGuardEnv({
+    user: { id: 1, email: 'admin@test.com', role: 'admin' },
+    token: 'valid-admin-jwt',
+  });
+
+  // Test under 'single' lock
+  env.lock.acquireLock('single', { jobId: 'job-nav-1' });
+  env.toasts.length = 0;
+
+  // Attempt rapid clicks on all navigation entry points
+  env.elements.sideNavDocuments.click();
+  env.elements.sideNavHistory.click();
+  env.elements.sideNavTranslate.click();
+  env.elements.sideNavAiCopilot.click();
+  env.elements.sideNavAiSummarize.click();
+  env.elements.sideNavPricing.click();
+  env.elements.sideNavAdmin.click();
+  env.elements.sidebarBrandLink.click();
+  env.elements.headerCollapsedBrand.click();
+  env.elements.sidebarUserProfile.click();
+  env.elements.btnLogin.click();
+  env.elements.btnOpenRegister.click();
+  env.elements.btnLogout.click();
+  env.elements.linkTerms.click();
+  env.pricing.openPricingView();
+  env.admin.openAdminView('users');
+  env.sidebar.openDocumentDetailModal({ id: 99 });
+
+  // Hero must stay visible; other views & modals must stay hidden
+  assert.strictEqual(env.elements.heroSection.style.display, 'block');
+  assert.strictEqual(env.elements.documentsSection.style.display, 'none');
+  assert.strictEqual(env.elements.historySection.style.display, 'none');
+  assert.strictEqual(env.elements.workspaceSection.style.display, 'none');
+  assert.strictEqual(env.elements.pricingSection.style.display, 'none');
+  assert.strictEqual(env.elements.adminSection.style.display, 'none');
+  assert.strictEqual(env.elements.loginModal.hasAttribute('hidden'), true);
+  assert.strictEqual(env.elements.registerModal.hasAttribute('hidden'), true);
+  assert.strictEqual(env.elements.accountModal.hasAttribute('hidden'), true);
+  assert.strictEqual(env.elements.legalModalOverlay.style.display, 'none');
+
+  // Anti-spam: rapid clicks within cooldown emit ONLY 1 warning toast in VI
+  assert.strictEqual(env.toasts.length, 1, 'Rapid blocked clicks must be throttled to 1 toast');
+  assert.strictEqual(env.toasts[0].type, 'warning');
+  assert.ok(env.toasts[0].msg.includes('Đang tải lên và xử lý tài liệu'));
+
+  // Switch to batch lock and EN language, reset cooldown -> still blocked with EN toast
+  env.lock.acquireLock('batch', { totalFiles: 2 });
+  env.lock.releaseLock('single');
+  assert.strictEqual(env.lock.isLockedBy('batch'), true);
+
+  env.setLang('en');
+  env.navGuard.resetToastCooldown();
+  env.elements.sideNavHistory.click();
+  env.elements.sideNavDocuments.click();
+
+  assert.strictEqual(env.elements.historySection.style.display, 'none');
+  assert.strictEqual(env.toasts.length, 2, 'Should show 1 new EN toast after cooldown and throttle the second click');
+  assert.ok(env.toasts[1].msg.includes('Document upload and processing are in progress'));
+});
+
+runTest('14. triggerPdfUpload is blocked while locked; non-navigating sidebar collapse remains allowed', () => {
+  const env = createNavGuardEnv({
+    user: { id: 2, email: 'user@test.com', role: 'pro' },
+    token: 'valid-jwt',
+  });
+
+  env.lock.acquireLock('batch', { totalFiles: 3 });
+
+  // Clicking upload button on sidebar must NOT click btnNewFile or pdfFileInput
+  env.elements.btnSidebarUpload.click();
+  env.elements.sidebarEmptyDocsState.click();
+  assert.strictEqual(env.getBtnNewFileClicks(), 0, 'btnNewFile must NOT be triggered while locked');
+  assert.strictEqual(env.getFileInputClicks(), 0, 'pdfFileInput must NOT open while locked');
+
+  // Non-navigating utility: collapsing/expanding sidebar still works
+  assert.strictEqual(env.elements.appSidebar.classList.contains('collapsed'), false);
+  env.elements.btnToggleSidebar.click();
+  assert.strictEqual(env.elements.appSidebar.classList.contains('collapsed'), true, 'Sidebar collapse utility must remain usable while locked');
+  env.elements.btnToggleSidebar.click();
+  assert.strictEqual(env.elements.appSidebar.classList.contains('collapsed'), false);
+
+  // Unlock -> triggerPdfUpload works normally again
+  env.lock.releaseLock('batch');
+  env.elements.btnSidebarUpload.click();
+  assert.strictEqual(env.getFileInputClicks(), 1, 'pdfFileInput must open normally once unlocked');
+});
+
+runTest('15. beforeunload prompts browser confirmation ONLY while locked', () => {
+  const env = createNavGuardEnv();
+
+  // Unlocked: must NOT call preventDefault or set returnValue
+  let prevented = false;
+  const unlockedEvt = env.fireWindowEvent('beforeunload', {
+    preventDefault: () => { prevented = true; },
+    returnValue: undefined,
+  });
+  assert.strictEqual(prevented, false, 'beforeunload must NOT trigger when unlocked');
+  assert.strictEqual(unlockedEvt.returnValue, undefined);
+
+  // Locked (single): MUST call preventDefault and set returnValue = ''
+  env.lock.acquireLock('single', { jobId: 'job-unload' });
+  const lockedEvt = env.fireWindowEvent('beforeunload', {
+    preventDefault: () => { prevented = true; },
+    returnValue: undefined,
+  });
+  assert.strictEqual(prevented, true, 'beforeunload must call preventDefault while locked');
+  assert.strictEqual(lockedEvt.returnValue, '', 'beforeunload must set returnValue = "" while locked');
+
+  // Released: must stop prompting
+  env.lock.releaseLock('single');
+  prevented = false;
+  const afterUnlockEvt = env.fireWindowEvent('beforeunload', {
+    preventDefault: () => { prevented = true; },
+    returnValue: undefined,
+  });
+  assert.strictEqual(prevented, false, 'beforeunload must stop prompting after lock release');
+  assert.strictEqual(afterUnlockEvt.returnValue, undefined);
+});
+
+runTest('16. hashchange & popstate while locked restore URL without desync, modal leak, or loops', () => {
+  const env = createNavGuardEnv({ initialHash: '#home' });
+
+  env.lock.acquireLock('single', { jobId: 'job-hash-1' });
+  env.historyReplaceCalls.length = 0;
+  env.toasts.length = 0;
+
+  // 1. User manipulates hash to #history -> restored to #home, hero stays active
+  env.locationObj.hash = '#history';
+  env.fireWindowEvent('hashchange');
+  assert.strictEqual(env.locationObj.hash, '#home', 'hashchange while locked must restore locked hash');
+  assert.strictEqual(env.elements.heroSection.style.display, 'block');
+  assert.strictEqual(env.elements.historySection.style.display, 'none');
+  assert.strictEqual(env.historyReplaceCalls.length, 1, 'Must restore once without infinite loop');
+
+  // 2. User manipulates hash to #login -> auth modal must NOT open, hash restored to #home
+  env.locationObj.hash = '#login';
+  env.fireWindowEvent('hashchange');
+  assert.strictEqual(env.locationObj.hash, '#home');
+  assert.strictEqual(env.elements.loginModal.hasAttribute('hidden'), true, 'Auth hash must not open login modal while locked');
+
+  // 3. User triggers popstate to #admin-users -> admin guard must NOT rewrite to #translate; restored to #home
+  env.locationObj.hash = '#admin-users';
+  env.fireWindowEvent('popstate');
+  assert.strictEqual(env.locationObj.hash, '#home', 'popstate while locked must restore #home instead of #translate');
+  assert.strictEqual(env.elements.adminSection.style.display, 'none');
+});
+
+runTest('17. All navigation entry points resume normal operation after lock is released', () => {
+  const env = createNavGuardEnv({
+    user: { id: 1, email: 'admin@test.com', role: 'admin' },
+    token: 'valid-admin-jwt',
+  });
+
+  env.lock.acquireLock('single', { jobId: 'job-resume' });
+  env.elements.sideNavDocuments.click();
+  assert.strictEqual(env.elements.documentsSection.style.display, 'none');
+
+  // Release lock
+  env.lock.releaseLock('single');
+
+  // Documents view now opens
+  env.elements.sideNavDocuments.click();
+  assert.strictEqual(env.elements.documentsSection.style.display, 'block');
+  assert.strictEqual(env.elements.heroSection.style.display, 'none');
+
+  // History view now opens
+  env.elements.sideNavHistory.click();
+  assert.strictEqual(env.elements.historySection.style.display, 'block');
+  assert.strictEqual(env.elements.documentsSection.style.display, 'none');
+
+  // Pricing view now opens
+  env.pricing.openPricingView();
+  assert.strictEqual(env.elements.pricingSection.style.display, 'block');
+
+  // Admin view now opens
+  env.admin.openAdminView('overview');
+  assert.strictEqual(env.elements.adminSection.style.display, 'block');
+
+  // Home navigation restores heroSection
+  env.elements.sideNavHome.click();
+  assert.strictEqual(env.elements.heroSection.style.display, 'block');
+  assert.strictEqual(env.elements.adminSection.style.display, 'none');
 });
 
 console.log('\n====================================================================');

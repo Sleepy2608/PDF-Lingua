@@ -67,7 +67,37 @@
   let isSubmitting = false;
   let isRestoringSession = false;
 
+  function isUploadPageLocked() {
+    return Boolean(
+      typeof window !== 'undefined' &&
+      window.pdfLinguaUploadLock &&
+      typeof window.pdfLinguaUploadLock.isLocked === 'function' &&
+      window.pdfLinguaUploadLock.isLocked()
+    );
+  }
+
+  function blockIfUploadLocked() {
+    if (
+      typeof window !== 'undefined' &&
+      window.pdfLinguaUploadNavGuard &&
+      typeof window.pdfLinguaUploadNavGuard.guardNavigation === 'function'
+    ) {
+      return window.pdfLinguaUploadNavGuard.guardNavigation();
+    }
+    if (isUploadPageLocked()) {
+      const msg = (typeof window !== 'undefined' && window.i18n && typeof window.i18n.t === 'function')
+        ? window.i18n.t('upload_lock_nav_blocked')
+        : 'Đang tải lên và xử lý tài liệu. Vui lòng chờ hoàn tất trước khi rời khỏi trang.';
+      if (typeof showToast === 'function') {
+        showToast(msg, 'warning');
+      }
+      return true;
+    }
+    return false;
+  }
+
   function openAccountModal() {
+    if (blockIfUploadLocked()) return;
     const accountModal = document.getElementById('accountModal');
     if (!accountModal) return;
     closeLoginModal();
@@ -90,6 +120,7 @@
   }
 
   function openRegisterModal() {
+    if (blockIfUploadLocked()) return;
     closeLoginModal();
     const registerModal = document.getElementById('registerModal');
     resetRegisterModalState();
@@ -112,6 +143,7 @@
   }
 
   function openLoginModal() {
+    if (blockIfUploadLocked()) return;
     closeRegisterModal();
     const loginModal = document.getElementById('loginModal');
     resetLoginModalState();
@@ -164,6 +196,7 @@
    */
   function handleAuthRouteHash() {
     if (typeof window === 'undefined' || !window.location) return false;
+    if (isUploadPageLocked()) return false;
     const hash = String(window.location.hash || '').trim().toLowerCase();
     if (hash !== '#register' && hash !== '#login') {
       return false;
@@ -1446,6 +1479,7 @@
   }
 
   async function handleLogout() {
+    if (blockIfUploadLocked()) return;
     const btnLogout = document.getElementById('btnLogout');
     const token = getStoredToken();
 
