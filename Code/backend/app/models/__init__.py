@@ -7,6 +7,11 @@ can discover them during create_all() at application startup.
 
 from app.models.access_log import UserAccessLog  # noqa: F401
 from app.models.document import Document  # noqa: F401
+from app.models.feedback import (  # noqa: F401
+    Feedback,
+    FeedbackStatus,
+    FeedbackTopic,
+)
 from app.models.processing_history import (  # noqa: F401
     ActionType,
     ProcessingHistory,
@@ -25,6 +30,9 @@ __all__ = [
     "UserRole",
     "UserAccessLog",
     "Document",
+    "Feedback",
+    "FeedbackTopic",
+    "FeedbackStatus",
     "ProcessingHistory",
     "ActionType",
     "ProcessingStatus",

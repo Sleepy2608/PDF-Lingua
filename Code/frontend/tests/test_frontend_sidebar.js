@@ -148,10 +148,12 @@ function createTestEnvironment(initialStorage = {}, mockFetchHandler = null) {
     sideNavAdminUsers: new MockElement('sideNavAdminUsers', 'a'),
     sideNavAdminAccessLogs: new MockElement('sideNavAdminAccessLogs', 'a'),
     sideNavAdminTransactions: new MockElement('sideNavAdminTransactions', 'a'),
+    sideNavAdminFeedbacks: new MockElement('sideNavAdminFeedbacks', 'a'),
     adminTabOverview: new MockElement('adminTabOverview', 'div'),
     adminTabUsers: new MockElement('adminTabUsers', 'div'),
     adminTabAccessLogs: new MockElement('adminTabAccessLogs', 'div'),
     adminTabTransactions: new MockElement('adminTabTransactions', 'div'),
+    adminTabFeedbacks: new MockElement('adminTabFeedbacks', 'div'),
     btnOpenAccountModal: new MockElement('btnOpenAccountModal', 'button'),
     btnLogin: new MockElement('btnLogin', 'button'),
     btnNewFile: new MockElement('btnNewFile', 'button'),
@@ -2317,6 +2319,7 @@ async function main() {
     assert.ok(htmlSource.includes('id="sideNavAdminUsers"'), 'sideNavAdminUsers must exist in HTML');
     assert.ok(htmlSource.includes('id="sideNavAdminAccessLogs"'), 'sideNavAdminAccessLogs must exist in HTML');
     assert.ok(htmlSource.includes('id="sideNavAdminTransactions"'), 'sideNavAdminTransactions must exist in HTML');
+    assert.ok(htmlSource.includes('id="sideNavAdminFeedbacks"'), 'sideNavAdminFeedbacks must exist in HTML');
     assert.ok(!htmlSource.includes('id="adminTabsBar"'), 'Inline #adminTabsBar should be replaced by sidebar dropdown');
 
     const env = createTestEnvironment();
@@ -2346,14 +2349,18 @@ async function main() {
     elements.sideNavAdminTransactions.click();
     assert.strictEqual(elements.sideNavAdminTransactions.classList.contains('active'), true, 'Transactions submenu item becomes active');
     assert.strictEqual(elements.sideNavAdminAccessLogs.classList.contains('active'), false, 'Access Logs clears active state');
-    assert.deepStrictEqual(adminCalls, ['overview', 'users', 'access-logs', 'transactions'], 'Admin submenu items delegate target tab to openAdminView');
+
+    elements.sideNavAdminFeedbacks.click();
+    assert.strictEqual(elements.sideNavAdminFeedbacks.classList.contains('active'), true, 'Feedbacks submenu item becomes active');
+    assert.strictEqual(elements.sideNavAdminTransactions.classList.contains('active'), false, 'Transactions clears active state');
+    assert.deepStrictEqual(adminCalls, ['overview', 'users', 'access-logs', 'transactions', 'feedbacks'], 'Admin submenu items delegate target tab to openAdminView');
 
     elements.sideNavAdminChevron.click();
     assert.strictEqual(elements.sideNavAdminItem.classList.contains('is-expanded'), false, 'Clicking Admin chevron collapses submenu');
 
     elements.sideNavDocuments.click();
     assert.strictEqual(elements.sideNavAdminItem.classList.contains('is-expanded'), false, 'Leaving Admin view keeps group collapsed');
-    assert.strictEqual(elements.sideNavAdminTransactions.classList.contains('active'), false, 'Leaving Admin view clears submenu active state');
+    assert.strictEqual(elements.sideNavAdminFeedbacks.classList.contains('active'), false, 'Leaving Admin view clears submenu active state');
   });
 
   console.log('\n================================================================');

@@ -5,13 +5,15 @@ from unittest.mock import patch
 import pypdf
 import pytest
 
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_user, get_db
 from app.core.security import create_access_token
 from app.main import app
+from app.models.feedback import Feedback, FeedbackStatus, FeedbackTopic
 from app.models.user import User, UserRole
 from fastapi.testclient import TestClient
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas
+from sqlalchemy.exc import SQLAlchemyError
 
 client = TestClient(app)
 
@@ -267,10 +269,18 @@ def test_upload_exceeds_max_pages():
     assert "105" in msg
 
 
-def test_submit_feedback_success():
+@pytest.fixture
+def feedback_db(db_session):
+    """Override get_db with an isolated in-memory SQLite session for feedback tests."""
+    app.dependency_overrides[get_db] = lambda: db_session
+    yield db_session
+    app.dependency_overrides.pop(get_db, None)
+
+
+def test_submit_feedback_success(feedback_db):
     payload = {
         "name": "Nguyễn Văn A",
-        "email": "user@example.com",
+        "email": "User@Example.com",
         "topic": "bug",
         "message": "Phát hiện lỗi dịch thuật trên đoạn văn tiếng Nhật.",
     }
@@ -279,17 +289,181 @@ def test_submit_feedback_success():
     body = response.json()
     assert body["success"] is True
     assert body["data"]["email"] == "user@example.com"
+    assert body["data"]["name"] == "Nguyễn Văn A"
+    assert body["data"]["topic"] == "bug"
+    assert body["data"]["status"] == "pending"
+    assert body["data"]["id"] is not None
     assert "ghi nhận" in body["message"]
 
+    saved = feedback_db.query(Feedback).filter(Feedback.id == body["data"]["id"]).first()
+    assert saved is not None
+    assert saved.name == "Nguyễn Văn A"
+    assert saved.email == "user@example.com"
+    assert saved.topic == FeedbackTopic.BUG
+    assert saved.message == "Phát hiện lỗi dịch thuật trên đoạn văn tiếng Nhật."
+    assert saved.status == FeedbackStatus.PENDING
+    assert saved.user_id is None
+    assert saved.admin_notes is None
+    assert saved.created_at is not None
+    assert saved.updated_at is not None
 
-def test_submit_feedback_invalid_payload():
+
+def test_submit_feedback_authenticated_user_links_user_id(feedback_db, free_user):
     payload = {
-        "name": "",
-        "email": "invalid",
-        "message": "abc",  # less than 5 chars
+        "name": "Free Member",
+        "email": "free_user@example.com",
+        "topic": "feature",
+        "message": "Đề xuất bổ sung chế độ so sánh song song từng câu.",
+    }
+    response = client.post(
+        "/api/process/feedback",
+        json=payload,
+        headers=free_user.headers,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["success"] is True
+    assert body["data"]["user_id"] == free_user.id
+    assert body["data"]["status"] == "pending"
+
+    saved = feedback_db.query(Feedback).filter(Feedback.id == body["data"]["id"]).first()
+    assert saved is not None
+    assert saved.user_id == free_user.id
+    assert saved.topic == FeedbackTopic.FEATURE
+    assert saved.status == FeedbackStatus.PENDING
+
+    # Verify ON DELETE SET NULL preserves feedback when user account is removed
+    feedback_db.delete(free_user.user)
+    feedback_db.commit()
+    feedback_db.expire_all()
+    persisted_after_user_delete = feedback_db.query(Feedback).filter(Feedback.id == saved.id).first()
+    assert persisted_after_user_delete is not None
+    assert persisted_after_user_delete.user_id is None
+
+
+def test_submit_feedback_guest_and_invalid_token_fallback(feedback_db, free_user):
+    # 1. Pure guest (no Authorization header)
+    guest_payload = {
+        "name": "Khách Vãng Lai",
+        "email": "guest@example.com",
+        "topic": "support",
+        "message": "Tôi cần hỗ trợ cách xuất tệp DOCX giữ định dạng.",
+    }
+    res_guest = client.post("/api/process/feedback", json=guest_payload)
+    assert res_guest.status_code == 200
+    guest_body = res_guest.json()
+    assert guest_body["success"] is True
+    assert guest_body["data"]["user_id"] is None
+
+    saved_guest = feedback_db.query(Feedback).filter(Feedback.id == guest_body["data"]["id"]).first()
+    assert saved_guest is not None
+    assert saved_guest.user_id is None
+    assert saved_guest.status == FeedbackStatus.PENDING
+
+    # 2. Malformed / expired token must gracefully degrade to guest mode instead of 401
+    expired_token = create_access_token(
+        subject=free_user.id,
+        expires_delta=timedelta(seconds=-60),
+    )
+    for bad_header in [
+        {"Authorization": "Bearer invalid.malformed.token"},
+        {"Authorization": f"Bearer {expired_token}"},
+    ]:
+        res_fallback = client.post(
+            "/api/process/feedback",
+            json={
+                "name": "Người Dùng Token Cũ",
+                "email": "stale_token@example.com",
+                "topic": "bug",
+                "message": "Báo lỗi đăng nhập khi phiên làm việc cũ hết hạn.",
+            },
+            headers=bad_header,
+        )
+        assert res_fallback.status_code == 200
+        fb_body = res_fallback.json()
+        assert fb_body["success"] is True
+        assert fb_body["data"]["user_id"] is None
+        saved_fb = feedback_db.query(Feedback).filter(Feedback.id == fb_body["data"]["id"]).first()
+        assert saved_fb is not None
+        assert saved_fb.user_id is None
+        assert saved_fb.status == FeedbackStatus.PENDING
+
+    # 3. Locked/inactive user can still submit support/appeal feedback as guest fallback
+    free_user.user.is_active = False
+    feedback_db.commit()
+    res_inactive = client.post(
+        "/api/process/feedback",
+        json={
+            "name": "Locked User",
+            "email": "free_user@example.com",
+            "topic": "support",
+            "message": "Nhờ quản trị viên kiểm tra và mở khóa tài khoản giúp tôi.",
+        },
+        headers=free_user.headers,
+    )
+    assert res_inactive.status_code == 200
+    assert res_inactive.json()["data"]["user_id"] is None
+
+
+@pytest.mark.parametrize("topic", ["bug", "feature", "support", "other"])
+def test_submit_feedback_default_status_pending_for_all_valid_topics(feedback_db, topic):
+    payload = {
+        "name": "Trần Thị B",
+        "email": "tranb@example.com",
+        "topic": topic,
+        "message": f"Nội dung kiểm thử phản hồi cho chủ đề {topic}.",
     }
     response = client.post("/api/process/feedback", json=payload)
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["topic"] == topic
+    assert data["status"] == "pending"
+
+    saved = feedback_db.query(Feedback).filter(Feedback.id == data["id"]).first()
+    assert saved is not None
+    assert saved.topic.value == topic
+    assert saved.status == FeedbackStatus.PENDING
+    assert saved.status.value == "pending"
+
+
+@pytest.mark.parametrize(
+    "invalid_payload",
+    [
+        {"name": "", "email": "invalid", "message": "abc"},
+        {"name": "   ", "email": "valid@example.com", "topic": "bug", "message": "Nội dung hợp lệ đủ dài."},
+        {"name": "Nguyễn A", "email": "not-an-email", "topic": "bug", "message": "Nội dung hợp lệ đủ dài."},
+        {"name": "Nguyễn A", "email": "valid@example.com", "topic": "unknown_topic", "message": "Nội dung hợp lệ đủ dài."},
+        {"name": "Nguyễn A", "email": "valid@example.com", "topic": "bug", "message": "     "},
+    ],
+)
+def test_submit_feedback_invalid_payload(feedback_db, invalid_payload):
+    response = client.post("/api/process/feedback", json=invalid_payload)
     assert response.status_code in [400, 422]
+    body = response.json()
+    assert body["success"] is False
+    assert feedback_db.query(Feedback).count() == 0
+
+
+def test_submit_feedback_database_error_does_not_return_fake_success(feedback_db):
+    payload = {
+        "name": "Lê Văn C",
+        "email": "levanc@example.com",
+        "topic": "bug",
+        "message": "Kiểm thử lỗi kết nối cơ sở dữ liệu khi lưu phản hồi.",
+    }
+    with patch.object(
+        feedback_db,
+        "commit",
+        side_effect=SQLAlchemyError("Simulated database write failure"),
+    ), patch.object(feedback_db, "rollback", wraps=feedback_db.rollback) as mock_rollback:
+        response = client.post("/api/process/feedback", json=payload)
+
+    assert response.status_code == 500
+    body = response.json()
+    assert body["success"] is False
+    assert body["error_code"] == "DATABASE_ERROR"
+    assert mock_rollback.called
+    assert feedback_db.query(Feedback).count() == 0
 
 
 # ==============================================================================
