@@ -46,17 +46,17 @@ def _record_access_log(db: Session, user_id: int, request: Optional[Request], ac
         raw_ua = (request.headers.get("user-agent") if request is not None else None) or ""
         ua_trimmed = raw_ua[:255] if raw_ua else None
         device = parse_device_summary(raw_ua)
-        entry = UserAccessLog(
-            user_id=user_id,
-            ip_address=ip,
-            user_agent=ua_trimmed,
-            device_summary=device,
-            action=action,
-        )
-        db.add(entry)
+        with db.begin_nested():
+            entry = UserAccessLog(
+                user_id=user_id,
+                ip_address=ip,
+                user_agent=ua_trimmed,
+                device_summary=device,
+                action=action,
+            )
+            db.add(entry)
         db.commit()
     except Exception as exc:
-        db.rollback()
         logger.warning(f"[Auth] Failed to record access log for user {user_id}: {exc}")
 
 
@@ -78,11 +78,13 @@ def register(
     Returns 201 Created and user information without exposing password or hash.
     """
     user = AuthService.register_user(db=db, user_in=user_in)
-    _record_access_log(db=db, user_id=user.id, request=request, action="register")
+    user_id = user.id
+    user_response = UserResponse.model_validate(user)
+    _record_access_log(db=db, user_id=user_id, request=request, action="register")
     return ApiResponse(
         success=True,
         message="Đăng ký tài khoản thành công.",
-        data=UserResponse.model_validate(user),
+        data=user_response,
     )
 
 
@@ -105,15 +107,17 @@ def login(
     Raises 401 INVALID_CREDENTIALS for invalid email/password, or 403 ACCOUNT_INACTIVE for inactive accounts.
     """
     user = AuthService.authenticate_user(db=db, user_in=credentials)
-    _record_access_log(db=db, user_id=user.id, request=request, action="login")
-    access_token = create_access_token(subject=user.id)
+    user_id = user.id
+    user_response = UserResponse.model_validate(user)
+    _record_access_log(db=db, user_id=user_id, request=request, action="login")
+    access_token = create_access_token(subject=user_id)
     return ApiResponse(
         success=True,
         message="Đăng nhập thành công.",
         data=TokenResponse(
             access_token=access_token,
             token_type="bearer",
-            user=UserResponse.model_validate(user),
+            user=user_response,
         ),
     )
 
