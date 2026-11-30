@@ -860,6 +860,44 @@ let currentActiveJobId = null;
 let currentJobFileName = null;
 let activeUploadAbortController = null;
 let isUploadCancelRequested = false;
+let isSingleUploadInFlight = false;
+
+function getUploadLockManager() {
+  if (typeof window !== 'undefined' && window.pdfLinguaUploadLock) {
+    return window.pdfLinguaUploadLock;
+  }
+  return null;
+}
+
+function acquireSingleUploadLock(meta) {
+  const lockMgr = getUploadLockManager();
+  if (lockMgr && typeof lockMgr.acquireLock === 'function') {
+    lockMgr.acquireLock('single', meta);
+  }
+}
+
+function releaseSingleUploadLock() {
+  isSingleUploadInFlight = false;
+  const lockMgr = getUploadLockManager();
+  if (lockMgr && typeof lockMgr.releaseLock === 'function') {
+    lockMgr.releaseLock('single');
+  }
+}
+
+function canMinimizeProgressModal() {
+  if (isSingleUploadInFlight && !currentActiveJobId) {
+    return false;
+  }
+  return Boolean(currentActiveJobId || activeEventSource || activePollTimer);
+}
+
+function syncProgressModalMinimizeState() {
+  const shouldDisable = Boolean(isSingleUploadInFlight && !currentActiveJobId);
+  const btnMinimize = document.getElementById('btnMinimizeProgress');
+  const btnClose = document.getElementById('btnCloseProgressModal');
+  if (btnMinimize) btnMinimize.disabled = shouldDisable;
+  if (btnClose) btnClose.disabled = shouldDisable;
+}
 
 function cleanupProgressTracking() {
   if (activeEventSource) {
@@ -1040,6 +1078,9 @@ async function recoverActiveJob(savedJobId) {
       // Job không tồn tại trên backend (hoặc máy chủ lỗi) -> dọn dẹp job giả tạo
       clearActiveJobFromStorage();
       cleanupProgressTracking();
+      currentActiveJobId = null;
+      releaseSingleUploadLock();
+      syncProgressModalMinimizeState();
       showProgressModal(false);
       return;
     }
@@ -1053,6 +1094,9 @@ async function recoverActiveJob(savedJobId) {
     if (!job || !job.status) {
       clearActiveJobFromStorage();
       cleanupProgressTracking();
+      currentActiveJobId = null;
+      releaseSingleUploadLock();
+      syncProgressModalMinimizeState();
       showProgressModal(false);
       return;
     }
@@ -1064,6 +1108,14 @@ async function recoverActiveJob(savedJobId) {
 
     // ── XỬ LÝ THEO TRẠNG THÁI THỰC TẾ CỦA BACKEND ──
     if (job.status === 'PENDING' || job.status === 'PROCESSING') {
+      isSingleUploadInFlight = false;
+      acquireSingleUploadLock({
+        phase: 'processing',
+        jobId: currentActiveJobId,
+        filename: currentJobFileName || 'Tài liệu PDF',
+        recovered: true,
+      });
+      syncProgressModalMinimizeState();
       if (btnProcessPdf) btnProcessPdf.disabled = true;
 
       // Đồng bộ tên file lên widget và modal
@@ -1102,6 +1154,9 @@ async function recoverActiveJob(savedJobId) {
       // Job đã hoàn tất trước hoặc trong lúc reload F5
       clearActiveJobFromStorage();
       cleanupProgressTracking();
+      currentActiveJobId = null;
+      releaseSingleUploadLock();
+      syncProgressModalMinimizeState();
 
       const modal = document.getElementById('processingModal');
       if (modal) modal.style.display = 'none';
@@ -1121,6 +1176,9 @@ async function recoverActiveJob(savedJobId) {
       // Job thất bại trước hoặc trong lúc reload F5
       clearActiveJobFromStorage();
       cleanupProgressTracking();
+      currentActiveJobId = null;
+      releaseSingleUploadLock();
+      syncProgressModalMinimizeState();
 
       const modal = document.getElementById('processingModal');
       if (modal) modal.style.display = 'none';
@@ -1134,6 +1192,9 @@ async function recoverActiveJob(savedJobId) {
       // Job đã bị hủy
       clearActiveJobFromStorage();
       cleanupProgressTracking();
+      currentActiveJobId = null;
+      releaseSingleUploadLock();
+      syncProgressModalMinimizeState();
 
       const modal = document.getElementById('processingModal');
       if (modal) modal.style.display = 'none';
@@ -1146,6 +1207,10 @@ async function recoverActiveJob(savedJobId) {
 
   } catch (err) {
     console.warn('Lỗi khi khôi phục background job:', err);
+    if (!currentActiveJobId && !isSingleUploadInFlight) {
+      releaseSingleUploadLock();
+      syncProgressModalMinimizeState();
+    }
   }
 }
 
@@ -1177,6 +1242,8 @@ function listenToJobProgress(jobId, btnProcessPdf) {
     cleanupProgressTracking();
     clearActiveJobFromStorage();
     currentActiveJobId = null;
+    releaseSingleUploadLock();
+    syncProgressModalMinimizeState();
 
     const widget = document.getElementById('bgJobWidget');
     if (widget) widget.style.display = 'none';
@@ -1196,6 +1263,8 @@ function listenToJobProgress(jobId, btnProcessPdf) {
     cleanupProgressTracking();
     clearActiveJobFromStorage();
     currentActiveJobId = null;
+    releaseSingleUploadLock();
+    syncProgressModalMinimizeState();
 
     const widget = document.getElementById('bgJobWidget');
     if (widget) widget.style.display = 'none';
@@ -1226,7 +1295,12 @@ function listenToJobProgress(jobId, btnProcessPdf) {
         if (res.status === 404) {
           clearActiveJobFromStorage();
           cleanupProgressTracking();
+          currentActiveJobId = null;
+          releaseSingleUploadLock();
+          syncProgressModalMinimizeState();
           showProgressModal(false);
+          const btn = btnProcessPdf || document.getElementById('btnProcessPdf');
+          if (btn) btn.disabled = false;
           return;
         }
         if (!res.ok) return;
@@ -1291,6 +1365,10 @@ function listenToJobProgress(jobId, btnProcessPdf) {
 }
 
 async function handleProcessPdf() {
+  if (isSingleUploadInFlight || currentActiveJobId) {
+    return;
+  }
+
   if (typeof selectedFile === 'undefined' || !selectedFile) {
     showToast('Vui lòng chọn một tệp PDF trước khi bắt đầu!', 'error');
     return;
@@ -1349,7 +1427,14 @@ async function handleProcessPdf() {
     formData.append('pages', pageValidation.pages);
   }
 
+  isSingleUploadInFlight = true;
+  acquireSingleUploadLock({
+    phase: 'uploading',
+    filename: selectedFile.name || 'Tài liệu PDF',
+  });
+
   showProgressModal(true);
+  syncProgressModalMinimizeState();
   updateProgress(15, 'Đang tải tệp PDF lên máy chủ...', 1);
   isUploadCancelRequested = false;
   activeUploadAbortController = (typeof AbortController !== 'undefined') ? new AbortController() : null;
@@ -1377,12 +1462,16 @@ async function handleProcessPdf() {
     } catch (e) {}
 
     if (response.status === 401) {
+      releaseSingleUploadLock();
+      syncProgressModalMinimizeState();
       handleAuthError(result);
       if (btnProcessPdf) btnProcessPdf.disabled = false;
       return;
     }
 
     if (response.status === 400) {
+      releaseSingleUploadLock();
+      syncProgressModalMinimizeState();
       showProgressModal(false);
       const msg = (result && (result.detail || result.message)) || 'Dải trang được chọn không hợp lệ.';
       showToast(msg, 'error');
@@ -1396,6 +1485,8 @@ async function handleProcessPdf() {
     }
 
     if (response.status === 413) {
+      releaseSingleUploadLock();
+      syncProgressModalMinimizeState();
       showProgressModal(false);
       const msg = (result && (result.message || result.detail))
         ? (result.message || result.detail)
@@ -1430,6 +1521,8 @@ async function handleProcessPdf() {
         } catch (_e) {}
       }
       setTimeout(() => {
+        releaseSingleUploadLock();
+        syncProgressModalMinimizeState();
         showProgressModal(false);
         renderWorkspace(result.data);
         showToast('Tài liệu đã được dịch thuật thành công!', 'success');
@@ -1454,8 +1547,26 @@ async function handleProcessPdf() {
     // Trường hợp người dùng bấm Hủy đúng lúc phản hồi khởi tạo job vừa về
     if (isUploadCancelRequested) {
       isUploadCancelRequested = false;
+      isSingleUploadInFlight = false;
       currentActiveJobId = jobId;
+      currentJobFileName = (typeof selectedFile !== 'undefined' && selectedFile && selectedFile.name)
+        ? selectedFile.name
+        : 'Tài liệu PDF';
+      acquireSingleUploadLock({
+        phase: 'cancelling',
+        jobId,
+        filename: currentJobFileName,
+      });
+      syncProgressModalMinimizeState();
       await cancelActiveJob();
+      if (currentActiveJobId) {
+        acquireSingleUploadLock({
+          phase: 'processing',
+          jobId: currentActiveJobId,
+          filename: currentJobFileName,
+        });
+        listenToJobProgress(currentActiveJobId, btnProcessPdf);
+      }
       return;
     }
 
@@ -1468,10 +1579,18 @@ async function handleProcessPdf() {
       } catch (_e) {}
     }
 
+    isSingleUploadInFlight = false;
     currentActiveJobId = jobId;
     currentJobFileName = (typeof selectedFile !== 'undefined' && selectedFile && selectedFile.name)
       ? selectedFile.name
       : 'Tài liệu PDF';
+    acquireSingleUploadLock({
+      phase: 'processing',
+      jobId,
+      filename: currentJobFileName,
+    });
+    syncProgressModalMinimizeState();
+
     const bgFileNameEl = document.getElementById('bgJobFileName');
     if (bgFileNameEl && currentJobFileName) {
       bgFileNameEl.textContent = currentJobFileName;
@@ -1482,11 +1601,14 @@ async function handleProcessPdf() {
 
   } catch (error) {
     activeUploadAbortController = null;
+    isSingleUploadInFlight = false;
     if (isUploadCancelRequested || (error && error.name === 'AbortError')) {
       isUploadCancelRequested = false;
       handleJobCancelled(t('workspace_cancelled_success', 'Người dùng đã hủy tác vụ xử lý.'));
       return;
     }
+    releaseSingleUploadLock();
+    syncProgressModalMinimizeState();
     showProgressModal(false);
     if (btnProcessPdf) btnProcessPdf.disabled = false;
     const msg = error.message === 'Failed to fetch'
@@ -2229,6 +2351,13 @@ function renderWorkspace(data) {
 }
 
 function resetToUpload() {
+  if (isSingleUploadInFlight || currentActiveJobId) {
+    showToast(
+      t('upload_lock_nav_blocked', 'Đang tải lên và xử lý tài liệu. Vui lòng chờ hoàn tất trước khi rời khỏi trang.'),
+      'warning'
+    );
+    return false;
+  }
   cleanupProgressTracking();
   clearActiveJobFromStorage();
   currentActiveJobId = null;
@@ -2364,8 +2493,13 @@ function showProgressModal(show) {
 /**
  * Thu nhỏ modal tiến trình thành Floating Mini-Widget.
  * Tác vụ xử lý nền (SSE/Polling) vẫn tiếp tục chạy không bị gián đoạn.
+ * Trước khi nhận được job_id (đang tải tệp lên), khóa cứng modal để không làm mất giao diện theo dõi.
  */
 function minimizeProgressModal() {
+  if (isSingleUploadInFlight && !currentActiveJobId) {
+    return false;
+  }
+
   const modal = document.getElementById('processingModal');
   if (modal) {
     modal.style.display = 'none';
@@ -2390,6 +2524,7 @@ function minimizeProgressModal() {
     }
     showToast(t('workspace_bg_continue', 'Tác vụ đang tiếp tục xử lý ở chế độ nền.'), 'info');
   }
+  return true;
 }
 
 /**
@@ -2458,6 +2593,12 @@ async function cancelActiveJob() {
       } catch (_e) {}
       return;
     }
+    if (isSingleUploadInFlight) {
+      isUploadCancelRequested = true;
+      return;
+    }
+    releaseSingleUploadLock();
+    syncProgressModalMinimizeState();
     showProgressModal(false);
     return;
   }
@@ -2528,6 +2669,8 @@ function handleJobCancelled(message) {
   currentActiveJobId = null;
   activeUploadAbortController = null;
   isUploadCancelRequested = false;
+  releaseSingleUploadLock();
+  syncProgressModalMinimizeState();
 
   const modal = document.getElementById('processingModal');
   if (modal) modal.style.display = 'none';
@@ -3694,6 +3837,7 @@ if (typeof window !== 'undefined') {
     validatePageSelection,
     resetPageSelection,
     minimizeProgressModal,
+    canMinimizeProgressModal,
     maximizeProgressModal,
     closeBgWidget,
     cancelActiveJob,
