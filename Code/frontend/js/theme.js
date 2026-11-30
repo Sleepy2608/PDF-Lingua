@@ -57,23 +57,24 @@
   }
 
   function getLocalizedLabel(mode) {
-    var hasI18n = typeof window !== 'undefined' && window.pdfLinguaI18n && typeof window.pdfLinguaI18n.t === 'function';
+    var i18nInstance = (typeof window !== 'undefined') ? (window.i18n || window.PDFL_i18n || window.pdfLinguaI18n) : null;
+    var hasI18n = i18nInstance && typeof i18nInstance.t === 'function';
     if (hasI18n) {
       var keyMap = {
         light: 'theme_status_light',
         dark: 'theme_status_dark',
         auto: 'theme_status_auto'
       };
-      var text = window.pdfLinguaI18n.t(keyMap[mode]);
+      var text = i18nInstance.t(keyMap[mode]);
       if (text && text !== keyMap[mode]) {
         return text;
       }
     }
 
     var defaultLabels = {
-      light: 'Giao dien Sang (Light)',
-      dark: 'Giao dien Toi (Dark)',
-      auto: 'Giao dien Tu dong theo he thong (System Auto)'
+      light: 'Chế độ Sáng (Light Mode)',
+      dark: 'Chế độ Tối (Dark Mode)',
+      auto: 'Chế độ Tự động theo hệ thống (System Auto)'
     };
     return defaultLabels[mode] || defaultLabels.auto;
   }

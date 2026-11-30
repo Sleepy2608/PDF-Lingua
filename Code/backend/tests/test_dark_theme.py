@@ -104,6 +104,11 @@ def test_i18n_theme_keys_parity():
         assert f'"{key}"' in vi_part, f"Missing {key} in vi dictionary"
         assert f'"{key}"' in en_part, f"Missing {key} in en dictionary"
 
+    assert '"theme_dark": "Chế độ Tối"' in vi_part
+    assert '"theme_light": "Chế độ Sáng"' in vi_part
+    assert '"theme_dark": "Dark Mode"' in en_part
+    assert '"theme_light": "Light Mode"' in en_part
+
 
 def test_no_em_en_dash_in_theme_assets():
     """Strict anti-slop verification: ensure zero em-dash or en-dash in all theme files."""

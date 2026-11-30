@@ -319,7 +319,31 @@ runTest('Theme toggle buttons receive updated attributes and accessibility label
     assert.strictEqual(btn.getAttribute('data-theme-resolved'), 'dark');
     assert.ok(btn.getAttribute('aria-label').length > 0);
     assert.ok(btn.getAttribute('title').length > 0);
+    assert.strictEqual(btn.getAttribute('title'), 'Chế độ Tối (Dark Mode)');
   }
+});
+
+runTest('Theme toggle buttons resolve dynamic localized labels via window.i18n', () => {
+  mockWindow.i18n = {
+    t: (key) => {
+      const map = {
+        theme_status_dark: 'Chế độ Tối',
+        theme_status_light: 'Chế độ Sáng',
+        theme_status_auto: 'Chế độ Tự động (Theo hệ thống)'
+      };
+      return map[key] || key;
+    }
+  };
+
+  ThemeManager.setTheme('dark');
+  assert.strictEqual(mockButtons[0].getAttribute('title'), 'Chế độ Tối');
+  assert.strictEqual(mockButtons[0].getAttribute('aria-label'), 'Chế độ Tối');
+
+  ThemeManager.setTheme('light');
+  assert.strictEqual(mockButtons[0].getAttribute('title'), 'Chế độ Sáng');
+
+  // Clean up mock i18n
+  delete mockWindow.i18n;
 });
 
 runTest('Buttons trigger toggle on click event', () => {
@@ -492,6 +516,17 @@ runTest('i18n.js has all required theme keys in both Vietnamese and English dict
     assert.ok(viBlock.includes(`"${key}"`), `Missing key '${key}' in vi dictionary`);
     assert.ok(enBlock.includes(`"${key}"`), `Missing key '${key}' in en dictionary`);
   }
+
+  // Option 1 Mode naming parity verification
+  assert.ok(viBlock.includes('"theme_dark": "Chế độ Tối"'));
+  assert.ok(viBlock.includes('"theme_light": "Chế độ Sáng"'));
+  assert.ok(viBlock.includes('"theme_auto": "Chế độ Tự động (Theo hệ thống)"'));
+  assert.ok(viBlock.includes('"theme_toggle_label": "Chuyển đổi chế độ (Sáng / Tối / Tự động)"'));
+
+  assert.ok(enBlock.includes('"theme_dark": "Dark Mode"'));
+  assert.ok(enBlock.includes('"theme_light": "Light Mode"'));
+  assert.ok(enBlock.includes('"theme_auto": "Auto Mode (System)"'));
+  assert.ok(enBlock.includes('"theme_toggle_label": "Toggle display mode (Light / Dark / Auto)"'));
 });
 
 // -----------------------------------------------------------------------------
