@@ -179,6 +179,7 @@ def update_me(
     status_code=status.HTTP_200_OK,
     summary="Change user password",
     description="Changes password for currently authenticated user after verifying current password.",
+    dependencies=[Depends(RateLimiter(max_requests=5, window_seconds=60, scope="auth_change_password"))],
 )
 def change_password(
     data: PasswordChangeRequest,
@@ -266,6 +267,7 @@ def logout(
             "description": "Database or filesystem persistence failure.",
         },
     },
+    dependencies=[Depends(RateLimiter(max_requests=10, window_seconds=60, scope="auth_avatar"))],
 )
 def upload_avatar(
     file: UploadFile = File(..., description="Image file (JPEG, PNG, WebP up to 2 MB)"),
