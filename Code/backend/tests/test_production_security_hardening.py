@@ -166,6 +166,29 @@ def test_rate_limiter_blocks_excessive_registration_attempts(client):
         assert resp_blocked.json()["error_code"] == "RATE_LIMIT_EXCEEDED"
 
 
+def test_rate_limiter_blocks_excessive_feedback(client):
+    """Verify that exceeding feedback submissions triggers HTTP 429."""
+    RateLimiter.clear_all()
+    with patch.object(settings, "RATE_LIMIT_ENABLED", True):
+        # Limit for feedback is 10 per minute
+        for i in range(10):
+            resp = client.post(
+                "/api/process/feedback",
+                json={"name": "Spammer", "email": "spam@test.com", "topic": "bug", "message": f"Spam {i}"},
+                headers={"X-Forwarded-For": "203.0.113.40"},
+            )
+            assert resp.status_code == 200
+
+        resp_blocked = client.post(
+            "/api/process/feedback",
+            json={"name": "Spammer", "email": "spam@test.com", "topic": "bug", "message": "Spam blocked"},
+            headers={"X-Forwarded-For": "203.0.113.40"},
+        )
+        assert resp_blocked.status_code == 429
+        assert resp_blocked.json()["error_code"] == "RATE_LIMIT_EXCEEDED"
+        assert "Retry-After" in resp_blocked.headers
+
+
 def test_rate_limiter_bypassed_when_disabled(client):
     """Verify that setting RATE_LIMIT_ENABLED=False bypasses throttling completely."""
     RateLimiter.clear_all()

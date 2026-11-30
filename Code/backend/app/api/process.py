@@ -928,7 +928,11 @@ async def stream_job_events(
     )
 
 
-@router.post("/upload-and-translate", response_model=ApiResponse[ProcessResponseData])
+@router.post(
+    "/upload-and-translate",
+    response_model=ApiResponse[ProcessResponseData],
+    dependencies=[Depends(RateLimiter(max_requests=10, window_seconds=60, scope="process_sync"))],
+)
 async def upload_and_translate(
     file: UploadFile = File(...),
     target_lang: str = Form("vi"),
@@ -1214,7 +1218,11 @@ async def process_compatibility_endpoint(
     )
 
 
-@router.post("/retranslate", response_model=ApiResponse[dict])
+@router.post(
+    "/retranslate",
+    response_model=ApiResponse[dict],
+    dependencies=[Depends(RateLimiter(max_requests=20, window_seconds=60, scope="process_retranslate"))],
+)
 async def retranslate(
     request: RetranslateRequest,
     current_user: Optional[User] = Depends(get_optional_current_user),
@@ -1798,7 +1806,11 @@ def _resolve_feedback_optional_user(
         return None
 
 
-@router.post("/feedback", response_model=ApiResponse[dict])
+@router.post(
+    "/feedback",
+    response_model=ApiResponse[dict],
+    dependencies=[Depends(RateLimiter(max_requests=10, window_seconds=60, scope="process_feedback"))],
+)
 async def submit_feedback(
     data: FeedbackRequest,
     db: Session = Depends(get_db),
