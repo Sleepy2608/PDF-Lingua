@@ -2,8 +2,178 @@
  * PDF-Lingua: Main Frontend Logic
  */
 
+/**
+ * Shared Upload Page Lock Manager (PDFL-156)
+ * Tracks independent lock sources ('single' and 'batch'), updates DOM lock classes
+ * on body and #appShell, and emits 'pdfl:upload-lock-change' only when the overall
+ * locked state transitions.
+ */
+function createUploadPageLockManager() {
+    const ALLOWED_SOURCES = new Set(['single', 'batch']);
+    const LOCK_CLASS_NAME = 'upload-page-locked';
+    const LOCK_DATA_ATTR = 'data-upload-locked';
+    const LOCK_CHANGE_EVENT = 'pdfl:upload-lock-change';
+
+    const activeLocks = new Map();
+
+    function normalizeSource(source) {
+        if (typeof source !== 'string') return null;
+        const normalized = source.trim().toLowerCase();
+        return ALLOWED_SOURCES.has(normalized) ? normalized : null;
+    }
+
+    function cloneMeta(meta) {
+        if (!meta || typeof meta !== 'object' || Array.isArray(meta)) {
+            return {};
+        }
+        return Object.assign({}, meta);
+    }
+
+    function applyElementLockState(el, locked) {
+        if (!el) return;
+        if (el.classList) {
+            if (locked && typeof el.classList.add === 'function') {
+                el.classList.add(LOCK_CLASS_NAME);
+            } else if (!locked && typeof el.classList.remove === 'function') {
+                el.classList.remove(LOCK_CLASS_NAME);
+            }
+        }
+        if (locked && typeof el.setAttribute === 'function') {
+            el.setAttribute(LOCK_DATA_ATTR, 'true');
+        } else if (!locked && typeof el.removeAttribute === 'function') {
+            el.removeAttribute(LOCK_DATA_ATTR);
+        }
+    }
+
+    function syncDomState() {
+        if (typeof document === 'undefined' || !document) return;
+        const locked = activeLocks.size > 0;
+        applyElementLockState(document.body, locked);
+        if (typeof document.getElementById === 'function') {
+            applyElementLockState(document.getElementById('appShell'), locked);
+        }
+    }
+
+    function getLockState() {
+        const sources = Array.from(activeLocks.keys());
+        const locks = {};
+        activeLocks.forEach((entry, key) => {
+            locks[key] = {
+                source: entry.source,
+                meta: cloneMeta(entry.meta),
+                acquiredAt: entry.acquiredAt,
+            };
+        });
+        return {
+            locked: sources.length > 0,
+            sources,
+            locks,
+        };
+    }
+
+    function emitLockChange(changedSource, action, previousLocked, currentLocked) {
+        if (typeof window === 'undefined' || !window || typeof window.dispatchEvent !== 'function') {
+            return;
+        }
+        const snapshot = getLockState();
+        const detail = {
+            locked: currentLocked,
+            previousLocked,
+            sources: snapshot.sources,
+            locks: snapshot.locks,
+            source: changedSource,
+            action,
+        };
+        try {
+            const CustomEventCtor = typeof CustomEvent === 'function'
+                ? CustomEvent
+                : (typeof window.CustomEvent === 'function' ? window.CustomEvent : null);
+            const evt = CustomEventCtor
+                ? new CustomEventCtor(LOCK_CHANGE_EVENT, { detail })
+                : { type: LOCK_CHANGE_EVENT, detail };
+            window.dispatchEvent(evt);
+        } catch (_err) {}
+    }
+
+    function isLocked() {
+        return activeLocks.size > 0;
+    }
+
+    function isLockedBy(source) {
+        const normalized = normalizeSource(source);
+        return Boolean(normalized && activeLocks.has(normalized));
+    }
+
+    function acquireLock(source, meta) {
+        const normalized = normalizeSource(source);
+        if (!normalized) return false;
+
+        const wasLocked = activeLocks.size > 0;
+        const existing = activeLocks.get(normalized);
+
+        if (existing) {
+            if (meta !== undefined) {
+                existing.meta = cloneMeta(meta);
+            }
+        } else {
+            activeLocks.set(normalized, {
+                source: normalized,
+                meta: cloneMeta(meta),
+                acquiredAt: Date.now(),
+            });
+        }
+
+        syncDomState();
+
+        const nowLocked = activeLocks.size > 0;
+        if (nowLocked !== wasLocked) {
+            emitLockChange(normalized, 'acquire', wasLocked, nowLocked);
+        }
+        return true;
+    }
+
+    function releaseLock(source) {
+        const normalized = normalizeSource(source);
+        if (!normalized || !activeLocks.has(normalized)) {
+            return false;
+        }
+
+        const wasLocked = activeLocks.size > 0;
+        activeLocks.delete(normalized);
+
+        syncDomState();
+
+        const nowLocked = activeLocks.size > 0;
+        if (nowLocked !== wasLocked) {
+            emitLockChange(normalized, 'release', wasLocked, nowLocked);
+        }
+        return true;
+    }
+
+    return {
+        LOCK_CLASS_NAME,
+        LOCK_DATA_ATTR,
+        LOCK_CHANGE_EVENT,
+        SOURCES: { SINGLE: 'single', BATCH: 'batch' },
+        isLocked,
+        isLockedBy,
+        acquireLock,
+        releaseLock,
+        getLockState,
+        syncDomState,
+    };
+}
+
+if (typeof window !== 'undefined' && !window.pdfLinguaUploadLock) {
+    window.pdfLinguaUploadLock = createUploadPageLockManager();
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     console.log('[PDF-Lingua] Frontend initialized successfully.');
+
+    if (typeof window !== 'undefined' && window.pdfLinguaUploadLock && typeof window.pdfLinguaUploadLock.syncDomState === 'function') {
+        window.pdfLinguaUploadLock.syncDomState();
+    }
 
     // Initialize Global Modal Scroll Lock & Boundary Containment Manager
     initModalScrollLock();
