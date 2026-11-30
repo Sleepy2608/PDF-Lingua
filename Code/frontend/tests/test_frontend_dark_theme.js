@@ -388,6 +388,29 @@ runTest('welcome.css defines [data-theme="dark"] tokens and welcome-theme-toggle
   assert.ok(content.includes('.welcome-theme-toggle'));
 });
 
+runTest('welcome.css defines dark overrides for modal-dialog and auth forms', () => {
+  const content = fs.readFileSync(path.join(cssDir, 'welcome.css'), 'utf-8');
+  assert.ok(content.includes('[data-theme="dark"] .modal-dialog'));
+  assert.ok(content.includes('[data-theme="dark"] .form-input'));
+  assert.ok(content.includes('[data-theme="dark"] .form-label'));
+  assert.ok(content.includes('[data-theme="dark"] .legal-modal-container'));
+});
+
+runTest('Both style.css and welcome.css ensure --text-inverse is #FFFFFF in dark mode for crisp CTA contrast', () => {
+  const styleCss = fs.readFileSync(path.join(cssDir, 'style.css'), 'utf-8');
+  const welcomeCss = fs.readFileSync(path.join(cssDir, 'welcome.css'), 'utf-8');
+  assert.ok(styleCss.includes('--text-inverse: #FFFFFF;'));
+  assert.ok(welcomeCss.includes('--wl-text-inverse: #FFFFFF;'));
+});
+
+runTest('Navigation auth buttons in welcome.html and index.html have synchronized pill shape and hover states', () => {
+  const compCss = fs.readFileSync(path.join(cssDir, 'components.css'), 'utf-8');
+  const welcomeCss = fs.readFileSync(path.join(cssDir, 'welcome.css'), 'utf-8');
+  assert.ok(compCss.includes('.btn-login') && compCss.includes('--radius-pill'));
+  assert.ok(welcomeCss.includes('#navBtnLogin') && welcomeCss.includes('--wl-radius-full'));
+  assert.ok(welcomeCss.includes('#navBtnTrial') && welcomeCss.includes('--wl-radius-full'));
+});
+
 // -----------------------------------------------------------------------------
 // Test Section 7: HTML Preloaders, Buttons & Script Order
 // -----------------------------------------------------------------------------
@@ -431,6 +454,13 @@ runTest('welcome.html includes welcomeThemeToggle button with SVG icons', () => 
 
 runTest('welcome.html loads js/theme.js', () => {
   assert.ok(welcomeHtml.includes('src="js/theme.js"'));
+});
+
+runTest('welcome.html includes both loginModal and registerModal with synchronized auth links', () => {
+  assert.ok(welcomeHtml.includes('id="loginModal"'));
+  assert.ok(welcomeHtml.includes('id="registerModal"'));
+  assert.ok(welcomeHtml.includes('id="linkSwitchRegister"'));
+  assert.ok(welcomeHtml.includes('id="linkSwitchLogin"'));
 });
 
 // -----------------------------------------------------------------------------
