@@ -50,6 +50,7 @@ async function runAsyncTest(name, fn) {
 const htmlPath = path.resolve(__dirname, '../index.html');
 const htmlContent = fs.readFileSync(htmlPath, 'utf8');
 const layoutCssCode = fs.readFileSync(path.resolve(__dirname, '../css/layout.css'), 'utf8');
+const appJsCode = fs.readFileSync(path.resolve(__dirname, '../js/app.js'), 'utf8');
 const uploadJsCode = fs.readFileSync(path.resolve(__dirname, '../js/upload.js'), 'utf8');
 const batchProcessorJsCode = fs.readFileSync(path.resolve(__dirname, '../js/batch_processor.js'), 'utf8');
 const workspaceJsCode = fs.readFileSync(path.resolve(__dirname, '../js/workspace.js'), 'utf8');
@@ -146,6 +147,7 @@ function createTestEnvironment(customFetch) {
 
   // Essential elements
   const elIds = [
+    'appShell',
     'dropzoneCard', 'pdfFileInput', 'btnSelectPdf', 'dropzonePrompt', 'dropzoneSelected',
     'previewFileName', 'previewFileSize', 'btnRemoveFile', 'btnAddMoreFiles', 'btnClearBatchQueue',
     'batchQueueCard', 'batchQueueCount', 'batchQueueList', 'batchQueueEmpty',
@@ -157,12 +159,25 @@ function createTestEnvironment(customFetch) {
   ];
 
   elIds.forEach(id => createElement(id));
+  const bodyEl = createElement('body', 'body');
+  bodyEl.appendChild = () => {};
+  bodyEl.removeChild = () => {};
+  const htmlEl = createElement('html', 'html');
 
   elements['targetLangSelect'].value = 'vi';
   elements['radioPageModeAll'].checked = true;
 
   const toasts = [];
   const fakeEventSources = [];
+  const winListeners = {};
+  const docListeners = {};
+
+  class MockCustomEvent {
+    constructor(type, init) {
+      this.type = type;
+      this.detail = init && init.detail;
+    }
+  }
 
   class MockEventSource {
     constructor(url) {
@@ -184,8 +199,11 @@ function createTestEnvironment(customFetch) {
 
   const sandbox = {
     console: { log() { }, warn() { }, error() { } },
+    CustomEvent: MockCustomEvent,
     document: {
       readyState: 'complete',
+      body: bodyEl,
+      documentElement: htmlEl,
       getElementById(id) { return elements[id] || null; },
       querySelector(sel) { return null; },
       querySelectorAll(sel) {
@@ -194,7 +212,10 @@ function createTestEnvironment(customFetch) {
         }
         return [];
       },
-      addEventListener(evt, fn) { listeners['doc:' + evt] = fn; },
+      addEventListener(evt, fn) {
+        if (!docListeners[evt]) docListeners[evt] = [];
+        docListeners[evt].push(fn);
+      },
       createElement(tag) {
         if (tag === 'a') {
           return {
@@ -207,14 +228,26 @@ function createTestEnvironment(customFetch) {
         }
         return createElement('dynamic_' + Date.now(), tag);
       },
-      body: {
-        appendChild() { },
-        removeChild() { },
-      },
     },
     window: {
-      addEventListener(evt, fn) { listeners['win:' + evt] = fn; },
-      dispatchEvent() { },
+      scrollY: 0,
+      pageYOffset: 0,
+      scrollTo() {},
+      addEventListener(evt, fn) {
+        if (!winListeners[evt]) winListeners[evt] = [];
+        winListeners[evt].push(fn);
+      },
+      removeEventListener(evt, fn) {
+        if (!winListeners[evt]) return;
+        winListeners[evt] = winListeners[evt].filter(h => h !== fn);
+      },
+      dispatchEvent(evt) {
+        const type = evt && evt.type;
+        if (type && winListeners[type]) {
+          winListeners[type].forEach(h => h(evt));
+        }
+      },
+      CustomEvent: MockCustomEvent,
       EventSource: MockEventSource,
       URL: {
         createObjectURL(blob) { return 'blob:mock-url-' + Date.now(); },
@@ -247,6 +280,7 @@ function createTestEnvironment(customFetch) {
   const ctx = vm.createContext(sandbox);
 
   // Run scripts in order
+  vm.runInContext(appJsCode, ctx);
   vm.runInContext(uploadJsCode, ctx);
   if (typeof sandbox.initDropzone === 'function') {
     sandbox.initDropzone();
@@ -667,6 +701,171 @@ runAsyncTest('7.4: downloadBatchZip with format=docx blocks Free user and shows 
 
   assert.strictEqual(fetchCalled, false, 'Fetch must not be dispatched for Free user on docx export');
   assert.ok(env.toasts.some(t => t.type === 'warning' && t.msg.includes('Pro')));
+});
+
+// ============================================================================
+// SUITE 8: PDFL-156 Subtask 3 — Upload Page Lock Integration (Batch Queue)
+// ============================================================================
+console.log('\n[Suite 8] PDFL-156 Subtask 3: Upload Page Lock Integration');
+
+runTest('8.1: startBatch on empty queue does NOT acquire batch lock', () => {
+  const env = createTestEnvironment();
+  const lock = env.ctx.window.pdfLinguaUploadLock;
+  const orchestrator = env.ctx.window.pdfLinguaBatchOrchestrator;
+
+  orchestrator.startBatch();
+
+  assert.strictEqual(lock.isLocked(), false, 'Empty queue must NOT acquire lock');
+  assert.strictEqual(lock.isLockedBy('batch'), false);
+});
+
+runAsyncTest('8.2: Valid startBatch acquires batch lock with metadata and releases on completion', async () => {
+  let count = 0;
+  const customFetch = async () => {
+    count++;
+    return {
+      ok: true,
+      status: 202,
+      json: async () => ({ success: true, data: { job_id: 'lock_job_' + count, status: 'PROCESSING' } }),
+    };
+  };
+
+  const env = createTestEnvironment(customFetch);
+  const lock = env.ctx.window.pdfLinguaUploadLock;
+  const queue = env.ctx.window.pdfLinguaBatchQueue;
+  const orchestrator = env.ctx.window.pdfLinguaBatchOrchestrator;
+
+  queue.addFiles([
+    { name: 'b1.pdf', size: 100 },
+    { name: 'b2.pdf', size: 200 },
+  ]);
+
+  orchestrator.startBatch();
+
+  assert.strictEqual(lock.isLocked(), true, 'Batch lock must be acquired immediately in startBatch');
+  assert.strictEqual(lock.isLockedBy('batch'), true);
+  assert.strictEqual(lock.getLockState().locks.batch.meta.totalFiles, 2);
+
+  await new Promise(r => setTimeout(r, 20));
+  env.fakeEventSources[0].emit({ status: 'COMPLETED', progress_percentage: 100, result: { translated_text: 'A' } });
+  assert.strictEqual(lock.isLockedBy('batch'), true, 'Batch lock must remain held while item 2 is still running');
+
+  env.fakeEventSources[1].emit({ status: 'COMPLETED', progress_percentage: 100, result: { translated_text: 'B' } });
+  await new Promise(r => setTimeout(r, 20));
+
+  assert.strictEqual(lock.isLocked(), false, 'Batch lock must be released on batch completion');
+  assert.strictEqual(lock.isLockedBy('batch'), false);
+});
+
+runAsyncTest('8.3: Batch lock releases when all items fail (HTTP/network errors)', async () => {
+  let callNum = 0;
+  const customFetch = async () => {
+    callNum++;
+    if (callNum === 1) {
+      return { ok: false, status: 500, json: async () => ({ detail: 'Server exploded' }) };
+    }
+    throw new Error('Failed to fetch');
+  };
+
+  const env = createTestEnvironment(customFetch);
+  const lock = env.ctx.window.pdfLinguaUploadLock;
+  const queue = env.ctx.window.pdfLinguaBatchQueue;
+  const orchestrator = env.ctx.window.pdfLinguaBatchOrchestrator;
+
+  queue.addFiles([
+    { name: 'e1.pdf', size: 100 },
+    { name: 'e2.pdf', size: 200 },
+  ]);
+
+  orchestrator.startBatch();
+  await new Promise(r => setTimeout(r, 30));
+
+  assert.strictEqual(orchestrator.isProcessing, false);
+  assert.strictEqual(lock.isLocked(), false, 'Batch lock must be released when all batch items fail');
+});
+
+runAsyncTest('8.4: cancelBatch releases batch lock immediately', async () => {
+  const customFetch = async () => ({
+    ok: true,
+    status: 202,
+    json: async () => ({ success: true, data: { job_id: 'job_cancel_batch', status: 'PROCESSING' } }),
+  });
+
+  const env = createTestEnvironment(customFetch);
+  const lock = env.ctx.window.pdfLinguaUploadLock;
+  const queue = env.ctx.window.pdfLinguaBatchQueue;
+  const orchestrator = env.ctx.window.pdfLinguaBatchOrchestrator;
+
+  queue.addFiles([
+    { name: 'c1.pdf', size: 100 },
+    { name: 'c2.pdf', size: 200 },
+  ]);
+
+  orchestrator.startBatch();
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(lock.isLockedBy('batch'), true);
+
+  orchestrator.cancelBatch();
+
+  assert.strictEqual(orchestrator.isProcessing, false);
+  assert.strictEqual(lock.isLocked(), false, 'cancelBatch must release batch lock');
+});
+
+runTest('8.5: Unexpected synchronous exception in startBatch releases batch lock cleanly', () => {
+  const env = createTestEnvironment();
+  const lock = env.ctx.window.pdfLinguaUploadLock;
+  const queue = env.ctx.window.pdfLinguaBatchQueue;
+  const orchestrator = env.ctx.window.pdfLinguaBatchOrchestrator;
+
+  queue.addFiles([{ name: 'boom.pdf', size: 100 }]);
+
+  // Simulate unexpected error while starting batch
+  queue.updateItem = () => {
+    throw new Error('Unexpected queue error');
+  };
+
+  orchestrator.startBatch();
+
+  assert.strictEqual(orchestrator.isProcessing, false);
+  assert.strictEqual(lock.isLocked(), false, 'Exception during startBatch must not leave batch lock stuck');
+});
+
+runAsyncTest('8.6: Releasing batch lock NEVER drops an active single lock', async () => {
+  const customFetch = async () => ({
+    ok: true,
+    status: 202,
+    json: async () => ({ success: true, data: { job_id: 'job_coexist_b', status: 'PROCESSING' } }),
+  });
+
+  const env = createTestEnvironment(customFetch);
+  const lock = env.ctx.window.pdfLinguaUploadLock;
+  const queue = env.ctx.window.pdfLinguaBatchQueue;
+  const orchestrator = env.ctx.window.pdfLinguaBatchOrchestrator;
+
+  queue.addFiles([{ name: 'coexist.pdf', size: 100 }]);
+
+  // Single lock is already active
+  lock.acquireLock('single', { jobId: 'single-active-1' });
+  assert.strictEqual(lock.isLockedBy('single'), true);
+
+  orchestrator.startBatch();
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(lock.isLockedBy('batch'), true);
+  assert.strictEqual(lock.isLockedBy('single'), true);
+
+  // Finish batch -> batch lock released, single lock MUST stay active
+  env.fakeEventSources[0].emit({ status: 'COMPLETED', progress_percentage: 100, result: { translated_text: 'Ok' } });
+  await new Promise(r => setTimeout(r, 20));
+
+  assert.strictEqual(lock.isLockedBy('batch'), false, 'Batch lock must be released');
+  assert.strictEqual(lock.isLockedBy('single'), true, 'Single lock must NOT be dropped when batch releases');
+  assert.strictEqual(lock.isLocked(), true);
+  assert.strictEqual(env.elements['btnAddMoreFiles'].disabled, true, 'Queue buttons stay disabled while single lock is active');
+
+  // Releasing single lock finally unlocks everything
+  lock.releaseLock('single');
+  assert.strictEqual(lock.isLocked(), false);
+  assert.strictEqual(env.elements['btnAddMoreFiles'].disabled, false);
 });
 
 // ============================================================================

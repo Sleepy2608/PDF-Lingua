@@ -96,22 +96,52 @@
       }
     }
 
+    getUploadLockManager() {
+      if (typeof window !== 'undefined' && window.pdfLinguaUploadLock) {
+        return window.pdfLinguaUploadLock;
+      }
+      return null;
+    }
+
+    acquireBatchLock(meta) {
+      const lockMgr = this.getUploadLockManager();
+      if (lockMgr && typeof lockMgr.acquireLock === 'function') {
+        lockMgr.acquireLock('batch', meta);
+      }
+    }
+
+    releaseBatchLock() {
+      const lockMgr = this.getUploadLockManager();
+      if (lockMgr && typeof lockMgr.releaseLock === 'function') {
+        lockMgr.releaseLock('batch');
+      }
+    }
+
     lockQueueUI(locked) {
+      const lockMgr = this.getUploadLockManager();
+      const effectiveLocked = Boolean(
+        locked || (lockMgr && typeof lockMgr.isLocked === 'function' && lockMgr.isLocked())
+      );
+
       const btnAddMoreFiles = document.getElementById('btnAddMoreFiles');
       const btnClearBatchQueue = document.getElementById('btnClearBatchQueue');
       const btnProcessPdf = document.getElementById('btnProcessPdf');
       const btnStartBatchProcess = document.getElementById('btnStartBatchProcess');
+      const btnSelectPdf = document.getElementById('btnSelectPdf');
+      const btnRemoveFile = document.getElementById('btnRemoveFile');
 
-      if (btnAddMoreFiles) btnAddMoreFiles.disabled = locked;
-      if (btnClearBatchQueue) btnClearBatchQueue.disabled = locked;
-      if (btnProcessPdf) btnProcessPdf.disabled = locked;
-      if (btnStartBatchProcess) btnStartBatchProcess.disabled = locked;
+      if (btnAddMoreFiles) btnAddMoreFiles.disabled = effectiveLocked;
+      if (btnClearBatchQueue) btnClearBatchQueue.disabled = effectiveLocked;
+      if (btnProcessPdf) btnProcessPdf.disabled = effectiveLocked;
+      if (btnStartBatchProcess) btnStartBatchProcess.disabled = effectiveLocked;
+      if (btnSelectPdf) btnSelectPdf.disabled = effectiveLocked;
+      if (btnRemoveFile) btnRemoveFile.disabled = effectiveLocked;
 
       // Lock all remove buttons in the queue
       const removeButtons = document.querySelectorAll('.btn-queue-remove');
       if (removeButtons && typeof removeButtons.forEach === 'function') {
         removeButtons.forEach((btn) => {
-          btn.disabled = locked;
+          btn.disabled = effectiveLocked;
         });
       }
     }
@@ -175,40 +205,55 @@
       this.failedJobs = [];
       this.activeCount = 0;
 
-      // Mark all non-completed items as waiting
-      queue.forEach((item) => {
-        if (item.status !== 'completed') {
-          window.pdfLinguaBatchQueue.updateItem(item.id, {
-            status: 'waiting',
-            statusText: (window.i18n && typeof window.i18n.t === 'function')
-              ? window.i18n.t('batch_status_waiting')
-              : 'Đang xếp hàng chờ...',
-            progress: 0,
-          });
-        }
+      this.acquireBatchLock({
+        totalFiles: queue.length,
+        phase: 'processing',
       });
 
-      this.lockQueueUI(true);
+      try {
+        // Mark all non-completed items as waiting
+        queue.forEach((item) => {
+          if (item.status !== 'completed') {
+            window.pdfLinguaBatchQueue.updateItem(item.id, {
+              status: 'waiting',
+              statusText: (window.i18n && typeof window.i18n.t === 'function')
+                ? window.i18n.t('batch_status_waiting')
+                : 'Đang xếp hàng chờ...',
+              progress: 0,
+            });
+          }
+        });
 
-      const progressWrap = document.getElementById('batchOverallProgressWrap');
-      if (progressWrap) progressWrap.style.display = 'block';
+        this.lockQueueUI(true);
 
-      const footer = document.getElementById('batchQueueFooter');
-      if (footer) footer.style.display = 'none';
+        const progressWrap = document.getElementById('batchOverallProgressWrap');
+        if (progressWrap) progressWrap.style.display = 'block';
 
-      const btnZip = document.getElementById('btnDownloadBatchZip');
-      if (btnZip) btnZip.style.display = 'none';
+        const footer = document.getElementById('batchQueueFooter');
+        if (footer) footer.style.display = 'none';
 
-      const btnZipDocx = document.getElementById('btnDownloadBatchZipDocx');
-      if (btnZipDocx) btnZipDocx.style.display = 'none';
+        const btnZip = document.getElementById('btnDownloadBatchZip');
+        if (btnZip) btnZip.style.display = 'none';
 
-      const notice = document.getElementById('batchFooterNotice');
-      if (notice) notice.style.display = 'none';
+        const btnZipDocx = document.getElementById('btnDownloadBatchZipDocx');
+        if (btnZipDocx) btnZipDocx.style.display = 'none';
 
-      this.updateOverallProgress();
+        const notice = document.getElementById('batchFooterNotice');
+        if (notice) notice.style.display = 'none';
 
-      // Pump jobs adhering strictly to concurrency = 2
-      this.pump();
+        this.updateOverallProgress();
+
+        // Pump jobs adhering strictly to concurrency = 2
+        this.pump();
+      } catch (err) {
+        this.isProcessing = false;
+        this.activeCount = 0;
+        this.cleanupAllConnections();
+        this.releaseBatchLock();
+        this.lockQueueUI(false);
+        const msg = (err && err.message) || 'Không thể khởi chạy hàng đợi xử lý.';
+        this.showToast(msg, 'error');
+      }
     }
 
     pump() {
@@ -232,36 +277,36 @@
 
     async processItem(item) {
       item.startTime = Date.now();
-      window.pdfLinguaBatchQueue.updateItem(item.id, {
-        status: 'processing',
-        statusText: (window.i18n && typeof window.i18n.t === 'function')
-          ? window.i18n.t('batch_status_uploading')
-          : 'Đang gửi tệp lên máy chủ...',
-        progress: 10,
-      });
-      this.updateOverallProgress();
-
-      const targetLangSelect = document.getElementById('targetLangSelect');
-      const targetLang = (targetLangSelect && targetLangSelect.value) ? targetLangSelect.value : 'vi';
-
-      const formData = new FormData();
-      formData.append('file', item.file);
-      formData.append('target_lang', targetLang);
-
-      // Page Selection Safety:
-      // Do NOT apply file A's custom page selection to all other files in batch.
-      // Each file must have its own valid page selection or default to all (null).
-      const queue = (window.pdfLinguaBatchQueue && window.pdfLinguaBatchQueue.getQueue()) || [];
-      if (item.pages && typeof item.pages === 'string' && item.pages.trim()) {
-        formData.append('pages', item.pages.trim());
-      } else if (queue.length === 1 && typeof validatePageSelection === 'function') {
-        const pageVal = validatePageSelection();
-        if (pageVal.mode === 'custom' && pageVal.pages) {
-          formData.append('pages', pageVal.pages);
-        }
-      }
-
       try {
+        window.pdfLinguaBatchQueue.updateItem(item.id, {
+          status: 'processing',
+          statusText: (window.i18n && typeof window.i18n.t === 'function')
+            ? window.i18n.t('batch_status_uploading')
+            : 'Đang gửi tệp lên máy chủ...',
+          progress: 10,
+        });
+        this.updateOverallProgress();
+
+        const targetLangSelect = document.getElementById('targetLangSelect');
+        const targetLang = (targetLangSelect && targetLangSelect.value) ? targetLangSelect.value : 'vi';
+
+        const formData = new FormData();
+        formData.append('file', item.file);
+        formData.append('target_lang', targetLang);
+
+        // Page Selection Safety:
+        // Do NOT apply file A's custom page selection to all other files in batch.
+        // Each file must have its own valid page selection or default to all (null).
+        const queue = (window.pdfLinguaBatchQueue && window.pdfLinguaBatchQueue.getQueue()) || [];
+        if (item.pages && typeof item.pages === 'string' && item.pages.trim()) {
+          formData.append('pages', item.pages.trim());
+        } else if (queue.length === 1 && typeof validatePageSelection === 'function') {
+          const pageVal = validatePageSelection();
+          if (pageVal.mode === 'custom' && pageVal.pages) {
+            formData.append('pages', pageVal.pages);
+          }
+        }
+
         const authHeaders = this.getAuthHeaders();
         const fetchOptions = {
           method: 'POST',
@@ -533,8 +578,10 @@
 
     onBatchComplete() {
       this.isProcessing = false;
-      this.lockQueueUI(false);
+      this.activeCount = 0;
       this.cleanupAllConnections();
+      this.releaseBatchLock();
+      this.lockQueueUI(false);
 
       const footer = document.getElementById('batchQueueFooter');
       const btnZip = document.getElementById('btnDownloadBatchZip');
@@ -717,7 +764,9 @@
     cancelBatch() {
       this.isCancelled = true;
       this.isProcessing = false;
+      this.activeCount = 0;
       this.cleanupAllConnections();
+      this.releaseBatchLock();
       this.lockQueueUI(false);
     }
   }

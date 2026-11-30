@@ -1558,15 +1558,15 @@ async function runAllTests() {
     env.fireDomReady();
     const lock = env.context.window.pdfLinguaUploadLock;
 
-    // Pre-acquire batch lock
-    lock.acquireLock('batch', { totalFiles: 3 });
-    assert.strictEqual(lock.isLockedBy('batch'), true);
-
     env.context.window.pdfLinguaUpload.setSelectedFile({
       name: 'coexist.pdf',
       type: 'application/pdf',
       size: 2048,
     });
+
+    // Pre-acquire batch lock
+    lock.acquireLock('batch', { totalFiles: 3 });
+    assert.strictEqual(lock.isLockedBy('batch'), true);
     env.context.fetch = async () => ({
       ok: true,
       status: 202,
