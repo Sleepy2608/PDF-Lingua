@@ -298,7 +298,7 @@
             "feedback_placeholder_message": "Mô tả chi tiết ý kiến hoặc lỗi bạn gặp phải...",
             "feedback_btn_submit": "Gửi phản hồi",
             "feedback_legal_meta": "Phiên bản: v1.0.0 • Hiệu lực từ: 28/10/2026",
-            "auth_no_account_register": "Chưa có tài khoản? <a href=\"index.html#register\" id=\"linkSwitchRegister\">Đăng ký ngay</a>",
+            "auth_no_account_register": "Chưa có tài khoản? <a href=\"#\" id=\"linkSwitchRegister\">Đăng ký ngay</a>",
 
             // Legal Modal Tabs
             "legal_modal_title": "Thông Tin & Chính Sách",
@@ -1840,7 +1840,7 @@
             "feedback_placeholder_message": "Describe your feedback or bug details...",
             "feedback_btn_submit": "Submit Feedback",
             "feedback_legal_meta": "Version: v1.0.0 * Effective date: 28/10/2026",
-            "auth_no_account_register": "Don't have an account? <a href=\"index.html#register\" id=\"linkSwitchRegister\">Sign up now</a>",
+            "auth_no_account_register": "Don't have an account? <a href=\"#\" id=\"linkSwitchRegister\">Sign up now</a>",
 
             // Legal Modal Tabs
             "legal_modal_title": "Information & Policies",
