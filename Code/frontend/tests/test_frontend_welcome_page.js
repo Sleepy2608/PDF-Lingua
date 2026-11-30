@@ -1048,6 +1048,339 @@ function createWelcomeFeedbackEnv(options = {}) {
   });
 
   // -----------------------------------------------------------------------------
+  // Part 17: PDFL-153 Welcome Register Modal Flow, Switching, Auto-Login & Theme Sync
+  // -----------------------------------------------------------------------------
+  console.log('\n--- 17. PDFL-153: Welcome Register Modal Flow & Theme Sync ---');
+
+  runTest('PDFL-153 HTML & i18n: #registerModal exists on welcome.html without index.html#register links', () => {
+    const i18nPath = path.resolve(__dirname, '../js/i18n.js');
+    const i18nContent = fs.readFileSync(i18nPath, 'utf8');
+
+    const requiredIds = [
+      'id="registerModal"',
+      'id="registerForm"',
+      'id="registerAlert"',
+      'id="regFullName"',
+      'id="regEmail"',
+      'id="regPassword"',
+      'id="regConfirmPassword"',
+      'id="toggleRegPassword"',
+      'id="toggleRegConfirmPassword"',
+      'id="btnSubmitRegister"',
+      'id="btnCloseRegisterModal"',
+      'id="linkSwitchLogin"',
+      'id="linkSwitchRegister"',
+    ];
+    requiredIds.forEach((idAttr) => {
+      assert.ok(htmlContent.includes(idAttr), `Missing ${idAttr} in welcome.html`);
+    });
+
+    assert.strictEqual(htmlContent.includes('index.html#register'), false, 'welcome.html must not contain index.html#register');
+    assert.strictEqual(i18nContent.includes('index.html#register'), false, 'i18n.js must not contain index.html#register');
+  });
+
+  runTest('PDFL-153 CSS Theme Sync: Auth modal tokens, validation states, and light/dark theme match between welcome.css and components.css', () => {
+    const componentsCss = fs.readFileSync(path.resolve(__dirname, '../css/components.css'), 'utf8');
+
+    assert.ok(cssContent.includes('.label-hint'), 'welcome.css must style .label-hint for optional register field');
+    assert.ok(cssContent.includes('#regFullName') && cssContent.includes('#regEmail'), 'welcome.css must sync input right padding for #regFullName and #regEmail');
+    assert.ok(cssContent.includes('.form-input.is-invalid') && cssContent.includes('[aria-invalid="true"]'), 'welcome.css must style validation error states (.is-invalid and aria-invalid)');
+    assert.ok(cssContent.includes('.btn-gradient:disabled'), 'welcome.css must style disabled submit button state');
+    assert.ok(cssContent.includes(':root[data-theme="dark"] #registerModal .modal-dialog'), 'welcome.css must support dark theme for #registerModal');
+    assert.ok(componentsCss.includes('.form-input.is-invalid') && componentsCss.includes('[aria-invalid="true"]'), 'components.css must style validation error states (.is-invalid and aria-invalid)');
+    assert.ok(componentsCss.includes(':root[data-theme="dark"] #registerModal .modal-dialog'), 'components.css must support dark theme for #registerModal');
+    assert.ok(componentsCss.includes('var(--border-active, #E5322D)'), 'components.css auth modal accents must match PDF Red #E5322D');
+  });
+
+  function createWelcomeAuthRuntimeEnv(options = {}) {
+    const makeEl = (id, tag = 'DIV') => {
+      const attrs = {};
+      const listeners = {};
+      const cls = new Set();
+      const children = [];
+      const el = {
+        id,
+        tagName: tag,
+        value: '',
+        textContent: '',
+        disabled: false,
+        offsetWidth: 100,
+        offsetHeight: 100,
+        style: {},
+        className: '',
+        children,
+        classList: {
+          add: (...c) => c.forEach((x) => cls.add(x)),
+          remove: (...c) => c.forEach((x) => cls.delete(x)),
+          contains: (c) => cls.has(c),
+          toggle: (c, f) => (f ? cls.add(c) : cls.delete(c)),
+        },
+        setAttribute(k, v) {
+          attrs[k] = String(v);
+          if (k === 'type') el.type = String(v);
+        },
+        getAttribute: (k) => (Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null),
+        hasAttribute: (k) => Object.prototype.hasOwnProperty.call(attrs, k),
+        removeAttribute: (k) => { delete attrs[k]; },
+        addEventListener(type, fn) {
+          if (!listeners[type]) listeners[type] = [];
+          listeners[type].push(fn);
+        },
+        dispatchEvent(type, evtObj = {}) {
+          const evt = Object.assign(
+            { type, target: el, preventDefault() {}, stopPropagation() {} },
+            evtObj
+          );
+          return (listeners[type] || []).map((fn) => fn(evt));
+        },
+        focus() { el.focused = true; },
+        reset() {
+          children.forEach((c) => { if (c.tagName === 'INPUT') c.value = ''; });
+        },
+        querySelector: (sel) => (sel === '.eye-open' ? el._eyeOpen || null : (sel === '.eye-closed' ? el._eyeClosed || null : null)),
+        querySelectorAll: () => [],
+        closest: (sel) => (sel === '#' + id ? el : null),
+        contains: () => false,
+      };
+      return el;
+    };
+
+    const els = {};
+    const add = (id, tag = 'DIV') => { els[id] = makeEl(id, tag); return els[id]; };
+    add('loginModal').setAttribute('hidden', '');
+    add('registerModal').setAttribute('hidden', '');
+    add('navBtnLogin', 'BUTTON');
+    add('btnWelcomeMobileLogin', 'BUTTON');
+    add('btnCloseLoginModal', 'BUTTON');
+    add('btnCloseRegisterModal', 'BUTTON');
+    const loginForm = add('loginForm', 'FORM');
+    const loginEmail = add('loginEmail', 'INPUT');
+    const loginPassword = add('loginPassword', 'INPUT');
+    loginPassword.setAttribute('type', 'password');
+    loginForm.children.push(loginEmail, loginPassword);
+    add('loginEmailError', 'P');
+    add('loginPasswordError', 'P');
+    add('loginAlert', 'DIV');
+    const tlp = add('toggleLoginPassword', 'BUTTON');
+    tlp._eyeOpen = makeEl('tlpo', 'SVG');
+    tlp._eyeClosed = makeEl('tlpc', 'SVG');
+    add('btnSubmitLogin', 'BUTTON');
+    add('loginSpinner', 'SPAN');
+    add('loginBtnText', 'SPAN');
+
+    const regForm = add('registerForm', 'FORM');
+    const regFullName = add('regFullName', 'INPUT');
+    const regEmail = add('regEmail', 'INPUT');
+    const regPassword = add('regPassword', 'INPUT');
+    regPassword.setAttribute('type', 'password');
+    const regConfirmPassword = add('regConfirmPassword', 'INPUT');
+    regConfirmPassword.setAttribute('type', 'password');
+    regForm.children.push(regFullName, regEmail, regPassword, regConfirmPassword);
+    add('regFullNameError', 'P');
+    add('regEmailError', 'P');
+    add('regPasswordError', 'P');
+    add('regConfirmPasswordError', 'P');
+    add('registerAlert', 'DIV');
+    const trp = add('toggleRegPassword', 'BUTTON');
+    trp._eyeOpen = makeEl('trpo', 'SVG');
+    trp._eyeClosed = makeEl('trpc', 'SVG');
+    const trcp = add('toggleRegConfirmPassword', 'BUTTON');
+    trcp._eyeOpen = makeEl('trcpo', 'SVG');
+    trcp._eyeClosed = makeEl('trcpc', 'SVG');
+    add('btnSubmitRegister', 'BUTTON');
+    add('regSpinner', 'SPAN');
+    add('regBtnText', 'SPAN');
+
+    const docListeners = {};
+    const store = { local: {}, session: {} };
+    const mkStore = (bucket, fail) => ({
+      setItem(k, v) { if (fail) throw new Error('QuotaExceeded'); store[bucket][k] = String(v); },
+      getItem: (k) => (Object.prototype.hasOwnProperty.call(store[bucket], k) ? store[bucket][k] : null),
+      removeItem: (k) => { delete store[bucket][k]; },
+    });
+
+    const timers = [];
+    const doc = {
+      readyState: 'complete',
+      documentElement: makeEl('html', 'HTML'),
+      body: makeEl('body', 'BODY'),
+      getElementById: (id) => els[id] || null,
+      querySelectorAll: (sel) => (sel.includes('.modal-backdrop') ? [els.loginModal, els.registerModal] : []),
+      querySelector: () => null,
+      addEventListener(t, fn) { if (!docListeners[t]) docListeners[t] = []; docListeners[t].push(fn); },
+      dispatchEvent(t, evt) { (docListeners[t] || []).forEach((fn) => fn(evt)); },
+    };
+
+    const win = {
+      location: { protocol: 'http:', hostname: '127.0.0.1', port: '8000', href: 'http://127.0.0.1:8000/welcome.html' },
+      localStorage: mkStore('local', Boolean(options.failStorage)),
+      sessionStorage: mkStore('session', Boolean(options.failStorage)),
+      addEventListener() {},
+      scrollTo() {},
+      scrollY: 0,
+      pageYOffset: 0,
+      matchMedia: () => ({ matches: false }),
+      document: doc,
+      fetch: options.fetch || (async () => ({ status: 500, json: async () => ({}) })),
+    };
+
+    const vmMod = require('vm');
+    vmMod.runInNewContext(jsContent, {
+      window: win,
+      document: doc,
+      fetch: (...args) => win.fetch(...args),
+      setTimeout: (fn) => { timers.push(fn); return timers.length; },
+      clearTimeout: () => {},
+      console,
+      navigator: {},
+      history: {},
+    });
+
+    return {
+      win,
+      doc,
+      els,
+      store,
+      makeEl,
+      flushTimers() { while (timers.length) timers.shift()(); },
+    };
+  }
+
+  await runAsyncTest('PDFL-153 Runtime: Login/Register modal switching and closing (X, backdrop, Esc) stay on welcome.html', async () => {
+    const env = createWelcomeAuthRuntimeEnv();
+    const { win, doc, els, makeEl } = env;
+
+    els.navBtnLogin.dispatchEvent('click');
+    assert.strictEqual(els.loginModal.hasAttribute('hidden'), false);
+    assert.strictEqual(doc.body.classList.contains('modal-open'), true);
+
+    // Switch Login -> Register -> Login -> Register via delegated links
+    els.loginModal.dispatchEvent('click', { target: makeEl('linkSwitchRegister', 'A') });
+    assert.strictEqual(els.loginModal.hasAttribute('hidden'), true);
+    assert.strictEqual(els.registerModal.hasAttribute('hidden'), false);
+
+    els.registerModal.dispatchEvent('click', { target: makeEl('linkSwitchLogin', 'A') });
+    assert.strictEqual(els.registerModal.hasAttribute('hidden'), true);
+    assert.strictEqual(els.loginModal.hasAttribute('hidden'), false);
+
+    els.loginModal.dispatchEvent('click', { target: makeEl('linkSwitchRegister', 'A') });
+    els.regEmail.value = 'quit@example.com';
+    els.toggleRegPassword.dispatchEvent('click');
+    assert.strictEqual(els.regPassword.getAttribute('type'), 'text');
+
+    // Close via X button -> resets form, password toggle, scroll lock, stays on welcome.html
+    els.btnCloseRegisterModal.dispatchEvent('click');
+    assert.strictEqual(els.registerModal.hasAttribute('hidden'), true);
+    assert.strictEqual(els.regEmail.value, '');
+    assert.strictEqual(els.regPassword.getAttribute('type'), 'password');
+    assert.strictEqual(doc.body.classList.contains('modal-open'), false);
+    assert.strictEqual(win.location.href, 'http://127.0.0.1:8000/welcome.html');
+
+    // Close via backdrop and Escape -> stays on welcome.html
+    win.PDFLinguaWelcomeAuth.openRegisterModal();
+    els.registerModal.dispatchEvent('click', { target: els.registerModal });
+    assert.strictEqual(els.registerModal.hasAttribute('hidden'), true);
+    assert.strictEqual(win.location.href, 'http://127.0.0.1:8000/welcome.html');
+
+    win.PDFLinguaWelcomeAuth.openRegisterModal();
+    doc.dispatchEvent('keydown', { key: 'Escape' });
+    assert.strictEqual(els.registerModal.hasAttribute('hidden'), true);
+    assert.strictEqual(win.location.href, 'http://127.0.0.1:8000/welcome.html');
+  });
+
+  await runAsyncTest('PDFL-153 Runtime: Register validation, 400/422/500/network errors, and double-submit stay on welcome.html', async () => {
+    let fetchCount = 0;
+    let resolveInFlight;
+    const env = createWelcomeAuthRuntimeEnv({
+      fetch: () => {
+        fetchCount++;
+        return new Promise((resolve) => { resolveInFlight = resolve; });
+      },
+    });
+    const { win, els } = env;
+    win.PDFLinguaWelcomeAuth.openRegisterModal();
+
+    // Validation failure blocks fetch
+    els.regEmail.value = 'bad-email';
+    els.regPassword.value = '123';
+    els.regConfirmPassword.value = '456';
+    await Promise.all(els.registerForm.dispatchEvent('submit'));
+    assert.strictEqual(fetchCount, 0);
+    assert.strictEqual(els.regEmailError.classList.contains('active'), true);
+    assert.strictEqual(els.regPasswordError.classList.contains('active'), true);
+    assert.strictEqual(els.regConfirmPasswordError.classList.contains('active'), true);
+
+    // Double-submit blocks second concurrent call and handles 400 EMAIL_ALREADY_EXISTS
+    els.regEmail.value = 'dup@example.com';
+    els.regPassword.value = 'Secret123';
+    els.regConfirmPassword.value = 'Secret123';
+    const p1 = els.registerForm.dispatchEvent('submit');
+    const p2 = els.registerForm.dispatchEvent('submit');
+    assert.strictEqual(fetchCount, 1);
+    assert.strictEqual(els.btnSubmitRegister.disabled, true);
+
+    resolveInFlight({
+      status: 400,
+      json: async () => ({ error_code: 'EMAIL_ALREADY_EXISTS', message: 'Email exists' }),
+    });
+    await Promise.all([...p1, ...p2]);
+    assert.strictEqual(els.btnSubmitRegister.disabled, false);
+    assert.strictEqual(els.regEmailError.classList.contains('active'), true);
+    assert.strictEqual(els.registerAlert.className.includes('alert-error'), true);
+    assert.strictEqual(win.location.href, 'http://127.0.0.1:8000/welcome.html');
+  });
+
+  await runAsyncTest('PDFL-153 Runtime: Register 201 auto-login redirects to index.html only when session is stored', async () => {
+    const calls = [];
+    const env = createWelcomeAuthRuntimeEnv({
+      fetch: async (url, opts) => {
+        calls.push({ url, body: JSON.parse(opts.body) });
+        if (url.endsWith('/api/auth/register')) {
+          return {
+            status: 201,
+            json: async () => ({ data: { id: 50, email: 'guest@example.com', full_name: 'Guest', role: 'free' } }),
+          };
+        }
+        return {
+          status: 200,
+          json: async () => ({
+            data: { access_token: 'welcome-reg-jwt', user: { id: 50, email: 'guest@example.com', full_name: 'Guest', role: 'free' } },
+          }),
+        };
+      },
+    });
+    env.win.PDFLinguaWelcomeAuth.openRegisterModal();
+    env.els.regFullName.value = 'Guest';
+    env.els.regEmail.value = 'Guest@Example.com';
+    env.els.regPassword.value = 'Secret123';
+    env.els.regConfirmPassword.value = 'Secret123';
+
+    await Promise.all(env.els.registerForm.dispatchEvent('submit'));
+    assert.strictEqual(calls.length, 2);
+    assert.strictEqual(calls[0].body.confirm_password, undefined);
+    assert.strictEqual(env.store.local.pdfl_token, 'welcome-reg-jwt');
+    env.flushTimers();
+    assert.strictEqual(env.win.location.href, 'index.html');
+
+    // Storage failure must prevent redirect
+    const envFail = createWelcomeAuthRuntimeEnv({
+      failStorage: true,
+      fetch: async () => ({
+        status: 201,
+        json: async () => ({ data: { access_token: 'jwt-fail', user: { id: 51, email: 'fail@example.com', role: 'free' } } }),
+      }),
+    });
+    envFail.win.PDFLinguaWelcomeAuth.openRegisterModal();
+    envFail.els.regEmail.value = 'fail@example.com';
+    envFail.els.regPassword.value = 'Secret123';
+    envFail.els.regConfirmPassword.value = 'Secret123';
+    await Promise.all(envFail.els.registerForm.dispatchEvent('submit'));
+    envFail.flushTimers();
+    assert.strictEqual(envFail.win.location.href, 'http://127.0.0.1:8000/welcome.html');
+    assert.strictEqual(envFail.els.registerAlert.className.includes('alert-error'), true);
+  });
+
+  // -----------------------------------------------------------------------------
   // Summary
   // -----------------------------------------------------------------------------
   console.log('\n================================================================');

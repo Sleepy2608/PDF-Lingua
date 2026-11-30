@@ -1151,15 +1151,14 @@ DEBUG_MODE=False</div>
                 </button>
 
                 <!-- Modal Footer -->
-                <div class="modal-footer-text">
-                    <span data-i18n="auth_no_account">Chưa có tài khoản?</span>
-                    <a href="#" id="linkSwitchRegister" data-i18n="auth_switch_to_register">Đăng ký ngay</a>
+                <div class="modal-footer-text" data-i18n-html="auth_no_account_register">
+                    Chưa có tài khoản? <a href="#" id="linkSwitchRegister">Đăng ký ngay</a>
                 </div>
             </form>
         </div>
     </div>
 
-    <!-- 7b. REGISTRATION MODAL -->
+    <!-- 7B. REGISTER MODAL -->
     <div class="modal-backdrop" id="registerModal" role="dialog" aria-modal="true" aria-labelledby="registerModalTitle" hidden>
         <div class="modal-dialog">
             <div class="modal-header">
@@ -1245,7 +1244,7 @@ DEBUG_MODE=False</div>
                             <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
                         </svg>
                         <input type="password" id="regConfirmPassword" name="confirm_password" class="form-input" placeholder="Nhập lại mật khẩu" required autocomplete="new-password" maxlength="128" data-i18n-attr="placeholder:auth_confirm_password_placeholder">
-                        <button type="button" class="btn-toggle-eye" id="toggleRegConfirmPassword" aria-label="Hiện mật khẩu" data-i18n-attr="aria-label:auth_show_password_aria">
+                        <button type="button" class="btn-toggle-eye" id="toggleRegConfirmPassword" aria-label="Hiện mật khẩu xác nhận" data-i18n-attr="aria-label:auth_show_confirm_password_aria">
                             <svg class="eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                                 <circle cx="12" cy="12" r="3"></circle>
@@ -1259,14 +1258,6 @@ DEBUG_MODE=False</div>
                     <p class="field-error" id="regConfirmPasswordError" role="alert" aria-live="polite"></p>
                 </div>
 
-                <!-- Terms checkbox -->
-                <div class="form-group form-group-checkbox">
-                    <label class="checkbox-label">
-                        <input type="checkbox" id="regTerms" name="terms" required>
-                        <span data-i18n-html="auth_terms_agree">Tôi đồng ý với <a href="#" class="terms-link" id="linkRegTerms">Điều khoản dịch vụ</a> và <a href="#" class="privacy-link" id="linkRegPrivacy">Chính sách bảo mật</a></span>
-                    </label>
-                    <p class="field-error" id="regTermsError" role="alert" aria-live="polite"></p>
-                </div>
 
                 <!-- Submit Button -->
                 <button type="submit" class="btn btn-gradient btn-block" id="btnSubmitRegister">
@@ -1276,8 +1267,7 @@ DEBUG_MODE=False</div>
 
                 <!-- Modal Footer -->
                 <div class="modal-footer-text">
-                    <span data-i18n="auth_has_account">Đã có tài khoản?</span>
-                    <a href="#" id="linkSwitchLogin" data-i18n="auth_switch_to_login">Đăng nhập</a>
+                    <span data-i18n="auth_has_account">Đã có tài khoản?</span> <a href="#" id="linkSwitchLogin" data-i18n="auth_switch_to_login">Đăng nhập ngay</a>
                 </div>
             </form>
         </div>

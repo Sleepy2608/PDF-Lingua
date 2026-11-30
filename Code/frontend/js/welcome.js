@@ -245,18 +245,11 @@
       }
     }
 
-    // 9. Auth Modals Controller (Login & Registration with automatic redirection to index.html)
+    // 9. Login & Register Modal Controller (with automatic redirection to index.html on auth success)
     var loginModal = document.getElementById('loginModal');
-    var registerModal = document.getElementById('registerModal');
     var navBtnLogin = document.getElementById('navBtnLogin');
     var mobileBtnLogin = document.getElementById('btnWelcomeMobileLogin');
     var btnCloseLoginModal = document.getElementById('btnCloseLoginModal');
-    var btnCloseRegisterModal = document.getElementById('btnCloseRegisterModal');
-    var linkSwitchRegister = document.getElementById('linkSwitchRegister');
-    var linkSwitchLogin = document.getElementById('linkSwitchLogin');
-    var linkRegTerms = document.getElementById('linkRegTerms');
-    var linkRegPrivacy = document.getElementById('linkRegPrivacy');
-
     var loginForm = document.getElementById('loginForm');
     var loginEmail = document.getElementById('loginEmail');
     var loginPassword = document.getElementById('loginPassword');
@@ -268,26 +261,210 @@
     var loginSpinner = document.getElementById('loginSpinner');
     var loginBtnText = document.getElementById('loginBtnText');
 
+    var registerModal = document.getElementById('registerModal');
+    var btnCloseRegisterModal = document.getElementById('btnCloseRegisterModal');
     var registerForm = document.getElementById('registerForm');
     var regFullName = document.getElementById('regFullName');
     var regEmail = document.getElementById('regEmail');
     var regPassword = document.getElementById('regPassword');
     var regConfirmPassword = document.getElementById('regConfirmPassword');
-    var regTerms = document.getElementById('regTerms');
     var regFullNameError = document.getElementById('regFullNameError');
     var regEmailError = document.getElementById('regEmailError');
     var regPasswordError = document.getElementById('regPasswordError');
     var regConfirmPasswordError = document.getElementById('regConfirmPasswordError');
-    var regTermsError = document.getElementById('regTermsError');
     var registerAlert = document.getElementById('registerAlert');
     var toggleRegPassword = document.getElementById('toggleRegPassword');
     var toggleRegConfirmPassword = document.getElementById('toggleRegConfirmPassword');
     var btnSubmitRegister = document.getElementById('btnSubmitRegister');
     var regSpinner = document.getElementById('regSpinner');
     var regBtnText = document.getElementById('regBtnText');
+    var isRegisterSubmitting = false;
+
+    var tAuth = function (key, fallback) {
+      if (typeof window !== 'undefined' && window.i18n && typeof window.i18n.t === 'function') {
+        var translated = window.i18n.t(key);
+        if (translated && translated !== key) {
+          return translated;
+        }
+      }
+      return fallback;
+    };
+
+    var resolveAuthApiBaseUrl = function () {
+      return (window.location.protocol === 'file:' || (window.location.port && window.location.port !== '8000'))
+        ? (window.location.protocol === 'https:' ? 'https:' : 'http:') + '//' + ((window.location.hostname && window.location.hostname !== '') ? window.location.hostname : '127.0.0.1') + ':8000'
+        : '';
+    };
+
+    var saveWelcomeAuthSession = function (token, user) {
+      if (!token || typeof token !== 'string' || !token.trim()) {
+        return false;
+      }
+      var normalizedUser = user ? {
+        id: user.id,
+        email: user.email,
+        full_name: user.full_name,
+        role: user.role || 'free',
+        avatar_url: user.avatar_url !== undefined ? user.avatar_url : null
+      } : null;
+
+      var stored = false;
+      try {
+        if (window.localStorage) {
+          window.localStorage.setItem('pdfl_token', token);
+          if (normalizedUser) {
+            window.localStorage.setItem('pdfl_user', JSON.stringify(normalizedUser));
+          }
+          if (window.localStorage.getItem('pdfl_token') === token) {
+            stored = true;
+          }
+        }
+      } catch (_localErr) {
+        // Fallback to sessionStorage below
+      }
+
+      try {
+        if (window.sessionStorage) {
+          window.sessionStorage.setItem('pdfl_token', token);
+          if (normalizedUser) {
+            window.sessionStorage.setItem('pdfl_user', JSON.stringify(normalizedUser));
+          }
+          if (window.sessionStorage.getItem('pdfl_token') === token) {
+            stored = true;
+          }
+        }
+      } catch (_sessErr) {
+        // Ignore sessionStorage error
+      }
+
+      return stored;
+    };
+
+    var resetPasswordToggle = function (btn, input, showAriaKey, showAriaFallback) {
+      if (input) {
+        input.setAttribute('type', 'password');
+      }
+      if (btn) {
+        var eyeOpen = btn.querySelector('.eye-open');
+        var eyeClosed = btn.querySelector('.eye-closed');
+        if (eyeOpen && eyeClosed) {
+          eyeOpen.style.display = 'block';
+          eyeClosed.style.display = 'none';
+        }
+        btn.setAttribute('aria-label', tAuth(showAriaKey, showAriaFallback));
+      }
+    };
+
+    var clearRegisterFieldError = function (inputEl, errorEl) {
+      if (inputEl && inputEl.classList) {
+        inputEl.classList.remove('is-invalid');
+        inputEl.removeAttribute('aria-invalid');
+      }
+      if (errorEl) {
+        errorEl.textContent = '';
+        errorEl.classList.remove('active');
+      }
+    };
+
+    var showRegisterFieldError = function (inputEl, errorEl, message) {
+      if (inputEl && inputEl.classList) {
+        inputEl.classList.add('is-invalid');
+        inputEl.setAttribute('aria-invalid', 'true');
+      }
+      if (errorEl) {
+        errorEl.textContent = message;
+        errorEl.classList.add('active');
+      }
+    };
+
+    var clearAllRegisterFieldErrors = function () {
+      clearRegisterFieldError(regFullName, regFullNameError);
+      clearRegisterFieldError(regEmail, regEmailError);
+      clearRegisterFieldError(regPassword, regPasswordError);
+      clearRegisterFieldError(regConfirmPassword, regConfirmPasswordError);
+    };
+
+    var clearRegisterAlert = function () {
+      if (!registerAlert) return;
+      registerAlert.style.display = 'none';
+      registerAlert.textContent = '';
+      registerAlert.className = 'form-alert';
+    };
+
+    var showRegisterAlert = function (message, type) {
+      if (!registerAlert) return;
+      registerAlert.className = 'form-alert ' + (type === 'success' ? 'alert-success' : 'alert-error');
+      registerAlert.textContent = message;
+      registerAlert.style.display = 'flex';
+    };
+
+    var setRegisterLoadingState = function (loading, customText) {
+      isRegisterSubmitting = loading;
+      if (btnSubmitRegister) btnSubmitRegister.disabled = loading;
+      if (regSpinner) regSpinner.style.display = loading ? 'inline-block' : 'none';
+      if (regBtnText) {
+        regBtnText.textContent = customText
+          ? customText
+          : (loading
+            ? tAuth('auth_registering', 'Đang tạo tài khoản...')
+            : tAuth('auth_btn_register', 'Tạo tài khoản'));
+      }
+    };
+
+    var resetRegisterModalState = function () {
+      if (registerForm && typeof registerForm.reset === 'function') {
+        registerForm.reset();
+      }
+      clearRegisterAlert();
+      clearAllRegisterFieldErrors();
+      resetPasswordToggle(toggleRegPassword, regPassword, 'auth_show_password_aria', 'Hiện mật khẩu');
+      resetPasswordToggle(toggleRegConfirmPassword, regConfirmPassword, 'auth_show_confirm_password_aria', 'Hiện mật khẩu xác nhận');
+      setRegisterLoadingState(false);
+    };
+
+    var closeRegisterModal = function () {
+      if (!registerModal) return;
+      registerModal.setAttribute('hidden', '');
+      resetRegisterModalState();
+      if (window.PDFLinguaWelcomeModalManager) {
+        window.PDFLinguaWelcomeModalManager.sync();
+      } else {
+        document.body.style.overflow = '';
+      }
+    };
+
+    var closeLoginModal = function () {
+      if (!loginModal) return;
+      loginModal.setAttribute('hidden', '');
+      if (window.PDFLinguaWelcomeModalManager) {
+        window.PDFLinguaWelcomeModalManager.sync();
+      } else {
+        document.body.style.overflow = '';
+      }
+      if (loginForm) {
+        loginForm.reset();
+      }
+      resetPasswordToggle(toggleLoginPassword, loginPassword, 'auth_show_password_aria', 'Hiện mật khẩu');
+      if (loginAlert) {
+        loginAlert.style.display = 'none';
+        loginAlert.textContent = '';
+        loginAlert.className = 'form-alert';
+      }
+      if (loginEmailError) {
+        loginEmailError.textContent = '';
+        loginEmailError.classList.remove('active');
+      }
+      if (loginPasswordError) {
+        loginPasswordError.textContent = '';
+        loginPasswordError.classList.remove('active');
+      }
+    };
 
     var openLoginModal = function () {
       if (!loginModal) return;
+      if (registerModal && !registerModal.hasAttribute('hidden')) {
+        closeRegisterModal();
+      }
       var mobileToggle = document.getElementById('btnWelcomeMobileMenu');
       var mobileDrawer = document.getElementById('welcomeMobileDrawer');
       if (mobileToggle && mobileDrawer && mobileDrawer.classList.contains('is-open')) {
@@ -295,7 +472,6 @@
         mobileDrawer.setAttribute('aria-hidden', 'true');
         mobileDrawer.classList.remove('is-open');
       }
-      if (registerModal) registerModal.setAttribute('hidden', '');
       loginModal.removeAttribute('hidden');
       if (window.PDFLinguaWelcomeModalManager) {
         window.PDFLinguaWelcomeModalManager.sync();
@@ -322,33 +498,11 @@
       }
     };
 
-    var closeLoginModal = function () {
-      if (!loginModal) return;
-      loginModal.setAttribute('hidden', '');
-      if (window.PDFLinguaWelcomeModalManager) {
-        window.PDFLinguaWelcomeModalManager.sync();
-      } else {
-        document.body.style.overflow = '';
-      }
-      if (loginForm) {
-        loginForm.reset();
-      }
-      if (loginAlert) {
-        loginAlert.style.display = 'none';
-        loginAlert.textContent = '';
-      }
-      if (loginEmailError) {
-        loginEmailError.textContent = '';
-        loginEmailError.classList.remove('active');
-      }
-      if (loginPasswordError) {
-        loginPasswordError.textContent = '';
-        loginPasswordError.classList.remove('active');
-      }
-    };
-
     var openRegisterModal = function () {
       if (!registerModal) return;
+      if (loginModal && !loginModal.hasAttribute('hidden')) {
+        closeLoginModal();
+      }
       var mobileToggle = document.getElementById('btnWelcomeMobileMenu');
       var mobileDrawer = document.getElementById('welcomeMobileDrawer');
       if (mobileToggle && mobileDrawer && mobileDrawer.classList.contains('is-open')) {
@@ -356,50 +510,18 @@
         mobileDrawer.setAttribute('aria-hidden', 'true');
         mobileDrawer.classList.remove('is-open');
       }
-      if (loginModal) loginModal.setAttribute('hidden', '');
+      resetRegisterModalState();
       registerModal.removeAttribute('hidden');
       if (window.PDFLinguaWelcomeModalManager) {
         window.PDFLinguaWelcomeModalManager.sync();
       } else {
         document.body.style.overflow = 'hidden';
       }
-      if (registerAlert) {
-        registerAlert.style.display = 'none';
-        registerAlert.textContent = '';
-        registerAlert.className = 'form-alert';
-      }
-      if (regFullNameError) { regFullNameError.textContent = ''; regFullNameError.classList.remove('active'); }
-      if (regEmailError) { regEmailError.textContent = ''; regEmailError.classList.remove('active'); }
-      if (regPasswordError) { regPasswordError.textContent = ''; regPasswordError.classList.remove('active'); }
-      if (regConfirmPasswordError) { regConfirmPasswordError.textContent = ''; regConfirmPasswordError.classList.remove('active'); }
-      if (regTermsError) { regTermsError.textContent = ''; regTermsError.classList.remove('active'); }
-      if (regEmail) {
+      if (regFullName) {
         setTimeout(function () {
-          regEmail.focus();
+          regFullName.focus();
         }, 60);
       }
-    };
-
-    var closeRegisterModal = function () {
-      if (!registerModal) return;
-      registerModal.setAttribute('hidden', '');
-      if (window.PDFLinguaWelcomeModalManager) {
-        window.PDFLinguaWelcomeModalManager.sync();
-      } else {
-        document.body.style.overflow = '';
-      }
-      if (registerForm) {
-        registerForm.reset();
-      }
-      if (registerAlert) {
-        registerAlert.style.display = 'none';
-        registerAlert.textContent = '';
-      }
-      if (regFullNameError) { regFullNameError.textContent = ''; regFullNameError.classList.remove('active'); }
-      if (regEmailError) { regEmailError.textContent = ''; regEmailError.classList.remove('active'); }
-      if (regPasswordError) { regPasswordError.textContent = ''; regPasswordError.classList.remove('active'); }
-      if (regConfirmPasswordError) { regConfirmPasswordError.textContent = ''; regConfirmPasswordError.classList.remove('active'); }
-      if (regTermsError) { regTermsError.textContent = ''; regTermsError.classList.remove('active'); }
     };
 
     if (navBtnLogin) {
@@ -428,44 +550,17 @@
       });
     }
 
-    if (linkSwitchRegister) {
-      linkSwitchRegister.addEventListener('click', function (e) {
-        e.preventDefault();
-        closeLoginModal();
-        openRegisterModal();
-      });
-    }
-
-    if (linkSwitchLogin) {
-      linkSwitchLogin.addEventListener('click', function (e) {
-        e.preventDefault();
-        closeRegisterModal();
-        openLoginModal();
-      });
-    }
-
-    if (linkRegTerms) {
-      linkRegTerms.addEventListener('click', function (e) {
-        e.preventDefault();
-        var openTerms = window.openLegalModal;
-        if (typeof openTerms === 'function') {
-          openTerms('terms');
-        }
-      });
-    }
-
-    if (linkRegPrivacy) {
-      linkRegPrivacy.addEventListener('click', function (e) {
-        e.preventDefault();
-        var openPrivacy = window.openLegalModal;
-        if (typeof openPrivacy === 'function') {
-          openPrivacy('privacy');
-        }
-      });
-    }
-
     if (loginModal) {
       loginModal.addEventListener('click', function (e) {
+        var switchRegisterLink = e.target && (
+          e.target.id === 'linkSwitchRegister' ||
+          (typeof e.target.closest === 'function' && e.target.closest('#linkSwitchRegister'))
+        );
+        if (switchRegisterLink) {
+          e.preventDefault();
+          openRegisterModal();
+          return;
+        }
         if (e.target === loginModal) {
           closeLoginModal();
         }
@@ -474,6 +569,15 @@
 
     if (registerModal) {
       registerModal.addEventListener('click', function (e) {
+        var switchLoginLink = e.target && (
+          e.target.id === 'linkSwitchLogin' ||
+          (typeof e.target.closest === 'function' && e.target.closest('#linkSwitchLogin'))
+        );
+        if (switchLoginLink) {
+          e.preventDefault();
+          openLoginModal();
+          return;
+        }
         if (e.target === registerModal) {
           closeRegisterModal();
         }
@@ -481,30 +585,402 @@
     }
 
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') {
-        if (loginModal && !loginModal.hasAttribute('hidden')) {
-          closeLoginModal();
-          if (navBtnLogin && typeof navBtnLogin.focus === 'function') {
-            navBtnLogin.focus();
-          }
+      if (e.key !== 'Escape') return;
+      if (registerModal && !registerModal.hasAttribute('hidden')) {
+        closeRegisterModal();
+        if (navBtnLogin && typeof navBtnLogin.focus === 'function') {
+          navBtnLogin.focus();
         }
-        if (registerModal && !registerModal.hasAttribute('hidden')) {
-          closeRegisterModal();
+        return;
+      }
+      if (loginModal && !loginModal.hasAttribute('hidden')) {
+        closeLoginModal();
+        if (navBtnLogin && typeof navBtnLogin.focus === 'function') {
+          navBtnLogin.focus();
         }
       }
     });
 
-    if (toggleLoginPassword && loginPassword) {
-      toggleLoginPassword.addEventListener('click', function () {
-        var isPassword = loginPassword.getAttribute('type') === 'password';
-        loginPassword.setAttribute('type', isPassword ? 'text' : 'password');
-        var eyeOpen = toggleLoginPassword.querySelector('.eye-open');
-        var eyeClosed = toggleLoginPassword.querySelector('.eye-closed');
+    var bindPasswordToggle = function (btn, input, showAriaKey, showAriaFallback) {
+      if (!btn || !input) return;
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        var isPassword = input.getAttribute('type') === 'password';
+        input.setAttribute('type', isPassword ? 'text' : 'password');
+        var eyeOpen = btn.querySelector('.eye-open');
+        var eyeClosed = btn.querySelector('.eye-closed');
         if (eyeOpen && eyeClosed) {
           eyeOpen.style.display = isPassword ? 'none' : 'block';
           eyeClosed.style.display = isPassword ? 'block' : 'none';
         }
+        btn.setAttribute(
+          'aria-label',
+          isPassword
+            ? tAuth('auth_hide_password_aria', 'Ẩn mật khẩu')
+            : tAuth(showAriaKey, showAriaFallback)
+        );
       });
+    };
+
+    bindPasswordToggle(toggleLoginPassword, loginPassword, 'auth_show_password_aria', 'Hiện mật khẩu');
+    bindPasswordToggle(toggleRegPassword, regPassword, 'auth_show_password_aria', 'Hiện mật khẩu');
+    bindPasswordToggle(toggleRegConfirmPassword, regConfirmPassword, 'auth_show_confirm_password_aria', 'Hiện mật khẩu xác nhận');
+
+    // Live error cleanup for Register inputs
+    [
+      { input: regFullName, error: regFullNameError },
+      { input: regEmail, error: regEmailError },
+      { input: regPassword, error: regPasswordError },
+      { input: regConfirmPassword, error: regConfirmPasswordError }
+    ].forEach(function (pair) {
+      if (pair.input) {
+        pair.input.addEventListener('input', function () {
+          clearRegisterFieldError(pair.input, pair.error);
+        });
+      }
+    });
+
+    var validateRegisterForm = function () {
+      var isValid = true;
+      var firstInvalidInput = null;
+
+      // 0. Full name (optional, max 150 chars)
+      if (regFullName && regFullName.value) {
+        var fullNameVal = regFullName.value.trim();
+        if (fullNameVal.length > 150) {
+          showRegisterFieldError(regFullName, regFullNameError, tAuth('auth_val_name_max', 'Họ và tên không được vượt quá 150 ký tự.'));
+          isValid = false;
+          firstInvalidInput = firstInvalidInput || regFullName;
+        }
+      }
+
+      // 1. Email validation
+      var emailVal = regEmail ? regEmail.value.trim() : '';
+      var emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailVal) {
+        showRegisterFieldError(regEmail, regEmailError, tAuth('auth_val_email_req', 'Vui lòng nhập địa chỉ email.'));
+        isValid = false;
+        firstInvalidInput = firstInvalidInput || regEmail;
+      } else if (!emailRegex.test(emailVal)) {
+        showRegisterFieldError(regEmail, regEmailError, tAuth('auth_val_email_format', 'Định dạng email không hợp lệ (ví dụ: ten@domain.com).'));
+        isValid = false;
+        firstInvalidInput = firstInvalidInput || regEmail;
+      }
+
+      // 2. Password validation (matches auth.js rules)
+      var pwdVal = regPassword ? regPassword.value : '';
+      if (!pwdVal) {
+        showRegisterFieldError(regPassword, regPasswordError, tAuth('auth_val_pass_req', 'Vui lòng nhập mật khẩu.'));
+        isValid = false;
+        firstInvalidInput = firstInvalidInput || regPassword;
+      } else if (pwdVal.length < 8) {
+        showRegisterFieldError(regPassword, regPasswordError, tAuth('auth_val_pass_min', 'Mật khẩu phải có tối thiểu 8 ký tự.'));
+        isValid = false;
+        firstInvalidInput = firstInvalidInput || regPassword;
+      } else if (pwdVal.length > 128) {
+        showRegisterFieldError(regPassword, regPasswordError, tAuth('auth_val_pass_max', 'Mật khẩu không được vượt quá 128 ký tự.'));
+        isValid = false;
+        firstInvalidInput = firstInvalidInput || regPassword;
+      } else if (!/[a-zA-Z]/.test(pwdVal)) {
+        showRegisterFieldError(regPassword, regPasswordError, tAuth('auth_val_pass_letter', 'Mật khẩu phải chứa ít nhất một chữ cái.'));
+        isValid = false;
+        firstInvalidInput = firstInvalidInput || regPassword;
+      } else if (!/[0-9]/.test(pwdVal)) {
+        showRegisterFieldError(regPassword, regPasswordError, tAuth('auth_val_pass_number', 'Mật khẩu phải chứa ít nhất một chữ số.'));
+        isValid = false;
+        firstInvalidInput = firstInvalidInput || regPassword;
+      }
+
+      // 3. Confirm password validation
+      var confirmVal = regConfirmPassword ? regConfirmPassword.value : '';
+      if (!confirmVal) {
+        showRegisterFieldError(regConfirmPassword, regConfirmPasswordError, tAuth('auth_val_confirm_req', 'Vui lòng nhập lại mật khẩu xác nhận.'));
+        isValid = false;
+        firstInvalidInput = firstInvalidInput || regConfirmPassword;
+      } else if (confirmVal.length > 128) {
+        showRegisterFieldError(regConfirmPassword, regConfirmPasswordError, tAuth('auth_val_confirm_max', 'Mật khẩu xác nhận không được vượt quá 128 ký tự.'));
+        isValid = false;
+        firstInvalidInput = firstInvalidInput || regConfirmPassword;
+      } else if (pwdVal && confirmVal !== pwdVal) {
+        showRegisterFieldError(regConfirmPassword, regConfirmPasswordError, tAuth('auth_val_confirm_mismatch', 'Mật khẩu xác nhận không khớp với mật khẩu đã nhập.'));
+        isValid = false;
+        firstInvalidInput = firstInvalidInput || regConfirmPassword;
+      }
+
+      if (firstInvalidInput && typeof firstInvalidInput.focus === 'function') {
+        firstInvalidInput.focus();
+      }
+
+      return isValid;
+    };
+
+    var formatRegValidationErrorMessage = function (fieldKey, rawMessage) {
+      var raw = String(rawMessage || '').trim();
+      var lower = raw.toLowerCase();
+
+      if (fieldKey === 'email') {
+        if (lower.indexOf('valid email') !== -1 || lower.indexOf('email address') !== -1) {
+          return tAuth('auth_val_email_format', 'Định dạng email không hợp lệ (ví dụ: ten@domain.com).');
+        }
+        if (lower.indexOf('field required') !== -1 || lower.indexOf('missing') !== -1) {
+          return tAuth('auth_val_email_req', 'Vui lòng nhập địa chỉ email.');
+        }
+      }
+
+      if (fieldKey === 'password') {
+        if (lower.indexOf('at least 8') !== -1 || lower.indexOf('min_length') !== -1) {
+          return tAuth('auth_val_pass_min', 'Mật khẩu phải có tối thiểu 8 ký tự.');
+        }
+        if (lower.indexOf('at most 128') !== -1 || lower.indexOf('max_length') !== -1 || lower.indexOf('128 characters') !== -1) {
+          return tAuth('auth_val_pass_max', 'Mật khẩu không được vượt quá 128 ký tự.');
+        }
+        if (lower.indexOf('at least one letter') !== -1 || lower.indexOf('one letter') !== -1) {
+          return tAuth('auth_val_pass_letter', 'Mật khẩu phải chứa ít nhất một chữ cái.');
+        }
+        if (lower.indexOf('at least one digit') !== -1 || lower.indexOf('one digit') !== -1 || lower.indexOf('one number') !== -1) {
+          return tAuth('auth_val_pass_number', 'Mật khẩu phải chứa ít nhất một chữ số.');
+        }
+        if (lower.indexOf('field required') !== -1 || lower.indexOf('missing') !== -1) {
+          return tAuth('auth_val_pass_req', 'Vui lòng nhập mật khẩu.');
+        }
+      }
+
+      if (fieldKey === 'full_name') {
+        if (lower.indexOf('at most 150') !== -1 || lower.indexOf('max_length') !== -1 || lower.indexOf('150 characters') !== -1) {
+          return tAuth('auth_val_name_max', 'Họ và tên không được vượt quá 150 ký tự.');
+        }
+      }
+
+      var cleaned = raw.replace(/^value error,\s*/i, '');
+      return cleaned || 'Dữ liệu không hợp lệ.';
+    };
+
+    var resolveRegFieldTarget = function (err) {
+      if (!err) return null;
+      var fieldIdentifier = '';
+      if (typeof err.field === 'string') {
+        fieldIdentifier = err.field;
+      } else if (Array.isArray(err.loc)) {
+        fieldIdentifier = err.loc.map(String).join(' -> ');
+      } else if (typeof err.loc === 'string') {
+        fieldIdentifier = err.loc;
+      }
+      var normalized = fieldIdentifier.toLowerCase();
+      if (normalized.indexOf('email') !== -1) {
+        return { input: regEmail, error: regEmailError, key: 'email' };
+      }
+      if (normalized.indexOf('password') !== -1 && normalized.indexOf('confirm') === -1) {
+        return { input: regPassword, error: regPasswordError, key: 'password' };
+      }
+      if (normalized.indexOf('full_name') !== -1 || normalized.indexOf('fullname') !== -1) {
+        return { input: regFullName, error: regFullNameError, key: 'full_name' };
+      }
+      return null;
+    };
+
+    if (registerForm) {
+      registerForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (isRegisterSubmitting) return;
+
+        clearRegisterAlert();
+        clearAllRegisterFieldErrors();
+
+        if (!validateRegisterForm()) return;
+
+        var payload = {
+          email: regEmail.value.trim().toLowerCase(),
+          password: regPassword.value
+        };
+        var fullNameVal = regFullName ? regFullName.value.trim() : '';
+        if (fullNameVal) {
+          payload.full_name = fullNameVal;
+        }
+
+        var API_BASE_URL = resolveAuthApiBaseUrl();
+        var keepLoading = false;
+        setRegisterLoadingState(true);
+
+        try {
+          var response = await fetch(API_BASE_URL + '/api/auth/register', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            },
+            body: JSON.stringify(payload)
+          });
+
+          var responseData = null;
+          try {
+            responseData = await response.json();
+          } catch (_parseErr) {
+            responseData = null;
+          }
+
+          if (response.status === 201) {
+            setRegisterLoadingState(true, tAuth('auth_auto_logging_in', 'Đang tự động đăng nhập...'));
+
+            var regData = responseData && responseData.data ? responseData.data : null;
+            var accessToken = regData && regData.access_token ? regData.access_token : null;
+            var userData = regData && (regData.user || regData);
+
+            // Auto-login if backend did not return access_token directly
+            if (!accessToken) {
+              try {
+                var autoLoginRes = await fetch(API_BASE_URL + '/api/auth/login', {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                  },
+                  body: JSON.stringify({
+                    email: payload.email,
+                    password: payload.password
+                  })
+                });
+
+                var autoLoginData = null;
+                try {
+                  autoLoginData = await autoLoginRes.json();
+                } catch (_autoParseErr) {
+                  autoLoginData = null;
+                }
+
+                if (autoLoginRes.status === 200 && autoLoginData && autoLoginData.data) {
+                  accessToken = autoLoginData.data.access_token;
+                  userData = autoLoginData.data.user || autoLoginData.data;
+                }
+              } catch (_autoLoginErr) {
+                // Handled by fallback below (no redirect)
+              }
+            }
+
+            var resolvedUser = Object.assign(
+              {},
+              (userData && typeof userData === 'object' ? userData : {}),
+              {
+                email: (userData && userData.email) || payload.email || '',
+                full_name: (userData && userData.full_name) || payload.full_name || '',
+                role: (userData && userData.role) || 'free'
+              }
+            );
+
+            if (accessToken) {
+              var sessionSaved = saveWelcomeAuthSession(accessToken, resolvedUser);
+              if (sessionSaved) {
+                showRegisterAlert(
+                  tAuth('auth_register_success_redirect', 'Đăng ký thành công! Đang chuyển hướng vào không gian làm việc...'),
+                  'success'
+                );
+                if (registerForm && typeof registerForm.reset === 'function') {
+                  registerForm.reset();
+                }
+                resetPasswordToggle(toggleRegPassword, regPassword, 'auth_show_password_aria', 'Hiện mật khẩu');
+                resetPasswordToggle(toggleRegConfirmPassword, regConfirmPassword, 'auth_show_confirm_password_aria', 'Hiện mật khẩu xác nhận');
+                keepLoading = true;
+                setTimeout(function () {
+                  window.location.href = 'index.html';
+                }, 700);
+                return;
+              }
+
+              showRegisterAlert(
+                'Đăng ký thành công nhưng không thể lưu phiên đăng nhập trên trình duyệt. Vui lòng thử đăng nhập lại.',
+                'error'
+              );
+              return;
+            }
+
+            // Fallback if token could not be obtained: stay on welcome.html
+            if (registerForm && typeof registerForm.reset === 'function') {
+              registerForm.reset();
+            }
+            resetPasswordToggle(toggleRegPassword, regPassword, 'auth_show_password_aria', 'Hiện mật khẩu');
+            resetPasswordToggle(toggleRegConfirmPassword, regConfirmPassword, 'auth_show_confirm_password_aria', 'Hiện mật khẩu xác nhận');
+            showRegisterAlert(
+              'Đăng ký tài khoản thành công! Bạn có thể sử dụng tài khoản này để đăng nhập.',
+              'success'
+            );
+          } else if (response.status === 400) {
+            if (responseData && responseData.error_code === 'EMAIL_ALREADY_EXISTS') {
+              showRegisterAlert(
+                'Email này đã được sử dụng. Vui lòng đăng nhập hoặc chọn email khác.',
+                'error'
+              );
+              if (regEmail) {
+                showRegisterFieldError(regEmail, regEmailError, 'Email đã tồn tại trong hệ thống.');
+                if (typeof regEmail.focus === 'function') regEmail.focus();
+              }
+            } else {
+              var badReqMsg = (responseData && responseData.message)
+                ? responseData.message
+                : 'Yêu cầu đăng ký không hợp lệ. Vui lòng kiểm tra lại.';
+              showRegisterAlert(badReqMsg, 'error');
+            }
+          } else if (response.status === 422) {
+            var hasMappedField = false;
+            var firstInvalid = null;
+            var unmappedErrors = [];
+
+            if (responseData && Array.isArray(responseData.details) && responseData.details.length > 0) {
+              responseData.details.forEach(function (err) {
+                var target = resolveRegFieldTarget(err);
+                if (target && target.input) {
+                  var friendlyMsg = formatRegValidationErrorMessage(target.key, err.message || err.msg);
+                  showRegisterFieldError(target.input, target.error, friendlyMsg);
+                  hasMappedField = true;
+                  firstInvalid = firstInvalid || target.input;
+                } else {
+                  unmappedErrors.push(err);
+                }
+              });
+            }
+
+            if (hasMappedField) {
+              var alertText = unmappedErrors.length > 0
+                ? 'Thông tin chưa hợp lệ: ' + unmappedErrors.map(function (item) { return item.message || item.msg || 'Lỗi dữ liệu'; }).join('; ')
+                : 'Thông tin đăng ký chưa hợp lệ. Vui lòng kiểm tra lại các trường được đánh dấu.';
+              showRegisterAlert(alertText, 'error');
+              if (firstInvalid && typeof firstInvalid.focus === 'function') {
+                firstInvalid.focus();
+              }
+            } else {
+              var fallback422 = (responseData && responseData.message)
+                ? responseData.message
+                : 'Dữ liệu nhập vào chưa đúng định dạng. Vui lòng kiểm tra lại thông tin đăng ký.';
+              if (unmappedErrors.length > 0) {
+                var unmappedText = unmappedErrors.map(function (item) { return item.message || item.msg; }).filter(Boolean).join('; ');
+                if (unmappedText) fallback422 = unmappedText;
+              }
+              showRegisterAlert(fallback422, 'error');
+            }
+          } else {
+            showRegisterAlert(
+              'Hệ thống đang gặp sự cố tạm thời. Vui lòng thử lại sau giây lát.',
+              'error'
+            );
+          }
+        } catch (_networkErr) {
+          showRegisterAlert(
+            tAuth('auth_error_server_unreachable', 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra đường truyền mạng hoặc đảm bảo máy chủ backend đang chạy.'),
+            'error'
+          );
+        } finally {
+          if (!keepLoading) {
+            setRegisterLoadingState(false);
+          }
+        }
+      });
+    }
+
+    if (typeof window !== 'undefined') {
+      window.PDFLinguaWelcomeAuth = {
+        openLoginModal: openLoginModal,
+        closeLoginModal: closeLoginModal,
+        openRegisterModal: openRegisterModal,
+        closeRegisterModal: closeRegisterModal
+      };
     }
 
     if (loginForm) {
@@ -628,180 +1104,6 @@
                 ? window.i18n.t('auth_error_server_unreachable')
                 : 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại dịch vụ.';
               loginAlert.style.display = 'flex';
-            }
-          });
-      });
-    }
-
-    if (toggleRegPassword && regPassword) {
-      toggleRegPassword.addEventListener('click', function () {
-        var isPassword = regPassword.getAttribute('type') === 'password';
-        regPassword.setAttribute('type', isPassword ? 'text' : 'password');
-        var eyeOpen = toggleRegPassword.querySelector('.eye-open');
-        var eyeClosed = toggleRegPassword.querySelector('.eye-closed');
-        if (eyeOpen && eyeClosed) {
-          eyeOpen.style.display = isPassword ? 'none' : 'block';
-          eyeClosed.style.display = isPassword ? 'block' : 'none';
-        }
-      });
-    }
-
-    if (toggleRegConfirmPassword && regConfirmPassword) {
-      toggleRegConfirmPassword.addEventListener('click', function () {
-        var isPassword = regConfirmPassword.getAttribute('type') === 'password';
-        regConfirmPassword.setAttribute('type', isPassword ? 'text' : 'password');
-        var eyeOpen = toggleRegConfirmPassword.querySelector('.eye-open');
-        var eyeClosed = toggleRegConfirmPassword.querySelector('.eye-closed');
-        if (eyeOpen && eyeClosed) {
-          eyeOpen.style.display = isPassword ? 'none' : 'block';
-          eyeClosed.style.display = isPassword ? 'block' : 'none';
-        }
-      });
-    }
-
-    if (registerForm) {
-      registerForm.addEventListener('submit', function (e) {
-        e.preventDefault();
-        var fullName = regFullName ? regFullName.value.trim() : '';
-        var email = regEmail ? regEmail.value.trim() : '';
-        var password = regPassword ? regPassword.value : '';
-        var confirmPassword = regConfirmPassword ? regConfirmPassword.value : '';
-        var termsChecked = regTerms ? regTerms.checked : false;
-        var hasError = false;
-
-        if (registerAlert) {
-          registerAlert.style.display = 'none';
-          registerAlert.className = 'form-alert';
-        }
-        if (regFullNameError) { regFullNameError.textContent = ''; regFullNameError.classList.remove('active'); }
-        if (regEmailError) { regEmailError.textContent = ''; regEmailError.classList.remove('active'); }
-        if (regPasswordError) { regPasswordError.textContent = ''; regPasswordError.classList.remove('active'); }
-        if (regConfirmPasswordError) { regConfirmPasswordError.textContent = ''; regConfirmPasswordError.classList.remove('active'); }
-        if (regTermsError) { regTermsError.textContent = ''; regTermsError.classList.remove('active'); }
-
-        var emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!email) {
-          if (regEmailError) {
-            regEmailError.textContent = (window.i18n && typeof window.i18n.t === 'function') ? window.i18n.t('auth_error_email_required') : 'Vui lòng nhập địa chỉ email.';
-            regEmailError.classList.add('active');
-          }
-          hasError = true;
-        } else if (!emailRegex.test(email)) {
-          if (regEmailError) {
-            regEmailError.textContent = (window.i18n && typeof window.i18n.t === 'function') ? window.i18n.t('auth_error_email_format') : 'Địa chỉ email không đúng định dạng.';
-            regEmailError.classList.add('active');
-          }
-          hasError = true;
-        }
-
-        if (!password) {
-          if (regPasswordError) {
-            regPasswordError.textContent = (window.i18n && typeof window.i18n.t === 'function') ? window.i18n.t('auth_error_password_required') : 'Vui lòng nhập mật khẩu.';
-            regPasswordError.classList.add('active');
-          }
-          hasError = true;
-        } else if (password.length < 8) {
-          if (regPasswordError) {
-            regPasswordError.textContent = (window.i18n && typeof window.i18n.t === 'function') ? window.i18n.t('auth_error_password_length') : 'Mật khẩu phải chứa ít nhất 8 ký tự.';
-            regPasswordError.classList.add('active');
-          }
-          hasError = true;
-        }
-
-        if (password && confirmPassword !== password) {
-          if (regConfirmPasswordError) {
-            regConfirmPasswordError.textContent = (window.i18n && typeof window.i18n.t === 'function') ? window.i18n.t('auth_error_password_mismatch') : 'Mật khẩu xác nhận không khớp.';
-            regConfirmPasswordError.classList.add('active');
-          }
-          hasError = true;
-        }
-
-        if (!termsChecked) {
-          if (regTermsError) {
-            regTermsError.textContent = (window.i18n && typeof window.i18n.t === 'function') ? window.i18n.t('auth_error_terms_required') : 'Vui lòng đồng ý với Điều khoản dịch vụ và Chính sách bảo mật.';
-            regTermsError.classList.add('active');
-          }
-          hasError = true;
-        }
-
-        if (hasError) return;
-
-        if (btnSubmitRegister) btnSubmitRegister.disabled = true;
-        if (regSpinner) regSpinner.style.display = 'inline-block';
-        if (regBtnText) regBtnText.textContent = (window.i18n && typeof window.i18n.t === 'function') ? window.i18n.t('auth_registering') : 'Đang tạo tài khoản...';
-
-        var API_BASE_URL = (window.location.protocol === 'file:' || (window.location.port && window.location.port !== '8000'))
-          ? (window.location.protocol === 'https:' ? 'https:' : 'http:') + '//' + ((window.location.hostname && window.location.hostname !== '') ? window.location.hostname : '127.0.0.1') + ':8000'
-          : '';
-
-        fetch(API_BASE_URL + '/api/auth/register', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          },
-          body: JSON.stringify({ email: email, password: password, full_name: fullName || undefined })
-        })
-          .then(function (res) {
-            return res.json().then(function (data) {
-              return { status: res.status, data: data };
-            }).catch(function () {
-              return { status: res.status, data: null };
-            });
-          })
-          .then(function (result) {
-            if (btnSubmitRegister) btnSubmitRegister.disabled = false;
-            if (regSpinner) regSpinner.style.display = 'none';
-            if (regBtnText) regBtnText.textContent = (window.i18n && typeof window.i18n.t === 'function') ? window.i18n.t('auth_btn_register') : 'Tạo tài khoản';
-
-            if (result.status === 201 || result.status === 200) {
-              var token = (result.data && result.data.data && result.data.data.access_token) || (result.data && result.data.access_token);
-              var user = (result.data && result.data.data && result.data.data.user) || (result.data && result.data.user);
-              try {
-                if (window.localStorage && token) {
-                  window.localStorage.setItem('pdfl_token', token);
-                  if (user) {
-                    window.localStorage.setItem('pdfl_user', JSON.stringify(user));
-                  }
-                }
-              } catch (storageErr) {
-                // Ignore storage error
-              }
-
-              if (registerAlert) {
-                registerAlert.className = 'form-alert alert-success';
-                registerAlert.textContent = (window.i18n && typeof window.i18n.t === 'function')
-                  ? window.i18n.t('auth_register_success_redirect')
-                  : 'Đăng ký thành công! Đang chuyển hướng vào không gian làm việc...';
-                registerAlert.style.display = 'flex';
-              }
-
-              setTimeout(function () {
-                window.location.href = 'index.html';
-              }, 700);
-            } else {
-              var errorMsg = (result.data && result.data.message) ? result.data.message : ((window.i18n && typeof window.i18n.t === 'function') ? window.i18n.t('auth_error_register_failed') : 'Đăng ký tài khoản không thành công. Vui lòng thử lại.');
-              if (registerAlert) {
-                registerAlert.className = 'form-alert alert-error';
-                registerAlert.textContent = errorMsg;
-                registerAlert.style.display = 'flex';
-              }
-            }
-          })
-          .catch(function () {
-            if (btnSubmitRegister) btnSubmitRegister.disabled = false;
-            if (regSpinner) regSpinner.style.display = 'none';
-            if (regBtnText) {
-              regBtnText.textContent = (window.i18n && typeof window.i18n.t === 'function')
-                ? window.i18n.t('auth_btn_register')
-                : 'Tạo tài khoản';
-            }
-            if (registerAlert) {
-              registerAlert.className = 'form-alert alert-error';
-              registerAlert.textContent = (window.i18n && typeof window.i18n.t === 'function')
-                ? window.i18n.t('auth_error_server_unreachable')
-                : 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại dịch vụ.';
-              registerAlert.style.display = 'flex';
             }
           });
       });
