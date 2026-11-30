@@ -2468,7 +2468,7 @@ body {
 }
 
 /* ==========================================================================
-   7. Login Modal Component (Synchronized with index.html theme)
+   7. Auth Modals Component (Login & Register - Synchronized with index.html)
    ========================================================================== */
 .modal-backdrop {
   position: fixed;
@@ -2492,8 +2492,8 @@ body {
 }
 
 .modal-dialog {
-  background: #FFFFFF;
-  border-radius: var(--wl-radius-lg, 12px);
+  background: var(--wl-bg-page, #FFFFFF);
+  border-radius: var(--wl-radius-lg, 16px);
   width: 100%;
   max-width: 440px;
   box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25);
@@ -2585,6 +2585,12 @@ body {
   color: #EF4444;
 }
 
+.label-hint {
+  font-size: 0.75rem;
+  color: var(--wl-text-muted);
+  font-weight: 400;
+}
+
 .input-wrap {
   position: relative;
   display: flex;
@@ -2607,13 +2613,16 @@ body {
   font-family: inherit;
   font-size: 0.9375rem;
   border: 1px solid var(--wl-border-subtle);
-  border-radius: var(--wl-radius-md, 8px);
+  border-radius: var(--wl-radius-md, 10px);
   background-color: var(--wl-bg-subtle);
   color: var(--wl-text-primary);
   transition: all var(--wl-transition-fast);
 }
 
-#loginEmail {
+#regFullName,
+#regEmail,
+#loginEmail,
+.input-wrap:not(:has(.btn-toggle-eye)) .form-input {
   padding-right: 1rem;
 }
 
@@ -2623,21 +2632,26 @@ body {
 
 .form-input:focus {
   outline: none;
-  border-color: #E5322D;
-  background-color: #FFFFFF;
+  border-color: var(--wl-accent-red, #E5322D);
+  background-color: var(--wl-bg-page, #FFFFFF);
   box-shadow: 0 0 0 3px rgba(229, 50, 45, 0.12);
 }
 
 .input-wrap:focus-within .input-icon {
-  color: #E5322D;
+  color: var(--wl-accent-red, #E5322D);
 }
 
-.form-input.has-error {
+.form-input.has-error,
+.form-input.is-invalid,
+.form-input[aria-invalid="true"] {
   border-color: #EF4444;
   background-color: #FFF5F5;
 }
 
-.form-input.has-error:focus {
+.form-input.has-error:focus,
+.form-input.is-invalid:focus,
+.form-input[aria-invalid="true"]:focus {
+  border-color: #EF4444;
   box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.15);
 }
 
@@ -2661,7 +2675,7 @@ body {
 }
 
 .btn-toggle-eye:focus-visible {
-  outline: 2px solid #E5322D;
+  outline: 2px solid var(--wl-accent-red, #E5322D);
   outline-offset: 2px;
 }
 
@@ -2679,7 +2693,7 @@ body {
 
 .form-alert {
   padding: 0.75rem 1rem;
-  border-radius: var(--wl-radius-md, 8px);
+  border-radius: var(--wl-radius-md, 10px);
   font-size: 0.875rem;
   line-height: 1.4;
   display: flex;
@@ -2699,15 +2713,21 @@ body {
   color: #991B1B;
 }
 
+.form-alert.alert-info {
+  background-color: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  color: #1E40AF;
+}
+
 .btn-gradient {
-  background: linear-gradient(135deg, #EF4444 0%, #DC2626 100%);
+  background: linear-gradient(135deg, #E5322D 0%, #DC2626 100%);
   color: #FFFFFF;
-  box-shadow: 0 4px 14px rgba(239, 68, 68, 0.28);
+  box-shadow: 0 4px 14px rgba(229, 50, 45, 0.28);
   border: none;
   padding: 0.8rem 1.5rem;
   font-weight: 600;
   font-size: 0.95rem;
-  border-radius: var(--wl-radius-md, 8px);
+  border-radius: var(--wl-radius-md, 10px);
   cursor: pointer;
   transition: all var(--wl-transition-fast);
   display: inline-flex;
@@ -2717,13 +2737,21 @@ body {
 }
 
 .btn-gradient:hover {
-  box-shadow: 0 6px 20px rgba(239, 68, 68, 0.35);
+  background: linear-gradient(135deg, #DC2626 0%, #C9201C 100%);
+  box-shadow: 0 6px 20px rgba(229, 50, 45, 0.35);
   transform: translateY(-2px);
   color: #FFFFFF;
 }
 
 .btn-gradient:active {
   transform: translateY(0) scale(0.98);
+}
+
+.btn-gradient:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
 }
 
 .btn-block {
@@ -2754,13 +2782,159 @@ body {
 }
 
 .modal-footer-text a {
-  color: #E5322D;
+  color: var(--wl-accent-red, #E5322D);
   text-decoration: none;
   font-weight: 600;
 }
 
 .modal-footer-text a:hover {
   text-decoration: underline;
+}
+
+/* Auth Modals Dark Theme Support (Login & Register) */
+:root[data-theme="dark"] #loginModal .modal-dialog,
+:root[data-theme="dark"] #registerModal .modal-dialog,
+body.dark-mode #loginModal .modal-dialog,
+body.dark-mode #registerModal .modal-dialog {
+  background: #0F172A;
+  border-color: #334155;
+  box-shadow: 0 25px 50px -12px rgba(2, 6, 23, 0.7);
+}
+
+:root[data-theme="dark"] #loginModal .modal-title,
+:root[data-theme="dark"] #registerModal .modal-title,
+:root[data-theme="dark"] #loginModal .form-label,
+:root[data-theme="dark"] #registerModal .form-label,
+body.dark-mode #loginModal .modal-title,
+body.dark-mode #registerModal .modal-title,
+body.dark-mode #loginModal .form-label,
+body.dark-mode #registerModal .form-label {
+  color: #F8FAFC;
+}
+
+:root[data-theme="dark"] #loginModal .modal-subtitle,
+:root[data-theme="dark"] #registerModal .modal-subtitle,
+:root[data-theme="dark"] #loginModal .modal-footer-text,
+:root[data-theme="dark"] #registerModal .modal-footer-text,
+body.dark-mode #loginModal .modal-subtitle,
+body.dark-mode #registerModal .modal-subtitle,
+body.dark-mode #loginModal .modal-footer-text,
+body.dark-mode #registerModal .modal-footer-text {
+  color: #CBD5E1;
+}
+
+:root[data-theme="dark"] #loginModal .label-hint,
+:root[data-theme="dark"] #registerModal .label-hint,
+:root[data-theme="dark"] #loginModal .input-icon,
+:root[data-theme="dark"] #registerModal .input-icon,
+:root[data-theme="dark"] #loginModal .btn-toggle-eye,
+:root[data-theme="dark"] #registerModal .btn-toggle-eye,
+:root[data-theme="dark"] #loginModal .modal-close,
+:root[data-theme="dark"] #registerModal .modal-close,
+body.dark-mode #loginModal .label-hint,
+body.dark-mode #registerModal .label-hint,
+body.dark-mode #loginModal .input-icon,
+body.dark-mode #registerModal .input-icon,
+body.dark-mode #loginModal .btn-toggle-eye,
+body.dark-mode #registerModal .btn-toggle-eye,
+body.dark-mode #loginModal .modal-close,
+body.dark-mode #registerModal .modal-close {
+  color: #94A3B8;
+}
+
+:root[data-theme="dark"] #loginModal .modal-close:hover,
+:root[data-theme="dark"] #registerModal .modal-close:hover,
+body.dark-mode #loginModal .modal-close:hover,
+body.dark-mode #registerModal .modal-close:hover {
+  background: #1E293B;
+  color: #F8FAFC;
+}
+
+:root[data-theme="dark"] #loginModal .btn-toggle-eye:hover,
+:root[data-theme="dark"] #registerModal .btn-toggle-eye:hover,
+body.dark-mode #loginModal .btn-toggle-eye:hover,
+body.dark-mode #registerModal .btn-toggle-eye:hover {
+  color: #F8FAFC;
+}
+
+:root[data-theme="dark"] #loginModal .form-input,
+:root[data-theme="dark"] #registerModal .form-input,
+body.dark-mode #loginModal .form-input,
+body.dark-mode #registerModal .form-input {
+  background-color: #1E293B;
+  border-color: #334155;
+  color: #F8FAFC;
+}
+
+:root[data-theme="dark"] #loginModal .form-input::placeholder,
+:root[data-theme="dark"] #registerModal .form-input::placeholder,
+body.dark-mode #loginModal .form-input::placeholder,
+body.dark-mode #registerModal .form-input::placeholder {
+  color: #94A3B8;
+}
+
+:root[data-theme="dark"] #loginModal .form-input:focus,
+:root[data-theme="dark"] #registerModal .form-input:focus,
+body.dark-mode #loginModal .form-input:focus,
+body.dark-mode #registerModal .form-input:focus {
+  background-color: #0F172A;
+  border-color: #F87171;
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.2);
+}
+
+:root[data-theme="dark"] #loginModal .input-wrap:focus-within .input-icon,
+:root[data-theme="dark"] #registerModal .input-wrap:focus-within .input-icon,
+body.dark-mode #loginModal .input-wrap:focus-within .input-icon,
+body.dark-mode #registerModal .input-wrap:focus-within .input-icon {
+  color: #F87171;
+}
+
+:root[data-theme="dark"] #loginModal .form-input.has-error,
+:root[data-theme="dark"] #loginModal .form-input.is-invalid,
+:root[data-theme="dark"] #loginModal .form-input[aria-invalid="true"],
+:root[data-theme="dark"] #registerModal .form-input.has-error,
+:root[data-theme="dark"] #registerModal .form-input.is-invalid,
+:root[data-theme="dark"] #registerModal .form-input[aria-invalid="true"],
+body.dark-mode #loginModal .form-input.has-error,
+body.dark-mode #loginModal .form-input.is-invalid,
+body.dark-mode #loginModal .form-input[aria-invalid="true"],
+body.dark-mode #registerModal .form-input.has-error,
+body.dark-mode #registerModal .form-input.is-invalid,
+body.dark-mode #registerModal .form-input[aria-invalid="true"] {
+  border-color: #F87171;
+  background-color: rgba(127, 29, 29, 0.28);
+}
+
+:root[data-theme="dark"] #loginModal .field-error,
+:root[data-theme="dark"] #registerModal .field-error,
+body.dark-mode #loginModal .field-error,
+body.dark-mode #registerModal .field-error {
+  color: #FCA5A5;
+}
+
+:root[data-theme="dark"] #loginModal .form-alert.alert-error,
+:root[data-theme="dark"] #registerModal .form-alert.alert-error,
+body.dark-mode #loginModal .form-alert.alert-error,
+body.dark-mode #registerModal .form-alert.alert-error {
+  background-color: rgba(127, 29, 29, 0.35);
+  border-color: #991B1B;
+  color: #FECACA;
+}
+
+:root[data-theme="dark"] #loginModal .form-alert.alert-success,
+:root[data-theme="dark"] #registerModal .form-alert.alert-success,
+body.dark-mode #loginModal .form-alert.alert-success,
+body.dark-mode #registerModal .form-alert.alert-success {
+  background-color: rgba(6, 78, 59, 0.35);
+  border-color: #065F46;
+  color: #A7F3D0;
+}
+
+:root[data-theme="dark"] #loginModal .modal-footer-text a,
+:root[data-theme="dark"] #registerModal .modal-footer-text a,
+body.dark-mode #loginModal .modal-footer-text a,
+body.dark-mode #registerModal .modal-footer-text a {
+  color: #F87171;
 }
 
 /* ==========================================================================

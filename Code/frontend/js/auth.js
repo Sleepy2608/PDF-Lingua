@@ -132,6 +132,56 @@
     document.body.style.overflow = '';
   }
 
+  /**
+   * Remove #register / #login auth hash from the URL via History API
+   * without adding a new history entry or triggering page redirects.
+   */
+  function clearAuthRouteHash() {
+    try {
+      if (
+        typeof window === 'undefined' ||
+        !window.location ||
+        typeof window.history === 'undefined' ||
+        typeof window.history.replaceState !== 'function'
+      ) {
+        return;
+      }
+      const cleanUrl = `${window.location.pathname || ''}${window.location.search || ''}`;
+      window.history.replaceState(
+        window.history.state || null,
+        '',
+        cleanUrl || window.location.pathname || '/'
+      );
+    } catch (_err) {
+      // Ignore History API errors on restricted origins (e.g., file://)
+    }
+  }
+
+  /**
+   * Handle direct URL hash routes (#register, #login) on Dashboard (index.html).
+   * Opens the corresponding modal if not authenticated, then cleans the hash
+   * so Back/Reload never re-opens modals or causes redirect loops.
+   */
+  function handleAuthRouteHash() {
+    if (typeof window === 'undefined' || !window.location) return false;
+    const hash = String(window.location.hash || '').trim().toLowerCase();
+    if (hash !== '#register' && hash !== '#login') {
+      return false;
+    }
+
+    const isAuthenticated = Boolean(getStoredToken());
+    if (!isAuthenticated) {
+      if (hash === '#register') {
+        openRegisterModal();
+      } else if (hash === '#login') {
+        openLoginModal();
+      }
+    }
+
+    clearAuthRouteHash();
+    return true;
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     initAuthModals();
     initPasswordToggles();
@@ -141,6 +191,10 @@
     initAccountModal();
     initAvatarCropModal();
     restoreSession();
+    handleAuthRouteHash();
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('hashchange', handleAuthRouteHash);
+    }
     document.addEventListener('languageChanged', () => {
       const user = getStoredUser();
       if (user) {
@@ -237,6 +291,7 @@
       closeRegisterModal,
       openLoginModal,
       closeLoginModal,
+      handleAuthRouteHash,
       showUpgradeModal,
     });
   }
