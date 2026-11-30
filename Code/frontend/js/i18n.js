@@ -54,6 +54,13 @@
             "common_exit_fullscreen": "Thu nhỏ",
             "common_prev": "Trước",
             "common_next": "Sau",
+            "theme_toggle_label": "Chuyển đổi chế độ (Sáng / Tối / Tự động)",
+            "theme_light": "Chế độ Sáng",
+            "theme_dark": "Chế độ Tối",
+            "theme_auto": "Chế độ Tự động (Theo hệ thống)",
+            "theme_status_light": "Chế độ Sáng",
+            "theme_status_dark": "Chế độ Tối",
+            "theme_status_auto": "Chế độ Tự động (Theo hệ thống)",
 
             // Navigation
             "nav_home": "Trang chủ",
@@ -1596,6 +1603,13 @@
             "common_exit_fullscreen": "Exit Fullscreen",
             "common_prev": "Previous",
             "common_next": "Next",
+            "theme_toggle_label": "Toggle display mode (Light / Dark / Auto)",
+            "theme_light": "Light Mode",
+            "theme_dark": "Dark Mode",
+            "theme_auto": "Auto Mode (System)",
+            "theme_status_light": "Light Mode",
+            "theme_status_dark": "Dark Mode",
+            "theme_status_auto": "Auto Mode (System)",
 
             // Navigation
             "nav_home": "Home",
@@ -3333,5 +3347,6 @@
     if (typeof window !== 'undefined') {
         window.i18n = i18n;
         window.PDFL_i18n = i18n;
+        window.pdfLinguaI18n = i18n;
     }
 })(typeof window !== 'undefined' ? window : globalThis);
