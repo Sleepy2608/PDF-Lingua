@@ -586,6 +586,7 @@
   }
 
   function closeDocumentsView() {
+    if (blockIfUploadLocked()) return false;
     const sideNavHome = document.getElementById('sideNavHome');
     const sideNavTranslate = document.getElementById('sideNavTranslate');
     const heroSection = document.getElementById('heroSection');

@@ -2351,11 +2351,27 @@ function renderWorkspace(data) {
 }
 
 function resetToUpload() {
-  if (isSingleUploadInFlight || currentActiveJobId) {
-    showToast(
-      t('upload_lock_nav_blocked', 'Đang tải lên và xử lý tài liệu. Vui lòng chờ hoàn tất trước khi rời khỏi trang.'),
-      'warning'
-    );
+  const lockMgr = getUploadLockManager();
+  const isAnyLockActive = Boolean(
+    isSingleUploadInFlight ||
+    currentActiveJobId ||
+    (lockMgr && typeof lockMgr.isLocked === 'function' && lockMgr.isLocked())
+  );
+  if (isAnyLockActive) {
+    if (
+      typeof window !== 'undefined' &&
+      window.pdfLinguaUploadNavGuard &&
+      typeof window.pdfLinguaUploadNavGuard.guardNavigation === 'function' &&
+      window.pdfLinguaUploadNavGuard.isLocked &&
+      window.pdfLinguaUploadNavGuard.isLocked()
+    ) {
+      window.pdfLinguaUploadNavGuard.guardNavigation();
+    } else {
+      showToast(
+        t('upload_lock_nav_blocked', 'Đang tải lên và xử lý tài liệu. Vui lòng chờ hoàn tất trước khi rời khỏi trang.'),
+        'warning'
+      );
+    }
     return false;
   }
   cleanupProgressTracking();

@@ -317,6 +317,7 @@
         }
 
         const response = await fetch(`${BATCH_API_BASE_URL}/process/jobs`, fetchOptions);
+        if (this.isCancelled) return;
 
         let result = null;
         try {
@@ -421,6 +422,9 @@
             } else if (data.status === 'FAILED') {
               this.cleanupStream(jobId);
               this.handleItemFailure(item, data.error || 'Xử lý thất bại.');
+            } else if (data.status === 'CANCELLED') {
+              this.cleanupStream(jobId);
+              this.handleItemFailure(item, data.message || 'Tác vụ đã bị hủy.');
             }
           } catch (_parseErr) { }
         };
@@ -469,6 +473,9 @@
           } else if (data.status === 'FAILED') {
             this.cleanupPolling(jobId);
             this.handleItemFailure(item, data.error || 'Xử lý thất bại.');
+          } else if (data.status === 'CANCELLED') {
+            this.cleanupPolling(jobId);
+            this.handleItemFailure(item, data.message || 'Tác vụ đã bị hủy.');
           }
         } catch (_err) { }
       }, 1500);
