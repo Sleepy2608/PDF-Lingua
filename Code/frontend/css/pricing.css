@@ -3681,11 +3681,30 @@
 }
 
 /* ========================================================================== */
-/* Dark Theme Pricing Overrides (Anti-Slop Clean Utility System)              */
+/* Dark Theme Pricing Overrides (High-Contrast Slate System)                  */
 /* ========================================================================== */
 
 [data-theme="dark"] .pricing-section {
-  background-color: #0f172a;
+  background-color: #0b1120;
+}
+
+[data-theme="dark"] .pricing-title,
+[data-theme="dark"] .pricing-card-title,
+[data-theme="dark"] .pricing-plan-name,
+[data-theme="dark"] .pricing-price-amount {
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .pricing-subtitle,
+[data-theme="dark"] .pricing-plan-tagline,
+[data-theme="dark"] .pricing-card-desc,
+[data-theme="dark"] .pricing-billing-detail,
+[data-theme="dark"] .pricing-equivalent-text {
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .pricing-price-period {
+  color: #94a3b8;
 }
 
 [data-theme="dark"] .pricing-card,
@@ -3706,15 +3725,69 @@
   box-shadow: 0 12px 28px -6px rgba(239, 68, 68, 0.25), 0 4px 10px -2px rgba(0, 0, 0, 0.3);
 }
 
-[data-theme="dark"] .pricing-title,
-[data-theme="dark"] .pricing-card-title,
-[data-theme="dark"] .pricing-price-amount {
+[data-theme="dark"] .pricing-tier-pill {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+/* Quota / Spec Highlight Boxes */
+[data-theme="dark"] .pricing-card-free .pricing-quota-box {
+  background-color: #0f172a;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .pricing-card-free .pricing-quota-label {
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .pricing-card-free .pricing-quota-value {
   color: #f8fafc;
 }
 
-[data-theme="dark"] .pricing-card-desc,
+[data-theme="dark"] .pricing-card-pro .pricing-quota-box {
+  background-color: rgba(220, 38, 38, 0.15);
+  border-color: rgba(220, 38, 38, 0.35);
+}
+
+[data-theme="dark"] .pricing-card-pro .pricing-quota-label {
+  color: #fca5a5;
+}
+
+[data-theme="dark"] .pricing-card-pro .pricing-quota-value {
+  color: #ffffff;
+}
+
+/* Feature Checklist Items */
+[data-theme="dark"] .pricing-feature-item {
+  color: #e2e8f0;
+}
+
 [data-theme="dark"] .pricing-feature-text {
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .pricing-card-free .pricing-feature-icon {
+  background-color: #334155;
   color: #94a3b8;
+}
+
+[data-theme="dark"] .pricing-card-pro .pricing-feature-icon {
+  background-color: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+}
+
+/* Action Buttons */
+[data-theme="dark"] .pricing-card-free .btn-pricing-cta {
+  background-color: #334155;
+  border-color: #475569;
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .pricing-card-free .btn-pricing-cta:hover:not(:disabled) {
+  background-color: #475569;
+  color: #ffffff;
+  border-color: #64748b;
 }
 
 [data-theme="dark"] .pricing-billing-switch,
@@ -3723,11 +3796,99 @@
   border-color: #334155;
 }
 
+[data-theme="dark"] .billing-switch-label {
+  color: #cbd5e1;
+}
+
+/* Comparison Wrap & Clusters */
+[data-theme="dark"] .pricing-comparison-wrap {
+  background-color: #1e293b;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .pricing-comparison-title {
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .pricing-comparison-subtitle {
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .pricing-cluster-card {
+  background-color: #0f172a;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .pricing-cluster-head {
+  border-color: #334155;
+}
+
+[data-theme="dark"] .pricing-cluster-title {
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .pricing-spec-row {
+  border-color: #334155;
+}
+
+[data-theme="dark"] .pricing-spec-name {
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .pricing-spec-Badge.spec-free {
+  background-color: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .pricing-spec-Badge.spec-pro {
+  background-color: rgba(220, 38, 38, 0.2);
+  border-color: rgba(220, 38, 38, 0.4);
+  color: #fca5a5;
+}
+
+/* Billing History & Tables */
+[data-theme="dark"] .billing-table-responsive {
+  border-color: #334155;
+}
+
+[data-theme="dark"] .billing-table thead th {
+  background-color: #0f172a;
+  color: #cbd5e1;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .billing-table tbody td {
+  color: #e2e8f0;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .billing-table tbody tr:hover td {
+  background-color: #334155;
+}
+
+[data-theme="dark"] .billing-history-toolbar .documents-count-chip {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .billing-filter-label {
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .billing-status-select {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #f8fafc;
+}
+
 [data-theme="dark"] .quota-dashboard-card,
 [data-theme="dark"] .quota-meter-item {
   background-color: #1e293b;
   border-color: #334155;
 }
+
 
 
 

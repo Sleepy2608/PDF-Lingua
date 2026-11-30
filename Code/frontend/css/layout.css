@@ -1314,3 +1314,161 @@
           font-size: 1.125rem;
         }
       }
+
+/* ==========================================================================
+   Dark Mode Overrides for Layout & Batch Processing
+   ========================================================================== */
+
+[data-theme="dark"] .hero-badge {
+  background-color: #1E293B;
+  border-color: #334155;
+  color: #CBD5E1;
+}
+
+[data-theme="dark"] .hero-desc {
+  color: #94A3B8;
+}
+
+[data-theme="dark"] .checklist-item {
+  color: #E2E8F0;
+}
+
+[data-theme="dark"] .check-icon {
+  background-color: rgba(16, 185, 129, 0.15);
+  color: #34D399;
+}
+
+[data-theme="dark"] .dropzone-card {
+  background-color: #1E293B;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .dropzone-card:hover {
+  border-color: #EF4444;
+  background-color: rgba(239, 68, 68, 0.05);
+}
+
+[data-theme="dark"] .dropzone-title {
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .dropzone-divider {
+  color: #64748B;
+}
+
+[data-theme="dark"] .dropzone-divider::before,
+[data-theme="dark"] .dropzone-divider::after {
+  background-color: #334155;
+}
+
+[data-theme="dark"] .dropzone-limit {
+  color: #94A3B8;
+}
+
+[data-theme="dark"] .file-preview-box {
+  background-color: #0F172A;
+  border: 1px solid #334155;
+}
+
+[data-theme="dark"] .file-preview-name {
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .file-preview-size {
+  color: #94A3B8;
+}
+
+[data-theme="dark"] .batch-queue-card {
+  background-color: #1E293B;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .batch-queue-header {
+  border-bottom-color: #334155;
+}
+
+[data-theme="dark"] .batch-queue-title {
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .batch-queue-badge {
+  background-color: #0F172A;
+  color: #CBD5E1;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .btn-batch-action {
+  background-color: #0F172A;
+  border-color: #334155;
+  color: #CBD5E1;
+}
+
+[data-theme="dark"] .btn-batch-action:hover {
+  background-color: #1E293B;
+  border-color: #475569;
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .btn-batch-add {
+  color: #818CF8;
+  border-color: rgba(129, 140, 248, 0.3);
+}
+
+[data-theme="dark"] .btn-batch-add:hover {
+  background-color: rgba(129, 140, 248, 0.1);
+  border-color: #818CF8;
+}
+
+[data-theme="dark"] .btn-batch-clear {
+  color: #94A3B8;
+}
+
+[data-theme="dark"] .btn-batch-clear:hover {
+  color: #F87171;
+  border-color: rgba(248, 113, 113, 0.3);
+  background-color: rgba(239, 68, 68, 0.1);
+}
+
+[data-theme="dark"] .batch-queue-item {
+  background-color: #0F172A;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .batch-queue-item:hover {
+  background-color: #162032;
+  border-color: #475569;
+}
+
+[data-theme="dark"] .batch-item-name {
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .batch-item-size {
+  color: #94A3B8;
+}
+
+[data-theme="dark"] .btn-batch-zip-docx {
+  background-color: #0F172A;
+  color: #F8FAFC;
+  border-color: rgba(129, 140, 248, 0.4);
+}
+
+[data-theme="dark"] .btn-batch-zip-docx:hover {
+  background-color: rgba(129, 140, 248, 0.15);
+  border-color: #818CF8;
+}
+
+[data-theme="dark"] .page-range-input {
+  background-color: #0F172A;
+  color: #F8FAFC;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .page-range-hint {
+  color: #94A3B8;
+}
+
+[data-theme="dark"] .page-range-hint code {
+  background-color: #0F172A;
+  color: #38BDF8;
+}

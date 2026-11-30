@@ -94,8 +94,8 @@
 
   /* Typography Colors */
   --wl-text-primary: #F8FAFC;
-  --wl-text-secondary: #94A3B8;
-  --wl-text-muted: #64748B;
+  --wl-text-secondary: #CBD5E1;
+  --wl-text-muted: #94A3B8;
   --wl-text-inverse: #0F172A;
 
   /* Functional Accents */
@@ -142,6 +142,211 @@
   background-color: #1E293B;
   color: #F8FAFC;
 }
+
+/* Hero Section High-Contrast Typography */
+[data-theme="dark"] .welcome-hero-desc {
+  color: #E2E8F0;
+}
+
+[data-theme="dark"] .welcome-hero-trust-bar,
+[data-theme="dark"] .welcome-trust-item {
+  color: #CBD5E1;
+}
+
+[data-theme="dark"] .welcome-trust-divider {
+  color: #475569;
+}
+
+/* Interactive Preview Window Overrides */
+[data-theme="dark"] .welcome-preview-card {
+  background-color: #1E293B;
+  border-color: #334155;
+  box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.6), 0 0 0 1px #334155;
+}
+
+[data-theme="dark"] .welcome-preview-toolbar {
+  background-color: #1E293B;
+  border-bottom-color: #334155;
+}
+
+[data-theme="dark"] .welcome-preview-filename {
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .welcome-file-meta-pill {
+  background-color: #0F172A;
+  border-color: #334155;
+  color: #CBD5E1;
+}
+
+[data-theme="dark"] .welcome-preview-mode-group {
+  background-color: #0F172A;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .preview-mode-btn {
+  color: #94A3B8;
+}
+
+[data-theme="dark"] .preview-mode-btn:hover {
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .preview-mode-btn.is-active {
+  background-color: #1E293B;
+  color: #F8FAFC;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+[data-theme="dark"] .welcome-preview-btn-secondary,
+[data-theme="dark"] .welcome-preview-lang,
+[data-theme="dark"] .welcome-preview-btn-kebab {
+  background-color: #0F172A;
+  border-color: #334155;
+  color: #E2E8F0;
+}
+
+[data-theme="dark"] .welcome-preview-btn-secondary:hover,
+[data-theme="dark"] .welcome-preview-btn-kebab:hover {
+  background-color: #334155;
+  color: #F8FAFC;
+}
+
+/* Dual-Pane Editor & Document Text Content */
+[data-theme="dark"] .welcome-pane-original {
+  background-color: #1E293B;
+  border-right-color: #334155;
+}
+
+[data-theme="dark"] .welcome-pane-translated {
+  background-color: #1E293B;
+}
+
+[data-theme="dark"] .welcome-pane-header {
+  border-bottom-color: #334155;
+}
+
+[data-theme="dark"] .welcome-pane-title {
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .original-badge {
+  background-color: #334155;
+  color: #E2E8F0;
+}
+
+[data-theme="dark"] .translated-badge {
+  background-color: rgba(16, 185, 129, 0.2);
+  color: #34D399;
+}
+
+[data-theme="dark"] .welcome-pane-stats {
+  color: #94A3B8;
+}
+
+[data-theme="dark"] .welcome-pane-copy {
+  color: #CBD5E1;
+}
+
+[data-theme="dark"] .welcome-pane-copy:hover {
+  background-color: #334155;
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .welcome-pane-content {
+  color: #E2E8F0;
+}
+
+[data-theme="dark"] .welcome-para-heading {
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .welcome-doc-para:hover,
+[data-theme="dark"] .welcome-doc-para.is-sync-active {
+  background-color: rgba(59, 130, 246, 0.15);
+  border-color: rgba(96, 165, 250, 0.35);
+}
+
+[data-theme="dark"] .welcome-para-code {
+  color: #38BDF8;
+}
+
+[data-theme="dark"] .welcome-para-pre {
+  background-color: #0F172A;
+  border-color: #334155;
+  color: #38BDF8;
+}
+
+[data-theme="dark"] .welcome-table-caption {
+  color: #94A3B8;
+}
+
+[data-theme="dark"] .welcome-doc-table {
+  border-color: #334155;
+}
+
+[data-theme="dark"] .welcome-doc-table th {
+  background-color: #0F172A;
+  color: #CBD5E1;
+  border-bottom-color: #334155;
+}
+
+[data-theme="dark"] .welcome-doc-table td {
+  color: #E2E8F0;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .welcome-doc-table tr:hover td {
+  background-color: #334155;
+}
+
+/* Bento, Features & Testimonials Cards */
+[data-theme="dark"] .welcome-bento-card,
+[data-theme="dark"] .welcome-feature-card,
+[data-theme="dark"] .welcome-step-card,
+[data-theme="dark"] .welcome-metric-card,
+[data-theme="dark"] .welcome-testimonial-card,
+[data-theme="dark"] .welcome-copilot-card,
+[data-theme="dark"] .welcome-faq-item {
+  background-color: #1E293B;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .welcome-bento-card:hover,
+[data-theme="dark"] .welcome-step-card:hover,
+[data-theme="dark"] .welcome-testimonial-card:hover {
+  border-color: #475569;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4);
+}
+
+[data-theme="dark"] .welcome-bento-title,
+[data-theme="dark"] .welcome-step-title,
+[data-theme="dark"] .welcome-faq-question,
+[data-theme="dark"] .welcome-testimonial-author {
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .welcome-bento-desc,
+[data-theme="dark"] .welcome-step-desc,
+[data-theme="dark"] .welcome-faq-answer,
+[data-theme="dark"] .welcome-testimonial-quote {
+  color: #CBD5E1;
+}
+
+[data-theme="dark"] .welcome-footer {
+  background-color: #0B1120;
+  border-top-color: #334155;
+}
+
+[data-theme="dark"] .welcome-footer-desc,
+[data-theme="dark"] .welcome-footer-link {
+  color: #94A3B8;
+}
+
+[data-theme="dark"] .welcome-footer-link:hover {
+  color: #F8FAFC;
+}
+
 
 /* Theme Toggle Button for Welcome Page */
 .welcome-theme-toggle {

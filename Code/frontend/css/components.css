@@ -5862,3 +5862,110 @@
   border-color: var(--color-pdf-coral);
 }
 
+[data-theme="dark"] .dropzone-title {
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .dropzone-desc,
+[data-theme="dark"] .dropzone-hint {
+  color: #cbd5e1;
+}
+
+/* Header Back Buttons */
+[data-theme="dark"] .doc-header-back-btn {
+  background: #1e293b;
+  border-color: #334155;
+  color: #f8fafc;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme="dark"] .doc-header-back-btn:hover {
+  background: #334155;
+  border-color: #475569;
+  color: #ffffff;
+}
+
+/* Dropdown Menus */
+[data-theme="dark"] .dropdown-menu {
+  background-color: #1e293b;
+  border-color: #334155;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 0 0 1px #334155;
+}
+
+[data-theme="dark"] .dropdown-item {
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .dropdown-item:hover {
+  background-color: #334155;
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .dropdown-group-title {
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .dropdown-divider {
+  border-color: #334155;
+}
+
+[data-theme="dark"] .dropdown-format-btn {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .dropdown-format-btn:hover {
+  background-color: #334155;
+  color: #f8fafc;
+}
+
+/* Pagination Controls */
+[data-theme="dark"] .btn-admin-pager {
+  background: #1e293b;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .btn-admin-pager:hover:not(:disabled) {
+  background: #334155;
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .pagination-current-page {
+  background: #0f172a;
+  border-color: #334155;
+  color: #f8fafc;
+}
+
+/* Modal Typography */
+[data-theme="dark"] .modal-title {
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .modal-subtitle,
+[data-theme="dark"] .modal-footer-text {
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .form-label {
+  color: #e2e8f0;
+}
+
+/* Copy Buttons & Counters */
+[data-theme="dark"] .char-counter {
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .btn-icon-copy {
+  background: #0f172a;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .btn-icon-copy:hover {
+  background: #334155;
+  color: #f8fafc;
+}
+
+

@@ -269,7 +269,7 @@
   outline-offset: 2px;
 }
 
-/* Sidebar Toggle Button Arrows (Open: ◁ -> ◀ | Collapsed: ▷ -> ▶) */
+/* Sidebar Toggle Button Arrows (Open: Left Arrow | Collapsed: Right Arrow) */
 .sidebar-toggle-btn .toggle-icon-open,
 .sidebar-toggle-btn .toggle-icon-collapsed {
   pointer-events: none;
@@ -281,7 +281,7 @@
   transition: fill 0.15s ease, stroke 0.15s ease;
 }
 
-/* Open State (Default): Show Left Triangle ◁ -> ◀ on hover */
+/* Open State (Default): Show Left Triangle on hover */
 .sidebar-toggle-btn .toggle-icon-open {
   display: block;
 }
@@ -294,7 +294,7 @@
   fill: currentColor;
 }
 
-/* Collapsed State: Show Right Triangle ▷ -> ▶ on hover */
+/* Collapsed State: Show Right Triangle on hover */
 .app-sidebar.collapsed .sidebar-toggle-btn .toggle-icon-open {
   display: none;
 }
@@ -1106,4 +1106,35 @@
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* ==========================================================================
+   9. Dark Mode Overrides for Sidebar Elements
+   ========================================================================== */
+
+[data-theme="dark"] .sidebar-avatar {
+  background: #1E293B;
+  color: #F8FAFC;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .sidebar-avatar svg {
+  color: #94A3B8;
+}
+
+[data-theme="dark"] .sidebar-doc-download-btn:hover {
+  background-color: #334155;
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .sidebar-doc-item:hover .sidebar-doc-name {
+  color: #F87171;
+}
+
+[data-theme="dark"] .sidebar-empty-state:hover .empty-state-title {
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .sidebar-empty-state:hover .empty-state-desc {
+  color: #94A3B8;
 }
