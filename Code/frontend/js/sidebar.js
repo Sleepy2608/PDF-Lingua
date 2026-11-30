@@ -1098,6 +1098,7 @@
     const sideNavAdminUsers = document.getElementById('sideNavAdminUsers');
     const sideNavAdminAccessLogs = document.getElementById('sideNavAdminAccessLogs');
     const sideNavAdminTransactions = document.getElementById('sideNavAdminTransactions');
+    const sideNavAdminFeedbacks = document.getElementById('sideNavAdminFeedbacks');
 
     if (sideNavAdminChevron) {
       sideNavAdminChevron.addEventListener('click', (e) => {
@@ -1133,6 +1134,7 @@
       { el: sideNavAdminUsers, tab: 'users' },
       { el: sideNavAdminAccessLogs, tab: 'access-logs' },
       { el: sideNavAdminTransactions, tab: 'transactions' },
+      { el: sideNavAdminFeedbacks, tab: 'feedbacks' },
     ].forEach(({ el, tab }) => {
       if (!el) return;
       el.addEventListener('click', (e) => {
@@ -1265,14 +1267,16 @@
     const subUsers = document.getElementById('sideNavAdminUsers');
     const subAccessLogs = document.getElementById('sideNavAdminAccessLogs');
     const subTransactions = document.getElementById('sideNavAdminTransactions');
+    const subFeedbacks = document.getElementById('sideNavAdminFeedbacks');
     const map = {
       overview: subOverview,
       users: subUsers,
       'access-logs': subAccessLogs,
       transactions: subTransactions,
+      feedbacks: subFeedbacks,
     };
 
-    [subOverview, subUsers, subAccessLogs, subTransactions].forEach((el) => {
+    [subOverview, subUsers, subAccessLogs, subTransactions, subFeedbacks].forEach((el) => {
       if (!el) return;
       if (el.classList) el.classList.remove('active');
       if (typeof el.removeAttribute === 'function') el.removeAttribute('aria-current');
@@ -1337,7 +1341,12 @@
       return;
     }
 
-    const targetTab = (subTab === 'users' || subTab === 'access-logs' || subTab === 'transactions') ? subTab : 'overview';
+    const targetTab = (
+      subTab === 'users' ||
+      subTab === 'access-logs' ||
+      subTab === 'transactions' ||
+      subTab === 'feedbacks'
+    ) ? subTab : 'overview';
     const sideNavAdmin = document.getElementById('sideNavAdmin');
     if (sideNavAdmin) setActiveNavItem(sideNavAdmin);
     setAdminGroupExpanded(true);
@@ -1368,10 +1377,12 @@
       const tabUsers = document.getElementById('adminTabUsers');
       const tabAccessLogs = document.getElementById('adminTabAccessLogs');
       const tabTransactions = document.getElementById('adminTabTransactions');
+      const tabFeedbacks = document.getElementById('adminTabFeedbacks');
       if (tabOverview) tabOverview.style.display = targetTab === 'overview' ? 'block' : 'none';
       if (tabUsers) tabUsers.style.display = targetTab === 'users' ? 'block' : 'none';
       if (tabAccessLogs) tabAccessLogs.style.display = targetTab === 'access-logs' ? 'block' : 'none';
       if (tabTransactions) tabTransactions.style.display = targetTab === 'transactions' ? 'block' : 'none';
+      if (tabFeedbacks) tabFeedbacks.style.display = targetTab === 'feedbacks' ? 'block' : 'none';
     }
 
     if (window.innerWidth < 768) closeMobileSidebar();
@@ -4030,7 +4041,8 @@
           navKey === 'admin-overview' ||
           navKey === 'admin-users' ||
           navKey === 'admin-access-logs' ||
-          navKey === 'admin-transactions'
+          navKey === 'admin-transactions' ||
+          navKey === 'admin-feedbacks'
         ) {
           const user = getStoredUser();
           if (user && user.role !== 'admin') {
@@ -4059,6 +4071,8 @@
               ? 'access-logs'
               : navKey === 'admin-transactions'
               ? 'transactions'
+              : navKey === 'admin-feedbacks'
+              ? 'feedbacks'
               : 'overview';
           setActiveAdminSubmenu(subTab);
         } else if (navKey === 'ai-copilot' || navKey === 'copilot') {

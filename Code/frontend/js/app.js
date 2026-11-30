@@ -47,6 +47,10 @@ function initLegalModal() {
         // Scroll modal body back to top on tab switch
         const modalBody = overlay.querySelector('.legal-modal-body');
         if (modalBody) modalBody.scrollTop = 0;
+
+        if (tabId === 'tabContact' && window.pdfLinguaFeedback && typeof window.pdfLinguaFeedback.prefillUserFields === 'function') {
+            window.pdfLinguaFeedback.prefillUserFields();
+        }
     }
 
     /**
@@ -177,58 +181,8 @@ function initLegalModal() {
         });
     }
 
-    // Feedback Quick Form Submission
-    const feedbackForm = document.getElementById('feedbackForm');
-    if (feedbackForm) {
-        feedbackForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const btnSubmit = document.getElementById('btnSubmitFeedback');
-            const originalText = btnSubmit ? btnSubmit.innerHTML : ((window.i18n && typeof window.i18n.t === 'function') ? window.i18n.t('feedback_btn_submit') : 'Gửi phản hồi');
-
-            const nameInput = document.getElementById('feedbackName');
-            const emailInput = document.getElementById('feedbackEmail');
-            const topicSelect = document.getElementById('feedbackTopic');
-            const messageInput = document.getElementById('feedbackMessage');
-
-            const payload = {
-                name: nameInput ? nameInput.value.trim() : '',
-                email: emailInput ? emailInput.value.trim() : '',
-                topic: topicSelect ? topicSelect.value : 'support',
-                message: messageInput ? messageInput.value.trim() : '',
-            };
-
-            if (btnSubmit) {
-                btnSubmit.disabled = true;
-                btnSubmit.innerHTML = '<span>' + ((window.i18n && typeof window.i18n.t === 'function') ? window.i18n.t('feedback_sending') : 'Đang gửi...') + '</span>';
-            }
-
-            try {
-                const response = await fetch('/api/process/feedback', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload),
-                });
-                const result = await response.json();
-                feedbackForm.reset();
-                if (typeof showToast === 'function') {
-                    const msg = (window.i18n && typeof window.i18n.t === 'function') ? window.i18n.t('toast_feedback_sent') : (result.message || 'Cảm ơn bạn! Phản hồi đã được gửi đến nhóm phát triển.');
-                    showToast(msg, 'success');
-                }
-            } catch (_err) {
-                // Fallback graceful success
-                feedbackForm.reset();
-                if (typeof showToast === 'function') {
-                    const msg = (window.i18n && typeof window.i18n.t === 'function') ? window.i18n.t('toast_feedback_sent') : 'Cảm ơn bạn! Phản hồi đã được ghi nhận và gửi đến nhóm phát triển.';
-                    showToast(msg, 'success');
-                }
-            } finally {
-                if (btnSubmit) {
-                    btnSubmit.disabled = false;
-                    btnSubmit.innerHTML = originalText;
-                }
-            }
-        });
-    }
+    // Feedback Form Submission & Optional Auth Binding
+    initFeedbackFormController();
 
     // ── Phase 3: TOC Quick Jump, Print & Scroll to Top ──────────────────
     // Smooth scroll for TOC chips inside modal body
@@ -293,6 +247,453 @@ function initLegalModal() {
             if (typeof showToast === 'function') {
                 showToast((window.i18n && typeof window.i18n.t === 'function') ? window.i18n.t('toast_terms_agreed') : 'Cảm ơn bạn! Đã ghi nhận đồng ý Điều khoản & Bảo mật của PDF-Lingua.', 'success');
             }
+        };
+    }
+}
+
+/**
+ * Shared Contact & Bug Report Form Controller
+ * Synchronizes optional user authentication, prefill, validation, double-submit guard,
+ * and backend persistence notification states.
+ */
+function initFeedbackFormController() {
+    const ALLOWED_TOPICS = ['bug', 'feature', 'support', 'other'];
+    const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    let isSubmittingFeedback = false;
+
+    function tFeedback(key, fallback) {
+        if (typeof window !== 'undefined' && window.i18n && typeof window.i18n.t === 'function') {
+            const translated = window.i18n.t(key);
+            if (translated && translated !== key) {
+                return translated;
+            }
+        }
+        return fallback;
+    }
+
+    function resolveFeedbackEndpoint() {
+        if (typeof window === 'undefined' || !window.location) {
+            return '/api/process/feedback';
+        }
+        const proto = window.location.protocol || 'http:';
+        const port = window.location.port || '';
+        const host = (window.location.hostname && window.location.hostname !== '')
+            ? window.location.hostname
+            : '127.0.0.1';
+        if (proto === 'file:' || (port && port !== '8000')) {
+            return `${proto === 'https:' ? 'https:' : 'http:'}//${host}:8000/api/process/feedback`;
+        }
+        return '/api/process/feedback';
+    }
+
+    function getStorageSafe(kind) {
+        try {
+            if (typeof window !== 'undefined' && window[kind]) return window[kind];
+        } catch (_err) {}
+        try {
+            if (kind === 'localStorage' && typeof localStorage !== 'undefined') return localStorage;
+            if (kind === 'sessionStorage' && typeof sessionStorage !== 'undefined') return sessionStorage;
+        } catch (_err) {}
+        return null;
+    }
+
+    function getAuthToken() {
+        if (
+            typeof window !== 'undefined' &&
+            window.pdfLinguaAuth &&
+            typeof window.pdfLinguaAuth.getStoredToken === 'function'
+        ) {
+            const modToken = window.pdfLinguaAuth.getStoredToken();
+            if (modToken && String(modToken).trim()) {
+                return String(modToken).trim();
+            }
+        }
+        const local = getStorageSafe('localStorage');
+        if (local) {
+            try {
+                const tok = local.getItem('pdfl_token');
+                if (tok && String(tok).trim()) return String(tok).trim();
+            } catch (_err) {}
+        }
+        const sess = getStorageSafe('sessionStorage');
+        if (sess) {
+            try {
+                const tok = sess.getItem('pdfl_token');
+                if (tok && String(tok).trim()) return String(tok).trim();
+            } catch (_err) {}
+        }
+        return null;
+    }
+
+    function getAuthUser() {
+        if (
+            typeof window !== 'undefined' &&
+            window.pdfLinguaAuth &&
+            typeof window.pdfLinguaAuth.getStoredUser === 'function'
+        ) {
+            const modUser = window.pdfLinguaAuth.getStoredUser();
+            if (modUser && typeof modUser === 'object') {
+                return modUser;
+            }
+        }
+        const local = getStorageSafe('localStorage');
+        let raw = null;
+        if (local) {
+            try {
+                raw = local.getItem('pdfl_user');
+            } catch (_err) {}
+        }
+        if (!raw) {
+            const sess = getStorageSafe('sessionStorage');
+            if (sess) {
+                try {
+                    raw = sess.getItem('pdfl_user');
+                } catch (_err) {}
+            }
+        }
+        if (!raw) return null;
+        try {
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch (_err) {
+            return null;
+        }
+    }
+
+    function clearFeedbackAlert() {
+        const alertEl = document.getElementById('feedbackFormAlert');
+        if (!alertEl) return;
+        alertEl.textContent = '';
+        alertEl.className = 'form-alert';
+        alertEl.style.display = 'none';
+    }
+
+    function showFeedbackAlert(message, type) {
+        const alertEl = document.getElementById('feedbackFormAlert');
+        if (alertEl) {
+            alertEl.className = type === 'error' ? 'form-alert alert-error' : 'form-alert alert-success';
+            alertEl.textContent = message;
+            alertEl.style.display = 'flex';
+        }
+        const toastFn = (typeof showToast === 'function')
+            ? showToast
+            : (typeof window !== 'undefined' && typeof window.showToast === 'function' ? window.showToast : null);
+        if (toastFn) {
+            toastFn(message, type === 'error' ? 'error' : 'success');
+        }
+    }
+
+    function prefillUserFields() {
+        const nameInput = document.getElementById('feedbackName');
+        const emailInput = document.getElementById('feedbackEmail');
+        const token = getAuthToken();
+        const user = token ? getAuthUser() : null;
+
+        if (user) {
+            if (nameInput && (!nameInput.value.trim() || nameInput.getAttribute('data-autofilled') === 'true')) {
+                if (user.full_name && String(user.full_name).trim()) {
+                    nameInput.value = String(user.full_name).trim();
+                    nameInput.setAttribute('data-autofilled', 'true');
+                }
+            }
+            if (emailInput && (!emailInput.value.trim() || emailInput.getAttribute('data-autofilled') === 'true')) {
+                if (user.email && String(user.email).trim()) {
+                    emailInput.value = String(user.email).trim();
+                    emailInput.setAttribute('data-autofilled', 'true');
+                }
+            }
+        } else {
+            if (nameInput && nameInput.getAttribute('data-autofilled') === 'true') {
+                nameInput.value = '';
+                nameInput.removeAttribute('data-autofilled');
+            }
+            if (emailInput && emailInput.getAttribute('data-autofilled') === 'true') {
+                emailInput.value = '';
+                emailInput.removeAttribute('data-autofilled');
+            }
+        }
+    }
+
+    function validateFeedbackPayload(payload) {
+        const name = payload && typeof payload.name === 'string' ? payload.name.trim() : '';
+        const email = payload && typeof payload.email === 'string' ? payload.email.trim() : '';
+        const topic = payload && typeof payload.topic === 'string' ? payload.topic.trim().toLowerCase() : '';
+        const message = payload && typeof payload.message === 'string' ? payload.message.trim() : '';
+
+        if (!name) {
+            return {
+                valid: false,
+                field: 'name',
+                message: tFeedback('feedback_err_name_required', 'Vui lòng nhập họ và tên của bạn.'),
+            };
+        }
+        if (name.length > 150) {
+            return {
+                valid: false,
+                field: 'name',
+                message: tFeedback('feedback_err_name_max', 'Họ và tên không được vượt quá 150 ký tự.'),
+            };
+        }
+        if (!email || email.length < 5 || email.length > 255 || !EMAIL_REGEX.test(email)) {
+            return {
+                valid: false,
+                field: 'email',
+                message: tFeedback('feedback_err_email_invalid', 'Vui lòng nhập địa chỉ email liên hệ hợp lệ.'),
+            };
+        }
+        if (!ALLOWED_TOPICS.includes(topic)) {
+            return {
+                valid: false,
+                field: 'topic',
+                message: tFeedback('feedback_err_topic_invalid', 'Chủ đề phản hồi không hợp lệ.'),
+            };
+        }
+        if (!message || message.length < 5) {
+            return {
+                valid: false,
+                field: 'message',
+                message: tFeedback('feedback_err_message_min', 'Nội dung phản hồi phải có ít nhất 5 ký tự.'),
+            };
+        }
+        if (message.length > 3000) {
+            return {
+                valid: false,
+                field: 'message',
+                message: tFeedback('feedback_err_message_max', 'Nội dung phản hồi không được vượt quá 3000 ký tự.'),
+            };
+        }
+        return { valid: true };
+    }
+
+    function formatBackendFeedbackError(status, result) {
+        if (status === 422 && result && Array.isArray(result.details) && result.details.length > 0) {
+            const first = result.details[0] || {};
+            const fieldPath = String(first.field || '').toLowerCase();
+            const rawMsg = String(first.message || '').toLowerCase();
+            if (fieldPath.includes('name')) {
+                return rawMsg.includes('150')
+                    ? tFeedback('feedback_err_name_max', 'Họ và tên không được vượt quá 150 ký tự.')
+                    : tFeedback('feedback_err_name_required', 'Vui lòng nhập họ và tên của bạn.');
+            }
+            if (fieldPath.includes('email')) {
+                return tFeedback('feedback_err_email_invalid', 'Vui lòng nhập địa chỉ email liên hệ hợp lệ.');
+            }
+            if (fieldPath.includes('topic')) {
+                return tFeedback('feedback_err_topic_invalid', 'Chủ đề phản hồi không hợp lệ.');
+            }
+            if (fieldPath.includes('message')) {
+                return rawMsg.includes('3000')
+                    ? tFeedback('feedback_err_message_max', 'Nội dung phản hồi không được vượt quá 3000 ký tự.')
+                    : tFeedback('feedback_err_message_min', 'Nội dung phản hồi phải có ít nhất 5 ký tự.');
+            }
+            if (first.message) {
+                return String(first.message);
+            }
+        }
+
+        if (result && typeof result.error_code === 'string') {
+            const codeMap = {
+                INVALID_FEEDBACK_NAME: ['feedback_err_name_required', 'Vui lòng nhập họ và tên của bạn.'],
+                INVALID_FEEDBACK_EMAIL: ['feedback_err_email_invalid', 'Vui lòng nhập địa chỉ email liên hệ hợp lệ.'],
+                INVALID_FEEDBACK_TOPIC: ['feedback_err_topic_invalid', 'Chủ đề phản hồi không hợp lệ.'],
+                INVALID_FEEDBACK_MESSAGE: ['feedback_err_message_min', 'Nội dung phản hồi phải có ít nhất 5 ký tự.'],
+                DATABASE_ERROR: ['feedback_err_submit_failed', 'Không thể gửi phản hồi lúc này. Vui lòng kiểm tra lại thông tin và thử lại.'],
+            };
+            if (codeMap[result.error_code]) {
+                const [i18nKey, fallbackText] = codeMap[result.error_code];
+                return tFeedback(i18nKey, result.message || fallbackText);
+            }
+        }
+
+        if (result && typeof result.message === 'string' && result.message.trim()) {
+            return result.message.trim();
+        }
+        return tFeedback(
+            'feedback_err_submit_failed',
+            'Không thể gửi phản hồi lúc này. Vui lòng kiểm tra lại thông tin và thử lại.'
+        );
+    }
+
+    async function submitFeedbackForm(e) {
+        if (e && typeof e.preventDefault === 'function') {
+            e.preventDefault();
+        }
+
+        const feedbackForm = document.getElementById('feedbackForm');
+        const btnSubmit = document.getElementById('btnSubmitFeedback');
+        if (isSubmittingFeedback || (btnSubmit && btnSubmit.disabled)) {
+            return false;
+        }
+
+        const nameInput = document.getElementById('feedbackName');
+        const emailInput = document.getElementById('feedbackEmail');
+        const topicSelect = document.getElementById('feedbackTopic');
+        const messageInput = document.getElementById('feedbackMessage');
+
+        clearFeedbackAlert();
+
+        const payload = {
+            name: nameInput ? nameInput.value.trim() : '',
+            email: emailInput ? emailInput.value.trim() : '',
+            topic: topicSelect && topicSelect.value ? topicSelect.value.trim().toLowerCase() : 'support',
+            message: messageInput ? messageInput.value.trim() : '',
+        };
+
+        const validation = validateFeedbackPayload(payload);
+        if (!validation.valid) {
+            showFeedbackAlert(validation.message, 'error');
+            const targetMap = {
+                name: nameInput,
+                email: emailInput,
+                topic: topicSelect,
+                message: messageInput,
+            };
+            const focusTarget = targetMap[validation.field];
+            if (focusTarget && typeof focusTarget.focus === 'function') {
+                focusTarget.focus();
+            }
+            return false;
+        }
+
+        const fetchImpl = (typeof fetch === 'function')
+            ? fetch
+            : (typeof window !== 'undefined' && typeof window.fetch === 'function' ? window.fetch : null);
+        if (!fetchImpl) {
+            showFeedbackAlert(
+                tFeedback('feedback_err_network', 'Không thể kết nối đến máy chủ. Vui lòng thử lại sau.'),
+                'error'
+            );
+            return false;
+        }
+
+        isSubmittingFeedback = true;
+        if (btnSubmit) {
+            btnSubmit.disabled = true;
+            btnSubmit.setAttribute('aria-busy', 'true');
+            btnSubmit.innerHTML = '<span>' + tFeedback('feedback_sending', 'Đang gửi...') + '</span>';
+        }
+
+        const headers = {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+        };
+        const token = getAuthToken();
+        if (token) {
+            headers['Authorization'] = 'Bearer ' + token;
+        }
+
+        try {
+            const response = await fetchImpl(resolveFeedbackEndpoint(), {
+                method: 'POST',
+                headers,
+                body: JSON.stringify(payload),
+            });
+
+            let result = null;
+            if (response && typeof response.json === 'function') {
+                try {
+                    result = await response.json();
+                } catch (_parseErr) {
+                    result = null;
+                }
+            }
+
+            const statusCode = response && typeof response.status === 'number'
+                ? response.status
+                : (response && response.ok ? 200 : 500);
+            const isSuccess = statusCode >= 200 && statusCode < 300 && (!result || result.success !== false);
+
+            if (isSuccess) {
+                if (nameInput && typeof nameInput.removeAttribute === 'function') {
+                    nameInput.removeAttribute('data-autofilled');
+                }
+                if (emailInput && typeof emailInput.removeAttribute === 'function') {
+                    emailInput.removeAttribute('data-autofilled');
+                }
+                if (feedbackForm && typeof feedbackForm.reset === 'function') {
+                    feedbackForm.reset();
+                }
+                const successMsg = tFeedback(
+                    'toast_feedback_sent',
+                    (result && result.message) || 'Cảm ơn bạn! Phản hồi đã được gửi đến nhóm phát triển.'
+                );
+                showFeedbackAlert(successMsg, 'success');
+                return true;
+            }
+
+            const errMsg = formatBackendFeedbackError(statusCode, result);
+            showFeedbackAlert(errMsg, 'error');
+            return false;
+        } catch (_networkErr) {
+            const netMsg = tFeedback(
+                'feedback_err_network',
+                'Không thể kết nối đến máy chủ. Vui lòng thử lại sau.'
+            );
+            showFeedbackAlert(netMsg, 'error');
+            return false;
+        } finally {
+            isSubmittingFeedback = false;
+            if (btnSubmit) {
+                btnSubmit.disabled = false;
+                if (typeof btnSubmit.removeAttribute === 'function') {
+                    btnSubmit.removeAttribute('aria-busy');
+                }
+                btnSubmit.innerHTML = '<span data-i18n="feedback_btn_submit">' + tFeedback('feedback_btn_submit', 'Gửi phản hồi') + '</span>';
+            }
+        }
+    }
+
+    const feedbackForm = document.getElementById('feedbackForm');
+    const nameInput = document.getElementById('feedbackName');
+    const emailInput = document.getElementById('feedbackEmail');
+    const topicSelect = document.getElementById('feedbackTopic');
+    const messageInput = document.getElementById('feedbackMessage');
+
+    if (nameInput && typeof nameInput.addEventListener === 'function') {
+        nameInput.addEventListener('input', () => {
+            if (typeof nameInput.removeAttribute === 'function') {
+                nameInput.removeAttribute('data-autofilled');
+            }
+            clearFeedbackAlert();
+        });
+    }
+    if (emailInput && typeof emailInput.addEventListener === 'function') {
+        emailInput.addEventListener('input', () => {
+            if (typeof emailInput.removeAttribute === 'function') {
+                emailInput.removeAttribute('data-autofilled');
+            }
+            clearFeedbackAlert();
+        });
+    }
+    if (topicSelect && typeof topicSelect.addEventListener === 'function') {
+        topicSelect.addEventListener('change', clearFeedbackAlert);
+    }
+    if (messageInput && typeof messageInput.addEventListener === 'function') {
+        messageInput.addEventListener('input', clearFeedbackAlert);
+    }
+
+    if (feedbackForm && typeof feedbackForm.addEventListener === 'function') {
+        feedbackForm.addEventListener('submit', submitFeedbackForm);
+    }
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('pdfl:auth-change', () => {
+            prefillUserFields();
+        });
+    }
+
+    prefillUserFields();
+
+    if (typeof window !== 'undefined') {
+        window.pdfLinguaFeedback = {
+            submitFeedbackForm,
+            prefillUserFields,
+            validateFeedbackPayload,
+            formatBackendFeedbackError,
+            getAuthToken,
+            getAuthUser,
+            clearFeedbackAlert,
+            isSubmitting: () => isSubmittingFeedback,
         };
     }
 }

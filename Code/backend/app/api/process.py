@@ -16,6 +16,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -27,10 +28,16 @@ from app.core.dependencies import (
     get_optional_current_user,
     http_bearer,
 )
-from app.core.exceptions import ForbiddenException, UnauthorizedException
+from app.core.exceptions import (
+    AppException,
+    BadRequestException,
+    ForbiddenException,
+    UnauthorizedException,
+)
 from app.core.logger import logger
 from app.core.rate_limiter import RateLimiter
 from app.models.document import Document
+from app.models.feedback import Feedback, FeedbackStatus, FeedbackTopic
 from app.models.user import User, UserRole
 from app.schemas.common import ApiResponse
 from app.schemas.process import (
@@ -1772,20 +1779,127 @@ async def batch_download_results(
     )
 
 
+_FEEDBACK_EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _resolve_feedback_optional_user(
+    request: Request,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(http_bearer),
+    db: Session = Depends(get_db),
+) -> Optional[User]:
+    """
+    Resolve optional authenticated user for feedback submission via `get_optional_current_user`.
+
+    If an invalid, expired, or inactive-account Bearer token is present, gracefully
+    fall back to guest mode (`None`) so users can always submit bug reports or feedback.
+    """
+    try:
+        if hasattr(request, "app") and getattr(request.app, "dependency_overrides", None):
+            overrides = request.app.dependency_overrides
+            if get_optional_current_user in overrides:
+                return overrides[get_optional_current_user]()
+        return get_optional_current_user(request=request, credentials=credentials, db=db)
+    except (UnauthorizedException, ForbiddenException, HTTPException) as auth_err:
+        logger.warning(
+            f"[Feedback] Bỏ qua xác thực không hợp lệ khi gửi phản hồi, chuyển sang chế độ khách: {auth_err}"
+        )
+        return None
+
+
 @router.post(
     "/feedback",
     response_model=ApiResponse[dict],
     dependencies=[Depends(RateLimiter(max_requests=10, window_seconds=60, scope="process_feedback"))],
 )
-async def submit_feedback(data: FeedbackRequest):
-    """Receive and record user feedback or bug report."""
-    logger.info(f"[Feedback] Nhận phản hồi từ {data.name} ({data.email}) - Chủ đề: {data.topic}")
+async def submit_feedback(
+    data: FeedbackRequest,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(_resolve_feedback_optional_user),
+):
+    """Receive, validate, and persistently record user feedback or bug report."""
+    clean_name = data.name.strip()
+    if not clean_name:
+        raise BadRequestException(
+            message="Họ và tên người gửi không được để trống.",
+            error_code="INVALID_FEEDBACK_NAME",
+        )
+
+    clean_email = data.email.strip().lower()
+    if not _FEEDBACK_EMAIL_REGEX.match(clean_email):
+        raise BadRequestException(
+            message="Địa chỉ email liên hệ không hợp lệ.",
+            error_code="INVALID_FEEDBACK_EMAIL",
+        )
+
+    clean_message = data.message.strip()
+    if len(clean_message) < 5:
+        raise BadRequestException(
+            message="Nội dung phản hồi phải có ít nhất 5 ký tự.",
+            error_code="INVALID_FEEDBACK_MESSAGE",
+        )
+
+    raw_topic = (data.topic or FeedbackTopic.SUPPORT.value).strip().lower()
+    try:
+        topic_enum = FeedbackTopic(raw_topic)
+    except ValueError as exc:
+        valid_topics = ", ".join(member.value for member in FeedbackTopic)
+        raise BadRequestException(
+            message=f"Chủ đề phản hồi '{data.topic}' không hợp lệ. Chỉ chấp nhận: {valid_topics}.",
+            error_code="INVALID_FEEDBACK_TOPIC",
+        ) from exc
+
+    resolved_user_id = current_user.id if current_user is not None else None
+
+    feedback_record = Feedback(
+        user_id=resolved_user_id,
+        name=clean_name,
+        email=clean_email,
+        topic=topic_enum,
+        message=clean_message,
+        status=FeedbackStatus.PENDING,
+    )
+
+    try:
+        db.add(feedback_record)
+        db.commit()
+        db.refresh(feedback_record)
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.error(f"[Feedback] Lỗi cơ sở dữ liệu khi lưu phản hồi từ {clean_email}: {exc}")
+        raise AppException(
+            message="Không thể lưu phản hồi vào cơ sở dữ liệu lúc này. Vui lòng thử lại sau.",
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            error_code="DATABASE_ERROR",
+            details=None,
+        ) from exc
+    except Exception as exc:
+        db.rollback()
+        logger.error(f"[Feedback] Lỗi không xác định khi lưu phản hồi từ {clean_email}: {exc}")
+        raise AppException(
+            message="Không thể lưu phản hồi vào cơ sở dữ liệu lúc này. Vui lòng thử lại sau.",
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            error_code="DATABASE_ERROR",
+            details=None,
+        ) from exc
+
+    logger.info(
+        f"[Feedback] Đã lưu phản hồi id={feedback_record.id} từ {feedback_record.name} "
+        f"({feedback_record.email}, user_id={feedback_record.user_id}) - Chủ đề: {topic_enum.value}"
+    )
     return ApiResponse(
         success=True,
         message="Cảm ơn bạn! Phản hồi đã được ghi nhận và gửi đến nhóm phát triển.",
         data={
-            "name": data.name,
-            "email": data.email,
-            "topic": data.topic,
+            "id": feedback_record.id,
+            "user_id": feedback_record.user_id,
+            "name": feedback_record.name,
+            "email": feedback_record.email,
+            "topic": topic_enum.value,
+            "status": feedback_record.status.value
+            if isinstance(feedback_record.status, FeedbackStatus)
+            else feedback_record.status,
+            "created_at": feedback_record.created_at.isoformat()
+            if feedback_record.created_at
+            else None,
         },
     )

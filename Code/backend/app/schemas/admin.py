@@ -12,6 +12,7 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
+from app.models.feedback import FeedbackStatus, FeedbackTopic
 from app.models.user import UserRole
 
 # ── System Overview Stats ─────────────────────────────────────────
@@ -183,3 +184,73 @@ class AdminAccessLogListResponse(BaseModel):
         default_factory=AdminAccessTrafficSummary,
         description="14-day daily total visits and distinct-IP unique visitors summary.",
     )
+
+
+# ── User Feedback & Bug Report Moderation ─────────────────────────
+
+class AdminFeedbackItem(BaseModel):
+    """Compact feedback summary item for administrative list views (omits full text blobs)."""
+
+    id: int = Field(..., description="Unique feedback identifier.")
+    user_id: Optional[int] = Field(None, description="Authenticated sender user ID, or None for guests.")
+    user_role: Optional[UserRole] = Field(None, description="Role of linked user account if authenticated.")
+    name: str = Field(..., description="Sender's display or contact name.")
+    email: str = Field(..., description="Sender's contact email address.")
+    topic: FeedbackTopic = Field(..., description="Feedback category: bug | feature | support | other.")
+    message_preview: str = Field(..., description="Truncated preview excerpt of the feedback message.")
+    status: FeedbackStatus = Field(..., description="Moderation status: pending | in_progress | resolved | rejected.")
+    has_admin_notes: bool = Field(default=False, description="True if internal administrator notes exist.")
+    created_at: datetime = Field(..., description="UTC timestamp when feedback was submitted.")
+    updated_at: datetime = Field(..., description="UTC timestamp when feedback was last modified.")
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AdminFeedbackListResponse(BaseModel):
+    """Paginated list of user feedback records with status breakdown counts."""
+
+    items: list[AdminFeedbackItem] = Field(..., description="Current page of feedback summary items.")
+    total_count: int = Field(..., description="Total matching feedback records across all pages.")
+    page: int = Field(..., description="Current page number (1-based).")
+    limit: int = Field(..., description="Maximum items per page.")
+    total_pages: int = Field(..., description="Total pages available.")
+    pending_count: int = Field(default=0, description="System-wide count of pending feedbacks.")
+    in_progress_count: int = Field(default=0, description="System-wide count of in-progress feedbacks.")
+    resolved_count: int = Field(default=0, description="System-wide count of resolved feedbacks.")
+    rejected_count: int = Field(default=0, description="System-wide count of rejected feedbacks.")
+
+
+class AdminFeedbackDetailResponse(BaseModel):
+    """Full feedback detail record including complete message and internal admin notes."""
+
+    id: int = Field(..., description="Unique feedback identifier.")
+    user_id: Optional[int] = Field(None, description="Authenticated sender user ID, or None for guests.")
+    user_email: Optional[str] = Field(None, description="Registered account email if linked to a user.")
+    user_full_name: Optional[str] = Field(None, description="Registered account full name if linked to a user.")
+    user_role: Optional[UserRole] = Field(None, description="Role tier of linked user account if authenticated.")
+    name: str = Field(..., description="Sender's submitted contact name.")
+    email: str = Field(..., description="Sender's submitted contact email.")
+    topic: FeedbackTopic = Field(..., description="Feedback category: bug | feature | support | other.")
+    message: str = Field(..., description="Full feedback or bug report content.")
+    status: FeedbackStatus = Field(..., description="Moderation status: pending | in_progress | resolved | rejected.")
+    admin_notes: Optional[str] = Field(None, description="Internal processing notes recorded by administrators.")
+    created_at: datetime = Field(..., description="UTC timestamp when feedback was submitted.")
+    updated_at: datetime = Field(..., description="UTC timestamp when feedback was last modified.")
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class FeedbackStatusUpdateRequest(BaseModel):
+    """Payload to update moderation status and optional internal notes of a feedback record."""
+
+    status: FeedbackStatus = Field(
+        ...,
+        description="Target processing status: pending | in_progress | resolved | rejected.",
+    )
+    admin_notes: Optional[str] = Field(
+        default=None,
+        max_length=2000,
+        description="Optional internal processing notes recorded by the administrator.",
+    )
+
+    model_config = ConfigDict(extra="forbid")

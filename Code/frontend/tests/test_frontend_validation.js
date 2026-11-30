@@ -469,6 +469,262 @@ function createFreshEnvironment() {
     assert(!elements.regFullName.classList.contains('has-error'));
   });
 
+  // ---------------------------------------------------------------------------
+  // Part 3: Main Workspace Contact & Bug Report Form Submission Tests
+  // ---------------------------------------------------------------------------
+  console.log('\n--- 3. Main Workspace Contact & Bug Report Form Submission ---');
+
+  const appJsPath = path.resolve(__dirname, '../js/app.js');
+  const appJsContent = fs.readFileSync(appJsPath, 'utf8');
+
+  runTest('HTML: index.html #feedbackForm contains maxlength constraints and #feedbackFormAlert', () => {
+    assert(htmlContent.includes('id="feedbackForm"'), 'Missing #feedbackForm in index.html');
+    assert(htmlContent.includes('id="feedbackFormAlert"'), 'Missing #feedbackFormAlert in index.html');
+    const nameMatch = htmlContent.match(/<input[^>]*id="feedbackName"[^>]*>/i);
+    const emailMatch = htmlContent.match(/<input[^>]*id="feedbackEmail"[^>]*>/i);
+    const msgMatch = htmlContent.match(/<textarea[^>]*id="feedbackMessage"[^>]*>/i);
+    assert(nameMatch && nameMatch[0].includes('maxlength="150"'), 'Missing maxlength="150" on #feedbackName');
+    assert(emailMatch && emailMatch[0].includes('maxlength="255"'), 'Missing maxlength="255" on #feedbackEmail');
+    assert(msgMatch && msgMatch[0].includes('maxlength="3000"'), 'Missing maxlength="3000" on #feedbackMessage');
+  });
+
+  function createFeedbackAppEnvironment(options = {}) {
+    const storageMap = new Map();
+    if (options.token) storageMap.set('pdfl_token', options.token);
+    if (options.user) storageMap.set('pdfl_user', JSON.stringify(options.user));
+
+    const mockLocalStorage = {
+      getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+      setItem: (k, v) => storageMap.set(k, String(v)),
+      removeItem: (k) => storageMap.delete(k),
+    };
+
+    const fbElements = {
+      legalModalOverlay: new MockElement('legalModalOverlay'),
+      legalModalCloseBtn: new MockElement('legalModalCloseBtn'),
+      linkTerms: new MockElement('linkTerms'),
+      linkPrivacy: new MockElement('linkPrivacy'),
+      linkContact: new MockElement('linkContact'),
+      feedbackForm: new MockElement('feedbackForm', 'form'),
+      feedbackName: new MockElement('feedbackName', 'text'),
+      feedbackEmail: new MockElement('feedbackEmail', 'email'),
+      feedbackTopic: new MockElement('feedbackTopic', 'select'),
+      feedbackMessage: new MockElement('feedbackMessage', 'textarea'),
+      feedbackFormAlert: new MockElement('feedbackFormAlert'),
+      btnSubmitFeedback: new MockElement('btnSubmitFeedback', 'button'),
+    };
+    fbElements.feedbackTopic.value = 'bug';
+    fbElements.btnSubmitFeedback.innerHTML = '<span data-i18n="feedback_btn_submit">Gửi phản hồi</span>';
+    fbElements.legalModalOverlay.querySelector = () => null;
+    fbElements.legalModalOverlay.querySelectorAll = () => [];
+    fbElements.feedbackForm.reset = () => {
+      fbElements.feedbackName.value = '';
+      fbElements.feedbackEmail.value = '';
+      fbElements.feedbackTopic.value = 'bug';
+      fbElements.feedbackMessage.value = '';
+    };
+
+    const toasts = [];
+    const domListeners = {};
+    const winListeners = {};
+
+    const fbWindow = {
+      location: { protocol: 'http:', port: '8000', hostname: 'localhost' },
+      localStorage: mockLocalStorage,
+      sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      showToast: (message, type) => toasts.push({ message, type }),
+      addEventListener: (ev, fn) => {
+        winListeners[ev] = winListeners[ev] || [];
+        winListeners[ev].push(fn);
+      },
+      dispatchEvent: (ev) => {
+        const list = winListeners[ev.type] || [];
+        list.forEach((fn) => fn(ev));
+      },
+      document: {
+        documentElement: { classList: new MockClassList(), style: {} },
+        body: { classList: new MockClassList(), style: {} },
+        addEventListener: (ev, fn) => {
+          domListeners[ev] = domListeners[ev] || [];
+          domListeners[ev].push(fn);
+        },
+        getElementById: (id) => fbElements[id] || null,
+        querySelectorAll: () => [],
+      },
+    };
+
+    const calls = [];
+    const defaultFetch = async (url, init) => {
+      calls.push({ url, init });
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          message: 'Cảm ơn bạn! Phản hồi đã được ghi nhận và gửi đến nhóm phát triển.',
+          data: { id: 101, status: 'pending' },
+        }),
+      };
+    };
+
+    const fbContext = vm.createContext({
+      window: fbWindow,
+      document: fbWindow.document,
+      localStorage: mockLocalStorage,
+      sessionStorage: fbWindow.sessionStorage,
+      showToast: fbWindow.showToast,
+      fetch: options.fetchImpl || defaultFetch,
+      console,
+      setTimeout,
+      clearTimeout,
+    });
+
+    vm.runInContext(appJsContent, fbContext);
+    (domListeners['DOMContentLoaded'] || []).forEach((fn) => fn());
+
+    return {
+      fbElements,
+      fbWindow,
+      fbContext,
+      toasts,
+      calls,
+      storageMap,
+    };
+  }
+
+  await runAsyncTest('Feedback (index.html): Guest submits exact payload without Authorization header and resets on success', async () => {
+    const appEnv = createFeedbackAppEnvironment();
+    const { fbElements, calls, toasts } = appEnv;
+
+    fbElements.feedbackName.value = '  Nguyễn Văn Khách  ';
+    fbElements.feedbackEmail.value = '  guest@example.com  ';
+    fbElements.feedbackTopic.value = 'bug';
+    fbElements.feedbackMessage.value = '  Lỗi hiển thị ký tự công thức toán học ở trang 4.  ';
+
+    await fbElements.feedbackForm.listeners['submit'][0]({ preventDefault: () => {} });
+
+    assert.strictEqual(calls.length, 1, 'Expected exactly 1 fetch call');
+    assert.strictEqual(calls[0].url, '/api/process/feedback');
+    assert.strictEqual(calls[0].init.method, 'POST');
+    assert.strictEqual(calls[0].init.headers['Authorization'], undefined, 'Guest request must not attach Authorization header');
+    assert.deepStrictEqual(JSON.parse(calls[0].init.body), {
+      name: 'Nguyễn Văn Khách',
+      email: 'guest@example.com',
+      topic: 'bug',
+      message: 'Lỗi hiển thị ký tự công thức toán học ở trang 4.',
+    });
+
+    assert.strictEqual(fbElements.feedbackName.value, '', 'Form name must reset after success');
+    assert.strictEqual(fbElements.feedbackEmail.value, '', 'Form email must reset after success');
+    assert.strictEqual(fbElements.feedbackMessage.value, '', 'Form message must reset after success');
+    assert.strictEqual(toasts.length, 1);
+    assert.strictEqual(toasts[0].type, 'success');
+    assert(fbElements.feedbackFormAlert.className.includes('alert-success'));
+  });
+
+  await runAsyncTest('Feedback (index.html): Logged-in user auto-prefills name/email and sends Bearer token without leaking token in UI', async () => {
+    const secretToken = 'jwt_secret_access_token_xyz987';
+    const appEnv = createFeedbackAppEnvironment({
+      token: secretToken,
+      user: { id: 7, email: 'member@pdflingua.vn', full_name: 'Trần Minh Thành', role: 'pro' },
+    });
+    const { fbElements, calls, toasts } = appEnv;
+
+    // Auto-prefilled on initialization
+    assert.strictEqual(fbElements.feedbackName.value, 'Trần Minh Thành');
+    assert.strictEqual(fbElements.feedbackEmail.value, 'member@pdflingua.vn');
+
+    fbElements.feedbackTopic.value = 'feature';
+    fbElements.feedbackMessage.value = 'Mong muốn bổ sung phím tắt chuyển trang nhanh.';
+
+    await fbElements.feedbackForm.listeners['submit'][0]({ preventDefault: () => {} });
+
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(calls[0].init.headers['Authorization'], 'Bearer ' + secretToken);
+    assert.deepStrictEqual(JSON.parse(calls[0].init.body), {
+      name: 'Trần Minh Thành',
+      email: 'member@pdflingua.vn',
+      topic: 'feature',
+      message: 'Mong muốn bổ sung phím tắt chuyển trang nhanh.',
+    });
+    assert(!fbElements.feedbackFormAlert.textContent.includes(secretToken), 'Token must never leak in alert text');
+    assert(!toasts[0].message.includes(secretToken), 'Token must never leak in toast');
+  });
+
+  await runAsyncTest('Feedback (index.html): Backend failure (422/500) or network error shows error and preserves form input', async () => {
+    const appEnv = createFeedbackAppEnvironment({
+      fetchImpl: async () => ({
+        ok: false,
+        status: 422,
+        json: async () => ({
+          success: false,
+          error_code: 'VALIDATION_ERROR',
+          details: [{ field: 'body -> email', message: 'value is not a valid email' }],
+        }),
+      }),
+    });
+    const { fbElements, toasts } = appEnv;
+
+    fbElements.feedbackName.value = 'Lê Hoàng';
+    fbElements.feedbackEmail.value = 'user@domain.co';
+    fbElements.feedbackTopic.value = 'support';
+    fbElements.feedbackMessage.value = 'Nội dung phản hồi cần giữ nguyên khi lỗi.';
+
+    await fbElements.feedbackForm.listeners['submit'][0]({ preventDefault: () => {} });
+
+    assert.strictEqual(fbElements.feedbackName.value, 'Lê Hoàng', 'Name must not be wiped on API error');
+    assert.strictEqual(fbElements.feedbackEmail.value, 'user@domain.co', 'Email must not be wiped on API error');
+    assert.strictEqual(fbElements.feedbackMessage.value, 'Nội dung phản hồi cần giữ nguyên khi lỗi.', 'Message must not be wiped on API error');
+    assert.strictEqual(toasts[toasts.length - 1].type, 'error', 'Must show error toast instead of fake success');
+    assert(fbElements.feedbackFormAlert.className.includes('alert-error'));
+
+    // Network rejection check
+    appEnv.fbContext.fetch = async () => { throw new Error('Connection refused'); };
+    await fbElements.feedbackForm.listeners['submit'][0]({ preventDefault: () => {} });
+    assert.strictEqual(fbElements.feedbackMessage.value, 'Nội dung phản hồi cần giữ nguyên khi lỗi.');
+    assert.strictEqual(toasts[toasts.length - 1].type, 'error');
+  });
+
+  await runAsyncTest('Feedback (index.html): Invalid client validation blocks fetch and rapid double-clicks send only one request', async () => {
+    let resolvePendingFetch;
+    let fetchCount = 0;
+    const appEnv = createFeedbackAppEnvironment({
+      fetchImpl: () => {
+        fetchCount++;
+        return new Promise((resolve) => {
+          resolvePendingFetch = resolve;
+        });
+      },
+    });
+    const { fbElements } = appEnv;
+
+    // 1. Invalid short message -> 0 fetch calls
+    fbElements.feedbackName.value = 'Phạm An';
+    fbElements.feedbackEmail.value = 'phaman@example.com';
+    fbElements.feedbackTopic.value = 'bug';
+    fbElements.feedbackMessage.value = 'ngắn';
+
+    await fbElements.feedbackForm.listeners['submit'][0]({ preventDefault: () => {} });
+    assert.strictEqual(fetchCount, 0, 'Invalid payload must not trigger network request');
+    assert.strictEqual(fbElements.feedbackMessage.value, 'ngắn', 'Invalid payload must preserve user input');
+
+    // 2. Valid message with rapid double submission -> only 1 fetch call while in-flight
+    fbElements.feedbackMessage.value = 'Báo cáo lỗi chi tiết hợp lệ để kiểm tra khóa nhấn đúp.';
+    const firstSubmit = fbElements.feedbackForm.listeners['submit'][0]({ preventDefault: () => {} });
+    const secondSubmit = fbElements.feedbackForm.listeners['submit'][0]({ preventDefault: () => {} });
+
+    assert.strictEqual(fetchCount, 1, 'Concurrent clicks while submitting must not trigger duplicate fetch');
+    assert.strictEqual(fbElements.btnSubmitFeedback.disabled, true, 'Submit button must be disabled while submitting');
+
+    resolvePendingFetch({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, data: { id: 102, status: 'pending' } }),
+    });
+    await Promise.all([firstSubmit, secondSubmit]);
+    assert.strictEqual(fbElements.btnSubmitFeedback.disabled, false, 'Submit button must re-enable after completion');
+  });
+
   console.log('\n================================================================');
   console.log(`SUMMARY: ${passedTests}/${totalTests} tests passed (${totalTests - passedTests} failed).`);
   console.log('================================================================');
