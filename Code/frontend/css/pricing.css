@@ -3680,5 +3680,55 @@
   }
 }
 
+/* ========================================================================== */
+/* Dark Theme Pricing Overrides (Anti-Slop Clean Utility System)              */
+/* ========================================================================== */
+
+[data-theme="dark"] .pricing-section {
+  background-color: #0f172a;
+}
+
+[data-theme="dark"] .pricing-card,
+[data-theme="dark"] .pricing-card-free {
+  background-color: #1e293b;
+  border-color: #334155;
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .pricing-card-pro {
+  background-color: #1e293b;
+  border-color: #7f1d1d;
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .pricing-card-pro.pricing-card-featured {
+  border-color: #ef4444;
+  box-shadow: 0 12px 28px -6px rgba(239, 68, 68, 0.25), 0 4px 10px -2px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme="dark"] .pricing-title,
+[data-theme="dark"] .pricing-card-title,
+[data-theme="dark"] .pricing-price-amount {
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .pricing-card-desc,
+[data-theme="dark"] .pricing-feature-text {
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .pricing-billing-switch,
+[data-theme="dark"] .billing-switch-toggle {
+  background-color: #0f172a;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .quota-dashboard-card,
+[data-theme="dark"] .quota-meter-item {
+  background-color: #1e293b;
+  border-color: #334155;
+}
+
+
 
 

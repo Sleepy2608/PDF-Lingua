@@ -5781,3 +5781,84 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.04);
   cursor: default;
 }
+
+/* ========================================================================== */
+/* Dark Theme Components Refinements (Anti-Slop Utility Palette)              */
+/* ========================================================================== */
+
+[data-theme="dark"] .lang-switcher {
+  background-color: #1e293b;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .lang-switcher-btn {
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .lang-switcher-btn:hover:not(.active) {
+  color: #f8fafc;
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .lang-switcher-btn.active {
+  background-color: #0f172a;
+  color: #f8fafc;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 0 0 1px #334155;
+}
+
+[data-theme="dark"] .modal-backdrop {
+  background: rgba(11, 17, 32, 0.78);
+}
+
+[data-theme="dark"] .modal-dialog {
+  background: #1e293b;
+  border-color: #334155;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+}
+
+[data-theme="dark"] .form-input {
+  background-color: #0f172a;
+  color: #f8fafc;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .form-input:focus {
+  border-color: var(--color-primary-indigo);
+  background-color: #0b1120;
+  box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.15);
+}
+
+[data-theme="dark"] .form-input::placeholder {
+  color: #64748b;
+}
+
+[data-theme="dark"] .user-profile-badge {
+  background: #1e293b;
+  border-color: #334155;
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .user-profile-badge:hover {
+  background: #334155;
+}
+
+[data-theme="dark"] .dropdown-menu-export,
+[data-theme="dark"] .admin-filter-select,
+[data-theme="dark"] .history-select,
+[data-theme="dark"] .admin-fb-status-select {
+  background-color: #1e293b;
+  color: #f8fafc;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .dropzone {
+  background: #1e293b;
+  border-color: #475569;
+}
+
+[data-theme="dark"] .dropzone:hover,
+[data-theme="dark"] .dropzone.is-dragover {
+  background: #334155;
+  border-color: var(--color-pdf-coral);
+}
+

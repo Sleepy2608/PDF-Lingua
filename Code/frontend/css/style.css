@@ -80,6 +80,65 @@
   --footer-height: 68px;
 }
 
+/* ========================================================================== */
+/* Dark Theme Variables (Anti-Slop Clean Slate System)                        */
+/* ========================================================================== */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Brand Colors & Accents (Calibrated for Dark Backgrounds) */
+  --color-primary-indigo: #818CF8;
+  --color-primary-indigo-dark: #6366F1;
+  --color-primary-blue: #60A5FA;
+  --color-primary-blue-dark: #3B82F6;
+  --color-gradient-cta: linear-gradient(135deg, #DC2626 0%, #B91C1C 100%);
+  --color-gradient-subtle: linear-gradient(135deg, rgba(220, 38, 38, 0.12) 0%, rgba(185, 28, 28, 0.08) 100%);
+
+  --color-pdf-coral: #F87171;
+  --color-pdf-coral-dark: #EF4444;
+  --color-pdf-bg: rgba(239, 68, 68, 0.15);
+
+  --color-lingua-cyan: #22D3EE;
+  --color-lingua-cyan-dark: #06B6D4;
+  --color-lingua-bubble: #38BDF8;
+  --color-lingua-bg: rgba(6, 182, 212, 0.15);
+
+  --color-pro-gold: #FBBF24;
+  --color-pro-bg: rgba(245, 158, 11, 0.15);
+
+  /* System Status */
+  --color-success: #34D399;
+  --color-warning: #FBBF24;
+  --color-danger: #F87171;
+
+  /* Surfaces */
+  --bg-page: #0F172A;
+  --bg-subtle: #1E293B;
+  --bg-card: #1E293B;
+  --bg-dropzone-hover: #334155;
+
+  /* Text & Contrast */
+  --text-title: #F8FAFC;
+  --text-body: #E2E8F0;
+  --text-muted: #94A3B8;
+  --text-light: #64748B;
+  --text-inverse: #0F172A;
+
+  /* Borders */
+  --border-light: #334155;
+  --border-subtle: #334155;
+  --border-dashed: #475569;
+  --border-active: #EF4444;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.35);
+  --shadow-card: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -2px rgba(0, 0, 0, 0.2);
+  --shadow-dropzone: 0 20px 25px -5px rgba(0, 0, 0, 0.4), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
+  --shadow-dropzone-drag: 0 25px 35px -5px rgba(239, 68, 68, 0.3);
+  --shadow-btn-cta: 0 4px 14px 0 rgba(239, 68, 68, 0.35);
+  --shadow-btn-hover: 0 6px 20px 0 rgba(239, 68, 68, 0.45);
+}
+
 *, *::before, *::after {
   box-sizing: border-box;
   margin: 0;
@@ -524,3 +583,97 @@ img, svg {
 .toast-action-btn:active {
   transform: translateY(0);
 }
+
+/* ========================================================================== */
+/* Theme Transition & Mode Switcher Components                                */
+/* ========================================================================== */
+
+body {
+  background-color: var(--bg-page);
+  color: var(--text-body);
+  transition: background-color 0.2s ease, color 0.15s ease;
+}
+
+/* Theme Toggle Button */
+.btn-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  outline: none;
+  flex-shrink: 0;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.btn-theme-toggle:hover {
+  color: var(--text-title);
+  border-color: var(--color-primary-indigo);
+  background-color: var(--bg-subtle);
+  transform: translateY(-1px);
+}
+
+.btn-theme-toggle:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-primary-indigo);
+}
+
+.btn-theme-toggle .theme-icon {
+  display: none;
+  pointer-events: none;
+}
+
+/* Display specific icon matching data-theme-mode */
+html[data-theme-mode="light"] .btn-theme-toggle .theme-icon-light {
+  display: block;
+}
+
+html[data-theme-mode="dark"] .btn-theme-toggle .theme-icon-dark {
+  display: block;
+}
+
+html:not([data-theme-mode]) .btn-theme-toggle .theme-icon-auto,
+html[data-theme-mode="auto"] .btn-theme-toggle .theme-icon-auto {
+  display: block;
+}
+
+/* Dark mode specific button tweaks */
+[data-theme="dark"] .btn-login {
+  background-color: var(--bg-card);
+  color: var(--text-title);
+  border-color: var(--border-subtle);
+}
+
+[data-theme="dark"] .btn-login:hover {
+  border-color: #EF4444;
+  color: #F87171;
+  background-color: rgba(239, 68, 68, 0.1);
+}
+
+[data-theme="dark"] .btn-secondary {
+  background-color: var(--bg-subtle);
+  color: var(--text-body);
+  border-color: var(--border-subtle);
+}
+
+[data-theme="dark"] .btn-secondary:hover {
+  background-color: #334155;
+  color: var(--text-title);
+  border-color: #475569;
+}
+
+[data-theme="dark"] .btn-ghost {
+  color: var(--text-body);
+}
+
+[data-theme="dark"] .btn-ghost:hover {
+  background-color: var(--bg-subtle);
+  color: var(--color-primary-indigo);
+}
+

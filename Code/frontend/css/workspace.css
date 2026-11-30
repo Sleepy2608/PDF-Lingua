@@ -3316,3 +3316,89 @@
     transform: none;
   }
 }
+
+/* ========================================================================== */
+/* Dark Theme Workspace Overrides (Anti-Slop Clean Utility System)            */
+/* ========================================================================== */
+
+[data-theme="dark"] .workspace-section {
+  background-color: #0b1120;
+}
+
+[data-theme="dark"] .workspace-toolbar {
+  background-color: #1e293b;
+  border-color: #334155;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme="dark"] .meta-pill {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .meta-pill.ocr {
+  background-color: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+[data-theme="dark"] .meta-pill.digital {
+  background-color: rgba(14, 165, 233, 0.15);
+  color: #38bdf8;
+  border-color: rgba(14, 165, 233, 0.3);
+}
+
+/* PDF Preview Canvas: Preserve crisp white paper surface for readability */
+[data-theme="dark"] .pdf-preview-viewport {
+  background-color: #0f172a;
+}
+
+[data-theme="dark"] .pdf-preview-viewport::-webkit-scrollbar-track {
+  background: #0f172a;
+}
+
+[data-theme="dark"] .pdf-preview-viewport::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
+[data-theme="dark"] #pdfPreviewCanvas {
+  background: #ffffff;
+  border-color: #334155;
+  box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.5), 0 0 0 1px #334155;
+}
+
+[data-theme="dark"] .pdf-preview-loading {
+  background: rgba(30, 41, 59, 0.95);
+  border-color: #334155;
+  color: #f8fafc;
+}
+
+/* Workspace Panels & Bilingual Layout */
+[data-theme="dark"] .panel-left,
+[data-theme="dark"] .panel-right,
+[data-theme="dark"] .copilot-main-frame {
+  background-color: #1e293b;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .workspace-page-bar {
+  background-color: #1e293b;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .page-mode-btn,
+[data-theme="dark"] .page-nav-btn,
+[data-theme="dark"] .page-action-btn {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .page-mode-btn:hover,
+[data-theme="dark"] .page-nav-btn:hover,
+[data-theme="dark"] .page-action-btn:hover {
+  background-color: #334155;
+  color: #f8fafc;
+}
+

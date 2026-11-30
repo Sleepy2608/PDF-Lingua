@@ -70,6 +70,129 @@
 }
 
 /* ==========================================================================
+   Dark Theme Design Tokens (Anti-Slop Clean Slate Palette)
+   ========================================================================== */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Surfaces & Backgrounds */
+  --wl-bg-page: #0F172A;
+  --wl-bg-subtle: #1E293B;
+  --wl-bg-muted: #1E293B;
+  --wl-bg-surface-hover: #334155;
+
+  /* Brand Accents */
+  --wl-accent-red: #EF4444;
+  --wl-accent-red-hover: #DC2626;
+  --wl-accent-red-subtle: rgba(239, 68, 68, 0.15);
+  --wl-accent-red-border: rgba(239, 68, 68, 0.3);
+
+  --wl-accent-blue: #60A5FA;
+  --wl-accent-blue-hover: #3B82F6;
+  --wl-accent-blue-subtle: rgba(96, 165, 250, 0.15);
+  --wl-accent-blue-border: rgba(96, 165, 250, 0.3);
+
+  /* Typography Colors */
+  --wl-text-primary: #F8FAFC;
+  --wl-text-secondary: #94A3B8;
+  --wl-text-muted: #64748B;
+  --wl-text-inverse: #0F172A;
+
+  /* Functional Accents */
+  --wl-pro-gold: #FBBF24;
+  --wl-secure-green: #34D399;
+  --wl-secure-green-subtle: rgba(52, 211, 153, 0.15);
+
+  /* Borders & Dividers */
+  --wl-border-subtle: #334155;
+  --wl-border-strong: #475569;
+  --wl-border-focus: #818CF8;
+
+  /* Shadows */
+  --wl-shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.35);
+  --wl-shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -2px rgba(0, 0, 0, 0.2);
+  --wl-shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.35), 0 4px 6px -4px rgba(0, 0, 0, 0.2);
+  --wl-shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.45), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme="dark"] .welcome-navbar {
+  background: rgba(15, 23, 42, 0.88);
+  border-bottom-color: #334155;
+}
+
+[data-theme="dark"] .welcome-navbar.is-scrolled {
+  background: rgba(15, 23, 42, 0.96);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+[data-theme="dark"] .welcome-mobile-drawer {
+  background-color: #0F172A;
+  border-top-color: #334155;
+}
+
+[data-theme="dark"] .welcome-mobile-link {
+  color: #E2E8F0;
+}
+
+[data-theme="dark"] .welcome-btn-ghost {
+  color: #E2E8F0;
+}
+
+[data-theme="dark"] .welcome-btn-ghost:hover {
+  background-color: #1E293B;
+  color: #F8FAFC;
+}
+
+/* Theme Toggle Button for Welcome Page */
+.welcome-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: var(--wl-radius-full);
+  background-color: var(--wl-bg-page);
+  border: 1px solid var(--wl-border-subtle);
+  color: var(--wl-text-muted);
+  cursor: pointer;
+  transition: all var(--wl-transition-fast);
+  outline: none;
+  flex-shrink: 0;
+  box-shadow: var(--wl-shadow-sm);
+}
+
+.welcome-theme-toggle:hover {
+  color: var(--wl-text-primary);
+  border-color: var(--wl-accent-red);
+  background-color: var(--wl-bg-subtle);
+  transform: translateY(-1px);
+}
+
+.welcome-theme-toggle:focus-visible {
+  box-shadow: 0 0 0 2px var(--wl-accent-red);
+}
+
+.welcome-theme-toggle .theme-icon {
+  display: none;
+  pointer-events: none;
+}
+
+html[data-theme-mode="light"] .welcome-theme-toggle .theme-icon-light {
+  display: block;
+}
+
+html[data-theme-mode="dark"] .welcome-theme-toggle .theme-icon-dark {
+  display: block;
+}
+
+html:not([data-theme-mode]) .welcome-theme-toggle .theme-icon-auto,
+html[data-theme-mode="auto"] .welcome-theme-toggle .theme-icon-auto {
+  display: block;
+}
+
+
+/* ==========================================================================
    2. Reset & Base Typography
    ========================================================================== */
 *,
