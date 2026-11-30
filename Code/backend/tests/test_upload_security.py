@@ -36,10 +36,19 @@ def make_valid_pdf_bytes(text: str = "Tài liệu PDF bảo mật hợp lệ.") 
 # ── 1. Unit Tests for PDFService Validation Helpers ──────────────────────────
 
 def test_unit_validate_filename():
-    # Valid filenames
+    # Valid single-dot filenames
     assert pdf_service.validate_filename("document.pdf")[0] is True
     assert pdf_service.validate_filename("Report_2026.PDF")[0] is True
     assert pdf_service.validate_filename("my-file-v2.Pdf")[0] is True
+
+    # Valid multi-dot filenames (issue #145: these must pass)
+    assert pdf_service.validate_filename("fileTest.2.pdf")[0] is True
+    assert pdf_service.validate_filename("report.final.v2.pdf")[0] is True
+    assert pdf_service.validate_filename("Version 1.0.pdf")[0] is True
+    assert pdf_service.validate_filename("2024.report.pdf")[0] is True
+    assert pdf_service.validate_filename("my.report.pdf")[0] is True
+    assert pdf_service.validate_filename("doc_v2.1.pdf")[0] is True
+    assert pdf_service.validate_filename("thesis.chapter1.section2.pdf")[0] is True
 
     # Missing or empty filenames
     assert pdf_service.validate_filename(None)[0] is False
@@ -55,11 +64,16 @@ def test_unit_validate_filename():
     assert pdf_service.validate_filename(".pdf")[0] is False
     assert pdf_service.validate_filename("   .pdf")[0] is False
 
-    # Double extension attempts
+    # Dangerous double extension attempts (must still be blocked)
     assert pdf_service.validate_filename("document.txt.pdf")[0] is False
     assert pdf_service.validate_filename("exploit.php.pdf")[0] is False
     assert pdf_service.validate_filename("virus.exe.pdf")[0] is False
     assert pdf_service.validate_filename("test.pdf.pdf")[0] is False
+    assert pdf_service.validate_filename("shell.sh.pdf")[0] is False
+    assert pdf_service.validate_filename("payload.py.pdf")[0] is False
+    assert pdf_service.validate_filename("image.jpg.pdf")[0] is False
+    assert pdf_service.validate_filename("archive.zip.pdf")[0] is False
+    assert pdf_service.validate_filename("script.bat.pdf")[0] is False
 
     # Null bytes
     assert pdf_service.validate_filename("doc.pdf\x00.exe")[0] is False
@@ -170,6 +184,35 @@ def test_upload_rejects_double_extensions():
         assert res_job.status_code == 400
         msg_job = res_job.json().get("message", "") or res_job.json().get("detail", "")
         assert "double extension" in msg_job or "không hợp lệ" in msg_job
+
+
+def test_upload_accepts_multi_dot_valid_filenames():
+    """
+    Issue #145: filenames with multiple dots (version numbers, dates, etc.)
+    must be accepted as long as the secondary extension is NOT in the dangerous list.
+    """
+    pdf_bytes = make_valid_pdf_bytes("Multi-dot filename test.")
+
+    valid_multi_dot_files = [
+        "fileTest.2.pdf",
+        "report.final.v2.pdf",
+        "Version 1.0.pdf",
+        "2024.report.pdf",
+        "my.report.pdf",
+        "doc_v2.1.pdf",
+        "thesis.chapter1.section2.pdf",
+    ]
+
+    for fname in valid_multi_dot_files:
+        res = client.post(
+            "/api/process/upload-and-translate",
+            files={"file": (fname, pdf_bytes, "application/pdf")},
+            data={"target_lang": "vi"},
+        )
+        assert res.status_code == 200, (
+            f"Expected 200 for valid multi-dot filename '{fname}', got {res.status_code}: {res.json()}"
+        )
+        assert res.json()["success"] is True, f"Expected success=True for '{fname}'"
 
 
 def test_upload_rejects_null_byte_and_invalid_filenames():

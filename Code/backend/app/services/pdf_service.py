@@ -140,12 +140,38 @@ class PDFService:
         except Exception:
             return False
 
+    # Các phần mở rộng nguy hiểm bị chặn khi dùng làm secondary extension trước .pdf
+    # Danh sách này bao gồm các loại file thực thi, script, và file có thể bị lợi dụng để tấn công
+    _DANGEROUS_SECONDARY_EXTENSIONS: frozenset[str] = frozenset({
+        # Executable & script
+        ".php", ".php3", ".php4", ".php5", ".phtml",
+        ".exe", ".com", ".bat", ".cmd", ".ps1", ".psm1", ".psd1",
+        ".sh", ".bash", ".zsh", ".csh", ".fish",
+        ".py", ".pyc", ".pyw",
+        ".rb", ".pl", ".cgi",
+        ".asp", ".aspx", ".asmx", ".ashx",
+        ".jsp", ".jspx", ".jnlp",
+        ".vbs", ".vbe", ".wsf", ".wsh", ".hta",
+        # Document types that could masquerade
+        ".txt", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt",
+        # Archive (can hide payloads)
+        ".zip", ".rar", ".tar", ".gz", ".7z", ".bz2", ".tgz",
+        # Web / data
+        ".html", ".htm", ".xml", ".json", ".csv", ".sql", ".yaml", ".yml",
+        # Image / media (double-extension confusion)
+        ".png", ".jpg", ".jpeg", ".gif", ".svg", ".bmp", ".ico", ".webp",
+        ".mp3", ".mp4", ".avi", ".mov", ".wmv", ".flv",
+        # PDF itself (doc.pdf.pdf)
+        ".pdf",
+    })
+
     def validate_filename(self, filename: Optional[str]) -> tuple[bool, Optional[str]]:
         """
         Kiểm tra tính hợp lệ của tên tệp PDF:
         - Bắt buộc phải có tên tệp và có phần mở rộng .pdf (không phân biệt hoa thường).
-        - Chặn null byte (\x00, \0) và các ký tự điều khiển.
-        - Chặn double extension (ví dụ: file.php.pdf, malicious.exe.pdf, test.txt.pdf, doc.pdf.pdf).
+        - Chặn null byte (\\x00, \\0) và các ký tự điều khiển.
+        - Chặn double extension nguy hiểm (ví dụ: shell.php.pdf, malware.exe.pdf, doc.pdf.pdf).
+        - Cho phép multi-dot filenames hợp lệ (ví dụ: fileTest.2.pdf, report.final.v2.pdf).
         - Chặn tên tệp không hợp lệ (tên tệp rỗng, chỉ có .pdf, hoặc chỉ có khoảng trắng).
         """
         if not filename or not isinstance(filename, str):
@@ -177,10 +203,13 @@ class PDFService:
         if not stem or stem.strip(".") == "":
             return False, "Tên tệp không hợp lệ (thiếu phần tên chính trước .pdf)."
 
-        # Chặn double extension: stem không được chứa dấu chấm '.'
-        # (Ví dụ: shell.php.pdf, file.exe.pdf, test.txt.pdf, doc.pdf.pdf)
+        # Chặn double extension nguy hiểm: chỉ chặn khi stem kết thúc bằng extension trong danh sách đen.
+        # Điều này cho phép tên hợp lệ như fileTest.2.pdf, report.v1.0.pdf, 2024.report.pdf
+        # nhưng vẫn chặn shell.php.pdf, malware.exe.pdf, notes.txt.pdf, doc.pdf.pdf
         if "." in stem:
-            return False, "Tên tệp không hợp lệ (không cho phép double extension)."
+            stem_secondary_ext = Path(stem.lower()).suffix  # lấy phần mở rộng cuối cùng của stem
+            if stem_secondary_ext in self._DANGEROUS_SECONDARY_EXTENSIONS:
+                return False, "Tên tệp không hợp lệ (không cho phép double extension)."
 
         return True, None
 
