@@ -2499,9 +2499,11 @@ function showProgressModal(show) {
   const widget = document.getElementById('bgJobWidget');
   if (show) {
     if (widget) widget.style.display = 'none';
+    syncBgWidgetToastOffset();
     updateProgress(10, t('workspace_step_preparing', 'Đang chuẩn bị...'), 1);
   } else {
     if (widget) widget.style.display = 'none';
+    syncBgWidgetToastOffset();
     cleanupProgressTracking();
   }
 }
@@ -2558,6 +2560,7 @@ function maximizeProgressModal() {
   if (widget) {
     widget.style.display = 'none';
   }
+  syncBgWidgetToastOffset();
   const modal = document.getElementById('processingModal');
   if (modal) {
     modal.style.display = 'flex';
@@ -2572,6 +2575,7 @@ function closeBgWidget() {
   if (widget) {
     widget.style.display = 'none';
   }
+  syncBgWidgetToastOffset();
 }
 
 /**
@@ -2765,6 +2769,10 @@ function initBackgroundJobControls() {
       }
     }
   });
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('resize', syncBgWidgetToastOffset);
+  }
 }
 
 function updateProgress(percentage, text, currentStep) {
@@ -2801,6 +2809,63 @@ function updateProgress(percentage, text, currentStep) {
   if (bgFileName && currentJobFileName) bgFileName.textContent = currentJobFileName;
 }
 
+/**
+ * Đồng bộ khoảng cách đáy cho #bgJobWidget khi có thông báo toast hiển thị,
+ * đảm bảo thông báo luôn nằm ngay bên dưới thẻ file đang chạy mà không đè lên tiến trình.
+ */
+function syncBgWidgetToastOffset() {
+  const widget = document.getElementById('bgJobWidget');
+  const container = document.getElementById('toastContainer');
+  if (!widget) return;
+
+  const isWidgetVisible = Boolean(
+    widget.style && widget.style.display && widget.style.display !== 'none'
+  );
+  const children = container && container.children ? Array.from(container.children) : [];
+  const activeToasts = children.filter((el) => el && !el.removed);
+
+  if (!isWidgetVisible || activeToasts.length === 0) {
+    if (widget.classList && typeof widget.classList.remove === 'function') {
+      widget.classList.remove('has-toast-below');
+    }
+    if (widget.style) {
+      if (typeof widget.style.removeProperty === 'function') {
+        widget.style.removeProperty('--bg-widget-toast-offset');
+      } else {
+        delete widget.style['--bg-widget-toast-offset'];
+      }
+    }
+    return;
+  }
+
+  let measuredHeight = 0;
+  if (container) {
+    if (typeof container.offsetHeight === 'number' && container.offsetHeight > 0) {
+      measuredHeight = container.offsetHeight;
+    } else if (typeof container.getBoundingClientRect === 'function') {
+      const rect = container.getBoundingClientRect();
+      if (rect && typeof rect.height === 'number' && rect.height > 0) {
+        measuredHeight = rect.height;
+      }
+    }
+  }
+
+  const gapPx = 12;
+  const fallbackHeightPx = 56;
+  const offsetPx = Math.ceil(measuredHeight > 0 ? measuredHeight : fallbackHeightPx) + gapPx;
+
+  if (widget.classList && typeof widget.classList.add === 'function') {
+    widget.classList.add('has-toast-below');
+  }
+  if (widget.style) {
+    if (typeof widget.style.setProperty === 'function') {
+      widget.style.setProperty('--bg-widget-toast-offset', `${offsetPx}px`);
+    } else {
+      widget.style['--bg-widget-toast-offset'] = `${offsetPx}px`;
+    }
+  }
+}
+
 function showToast(message, type = 'info', action = null) {
   const container = document.getElementById('toastContainer');
   if (!container) return;
@@ -2833,6 +2898,7 @@ function showToast(message, type = 'info', action = null) {
         if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
         action.onClick();
         if (typeof toast.remove === 'function') toast.remove();
+        syncBgWidgetToastOffset();
       });
     }
     if (typeof toast.appendChild === 'function') {
@@ -2844,18 +2910,23 @@ function showToast(message, type = 'info', action = null) {
       toast.addEventListener('click', () => {
         action.onClick();
         if (typeof toast.remove === 'function') toast.remove();
+        syncBgWidgetToastOffset();
       });
     }
   }
 
   container.appendChild(toast);
+  syncBgWidgetToastOffset();
 
   const duration = (action && action.duration) || 3200;
   setTimeout(() => {
     toast.style.opacity = '0';
     toast.style.transform = 'translateY(10px)';
     toast.style.transition = 'all 0.25s ease';
-    setTimeout(() => toast.remove(), 250);
+    setTimeout(() => {
+      toast.remove();
+      syncBgWidgetToastOffset();
+    }, 250);
   }, duration);
 
   return toast;
@@ -3829,6 +3900,7 @@ if (typeof window !== 'undefined') {
     updateExportUIState,
     updateSummaryExportState,
     showToast,
+    syncBgWidgetToastOffset,
     cleanupProgressTracking,
     listenToJobProgress,
     renderWorkspace,

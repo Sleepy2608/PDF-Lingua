@@ -1694,6 +1694,68 @@ async function runAllTests() {
     assert.strictEqual(removeBtnClicked, true, 'btnRemoveFile must be clicked on normal reset');
   });
 
+  await test('PDFL-156 UI: Background notice toast sits below #bgJobWidget without overlap and resets when dismissed', async () => {
+    const styleCss = fs.readFileSync(path.resolve(__dirname, '../css/style.css'), 'utf8');
+    const workspaceCss = fs.readFileSync(path.resolve(__dirname, '../css/workspace.css'), 'utf8');
+
+    assert.ok(
+      styleCss.includes('bottom: calc(24px + var(--bg-widget-toast-offset, 0px))'),
+      'style.css must offset .bg-job-widget above active toast stack on desktop'
+    );
+    assert.ok(
+      styleCss.includes('bottom: calc(16px + var(--bg-widget-toast-offset, 0px))'),
+      'style.css must offset .bg-job-widget above active toast stack on mobile'
+    );
+    assert.ok(
+      workspaceCss.includes('align-items: flex-end') && workspaceCss.includes('.toast.has-action'),
+      'workspace.css must configure responsive toast container alignment and mobile width'
+    );
+
+    const env = createTestEnvironment();
+    // Defer setTimeout so we can inspect active toast state before auto-dismiss
+    const pendingTimers = [];
+    env.context.setTimeout = (fn) => {
+      pendingTimers.push(fn);
+      return pendingTimers.length;
+    };
+    env.fireDomReady();
+
+    env.elements['toastContainer'].offsetHeight = 52;
+    env.context.window.pdfLinguaUpload.setSelectedFile({
+      name: 'layout_check.pdf',
+      type: 'application/pdf',
+      size: 2048,
+    });
+    env.context.fetch = async () => ({
+      ok: true,
+      status: 202,
+      headers: { get: () => 'application/json' },
+      json: async () => ({ success: true, data: { job_id: 'job-toast-offset-1', status: 'PENDING' } }),
+    });
+
+    await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+
+    // Minimize modal -> shows #bgJobWidget AND shows background notice toast below it
+    env.context.window.pdfLinguaWorkspace.minimizeProgressModal();
+
+    assert.strictEqual(env.elements['bgJobWidget'].style.display, 'flex');
+    assert.strictEqual(env.elements['bgJobWidget'].classList.contains('has-toast-below'), true);
+    assert.strictEqual(
+      env.elements['bgJobWidget'].style['--bg-widget-toast-offset'],
+      '64px',
+      'Widget must lift by toastContainer height (52px) + 12px gap'
+    );
+
+    // Flush outer + inner toast dismiss timers -> widget returns to normal bottom offset
+    while (pendingTimers.length > 0) {
+      const fn = pendingTimers.shift();
+      fn();
+    }
+
+    assert.strictEqual(env.elements['bgJobWidget'].classList.contains('has-toast-below'), false);
+    assert.strictEqual(env.elements['bgJobWidget'].style['--bg-widget-toast-offset'], undefined);
+  });
+
   console.log('\n================================================================');
   console.log('SUMMARY: All frontend background jobs tests passed.');
   console.log('================================================================');
