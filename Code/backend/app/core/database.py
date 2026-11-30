@@ -42,7 +42,8 @@ def check_db_connection() -> bool:
 def _migrate_db_schema(bind_engine=None) -> None:
     """
     Kiểm tra và tự động bổ sung các cột mới vào bảng nếu chưa tồn tại.
-    Đảm bảo tương thích ngược và giữ nguyên dữ liệu tài khoản hiện có trong SQLite/PostgreSQL.
+    Đồng thời chuẩn hóa dữ liệu cũ (ví dụ: chuyển đổi role 'FREE' -> 'free')
+    để đảm bảo tương thích ngược tuyệt đối trên cả SQLite và PostgreSQL.
     """
     from sqlalchemy import inspect
 
@@ -60,19 +61,38 @@ def _migrate_db_schema(bind_engine=None) -> None:
                 conn.execute(text("ALTER TABLE users ADD COLUMN avatar_url VARCHAR(500) DEFAULT NULL"))
             logger.info("[DB Migration] Đã bổ sung cột avatar_url thành công.")
 
+        # Chuẩn hóa dữ liệu role cũ viết hoa ('FREE', 'PRO', 'ADMIN') về chữ thường ('free', 'pro', 'admin')
+        try:
+            is_postgres = getattr(target.dialect, "name", "") == "postgresql"
+            if is_postgres:
+                with target.connect() as conn:
+                    autocommit_conn = conn.execution_options(isolation_level="AUTOCOMMIT")
+                    for val in ("free", "pro", "admin", "FREE", "PRO", "ADMIN"):
+                        try:
+                            autocommit_conn.execute(text(f"ALTER TYPE user_role ADD VALUE IF NOT EXISTS '{val}'"))
+                        except Exception:
+                            pass
+            with target.begin() as conn:
+                conn.execute(text("UPDATE users SET role = 'free' WHERE LOWER(CAST(role AS TEXT)) = 'free' AND CAST(role AS TEXT) != 'free'"))
+                conn.execute(text("UPDATE users SET role = 'pro' WHERE LOWER(CAST(role AS TEXT)) = 'pro' AND CAST(role AS TEXT) != 'pro'"))
+                conn.execute(text("UPDATE users SET role = 'admin' WHERE LOWER(CAST(role AS TEXT)) = 'admin' AND CAST(role AS TEXT) != 'admin'"))
+            logger.info("[DB Migration] Đã đồng bộ chuẩn hóa role người dùng sang chữ thường.")
+        except Exception as e:
+            logger.warning(f"[DB Migration] Bỏ qua chuẩn hóa role tự động: {e}")
+
 
 def init_db() -> None:
     """
     Create all database tables defined in ORM models.
 
     This function is called once during application startup (lifespan hook
-    in main.py). It is idempotent — existing tables are never dropped or
+    in main.py). It is idempotent: existing tables are never dropped or
     altered; only missing tables are created.
 
     Import order matters: all model modules must be imported BEFORE this
     call so SQLAlchemy's metadata registry knows about them.
     """
-    import app.models  # noqa: F401 — registers User (and future models) with Base.metadata
+    import app.models  # noqa: F401: registers User (and future models) with Base.metadata
     Base.metadata.create_all(bind=engine)
     _migrate_db_schema(engine)
     db = SessionLocal()

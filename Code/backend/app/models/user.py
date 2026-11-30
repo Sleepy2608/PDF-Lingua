@@ -33,6 +33,36 @@ class UserRole(str, enum.Enum):
     PRO = "pro"
     ADMIN = "admin"
 
+    @classmethod
+    def _missing_(cls, value: object) -> "UserRole | None":
+        """
+        Cho phép parse case-insensitive cho UserRole.
+        Tự động map 'FREE' -> UserRole.FREE, 'PRO' -> UserRole.PRO, v.v.
+        """
+        if isinstance(value, str):
+            val_lower = value.strip().lower()
+            for member in cls:
+                if member.value == val_lower or member.name.lower() == val_lower:
+                    return member
+        return None
+
+
+class CaseInsensitiveEnum(Enum):
+    """
+    SQLAlchemy Enum subclass mở rộng khả năng đọc dữ liệu không phân biệt hoa thường.
+    Tương thích ngược 100% với các database cũ chứa 'FREE', 'PRO', 'ADMIN',
+    đồng thời phát ra giá trị chuẩn chữ thường ('free', 'pro', 'admin') cho DDL và SQL parameters.
+    """
+
+    def _object_value_for_elem(self, elem: Any) -> Any:
+        if elem is not None and isinstance(elem, str):
+            if elem in self._object_lookup:
+                return self._object_lookup[elem]
+            elem_lower = elem.strip().lower()
+            if elem_lower in self._object_lookup:
+                return self._object_lookup[elem_lower]
+        return super()._object_value_for_elem(elem)
+
 
 class User(Base):
     """SQLAlchemy ORM model for the `users` table."""
@@ -70,7 +100,7 @@ class User(Base):
 
     # ── Authorisation ─────────────────────────────────────────────────────────
     role: Mapped[UserRole] = mapped_column(
-        Enum(UserRole, name="user_role", values_callable=lambda obj: [e.value for e in obj]),
+        CaseInsensitiveEnum(UserRole, name="user_role", values_callable=lambda obj: [e.value for e in obj]),
         nullable=False,
         default=UserRole.FREE,
         server_default=UserRole.FREE.value,
