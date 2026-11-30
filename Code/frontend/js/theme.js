@@ -7,14 +7,14 @@
  */
 
 (function (root, factory) {
-  if (typeof define === 'function' && define.amd) {
-    define([], factory);
-  } else if (typeof module === 'object' && module.exports) {
-    module.exports = factory();
-  } else {
-    root.pdfLinguaTheme = factory();
+  var instance = factory();
+  if (typeof module === 'object' && module && module.exports) {
+    module.exports = instance;
   }
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (root) {
+    root.pdfLinguaTheme = instance;
+  }
+})(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : this), function () {
   'use strict';
 
   var STORAGE_KEY = 'pdfl_theme';
