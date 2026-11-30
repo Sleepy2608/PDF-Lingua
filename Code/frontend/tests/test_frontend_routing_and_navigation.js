@@ -139,10 +139,37 @@ runTest('Login Redirect: Login success redirects to index.html workspace', () =>
   assert.ok(welcomeJs.includes("window.location.href = 'index.html'"), 'Login flow must redirect to index.html');
 });
 
-runTest('Modal Safety: Close and switch register links exist and don\'t trigger accidental redirect', () => {
-  assert.ok(welcomeHtml.includes('id="linkSwitchRegister"'));
-  assert.ok(welcomeHtml.includes('href="index.html#register"'));
-  assert.ok(welcomeJs.includes('closeLoginModal'));
+runTest('Modal Safety: Welcome Register modal & switch links stay on welcome.html without index.html#register', () => {
+  const i18nJsPath = path.resolve(__dirname, '../js/i18n.js');
+  const i18nJs = fs.readFileSync(i18nJsPath, 'utf8');
+
+  assert.ok(welcomeHtml.includes('id="registerModal"'), 'Missing #registerModal in welcome.html');
+  assert.ok(welcomeHtml.includes('id="linkSwitchRegister"'), 'Missing #linkSwitchRegister in welcome.html');
+  assert.ok(welcomeHtml.includes('id="linkSwitchLogin"'), 'Missing #linkSwitchLogin in welcome.html');
+  assert.ok(welcomeHtml.includes('id="btnCloseRegisterModal"'), 'Missing #btnCloseRegisterModal in welcome.html');
+  assert.strictEqual(
+    welcomeHtml.includes('href="index.html#register"'),
+    false,
+    'welcome.html must not link #linkSwitchRegister to index.html#register'
+  );
+  assert.strictEqual(
+    i18nJs.includes('href=\\"index.html#register\\"') || i18nJs.includes('href="index.html#register"'),
+    false,
+    'i18n.js auth_no_account_register must not inject index.html#register'
+  );
+  assert.ok(welcomeJs.includes('openRegisterModal'), 'welcome.js must define openRegisterModal');
+  assert.ok(welcomeJs.includes('closeRegisterModal'), 'welcome.js must define closeRegisterModal');
+  assert.ok(welcomeJs.includes('closeLoginModal'), 'welcome.js must define closeLoginModal');
+});
+
+runTest('Dashboard Auth Hash: auth.js handles #register and #login hashes and cleans URL with History API', () => {
+  const authJsPath = path.resolve(__dirname, '../js/auth.js');
+  const authJs = fs.readFileSync(authJsPath, 'utf8');
+
+  assert.ok(authJs.includes('function handleAuthRouteHash'), 'auth.js must define handleAuthRouteHash');
+  assert.ok(authJs.includes('function clearAuthRouteHash'), 'auth.js must define clearAuthRouteHash');
+  assert.ok(authJs.includes('window.history.replaceState'), 'auth.js must clean auth hash via history.replaceState');
+  assert.ok(authJs.includes("hashchange"), 'auth.js must listen to hashchange for auth hash routes');
 });
 
 // -----------------------------------------------------------------------------

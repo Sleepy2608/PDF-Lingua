@@ -1102,6 +1102,130 @@ async function test(name, fn) {
     assert.strictEqual(e.registerAlert.textContent, '');
   });
 
+  // 39. PDFL-153: Dashboard auth hash routing (#register / #login) with History API cleanup
+  await test('PDFL-153: Dashboard #register and #login hashes open modals when unauthenticated and clean URL via replaceState', () => {
+    function runAuthHashScenario({ hash = '', search = '', token = null } = {}) {
+      const localStore = {};
+      if (token) {
+        localStore.pdfl_token = token;
+        localStore.pdfl_user = JSON.stringify({ id: 1, email: 'auth@example.com', role: 'free' });
+      }
+      const elMap = {
+        registerModal: new Element('registerModal'),
+        loginModal: new Element('loginModal'),
+        registerForm: new Element('registerForm'),
+        loginForm: new Element('loginForm'),
+        registerAlert: new Element('registerAlert'),
+        loginAlert: new Element('loginAlert'),
+        regFullName: new Element('regFullName'),
+        regEmail: new Element('regEmail'),
+        regPassword: new Element('regPassword'),
+        regConfirmPassword: new Element('regConfirmPassword'),
+        loginEmail: new Element('loginEmail'),
+        loginPassword: new Element('loginPassword'),
+      };
+      elMap.registerModal.setAttribute('hidden', '');
+      elMap.loginModal.setAttribute('hidden', '');
+
+      const docListeners = {};
+      const winListeners = {};
+      const replaceCalls = [];
+      const loc = {
+        protocol: 'http:',
+        port: '8000',
+        hostname: 'localhost',
+        pathname: '/index.html',
+        search,
+        hash,
+      };
+      const hist = {
+        state: null,
+        replaceState(state, title, url) {
+          replaceCalls.push({ state, title, url });
+          const idx = String(url).indexOf('#');
+          loc.hash = idx >= 0 ? String(url).slice(idx) : '';
+        },
+      };
+      const doc = {
+        getElementById: (id) => elMap[id] || null,
+        querySelectorAll: () => [],
+        addEventListener: (ev, fn) => {
+          docListeners[ev] = docListeners[ev] || [];
+          docListeners[ev].push(fn);
+        },
+        body: { style: {} },
+        createElement: () => ({ appendChild: () => {}, innerHTML: '' }),
+        createTextNode: (v) => v,
+      };
+      const ls = {
+        getItem: (k) => (Object.prototype.hasOwnProperty.call(localStore, k) ? localStore[k] : null),
+        setItem: (k, v) => { localStore[k] = String(v); },
+        removeItem: (k) => { delete localStore[k]; },
+      };
+      const win = {
+        location: loc,
+        history: hist,
+        document: doc,
+        localStorage: ls,
+        addEventListener: (ev, fn) => {
+          winListeners[ev] = winListeners[ev] || [];
+          winListeners[ev].push(fn);
+        },
+        trigger: (ev) => (winListeners[ev] || []).forEach((fn) => fn()),
+      };
+      const ctx = vm.createContext({
+        window: win,
+        document: doc,
+        history: hist,
+        localStorage: ls,
+        console,
+        setTimeout: () => 1,
+        clearTimeout: () => {},
+        fetch: async () => ({ status: 200, ok: true, json: async () => ({ data: { id: 1, email: 'auth@example.com', role: 'free' } }) }),
+      });
+      vm.runInContext(source, ctx);
+      (docListeners.DOMContentLoaded || []).forEach((fn) => fn());
+      return { elMap, loc, replaceCalls, win };
+    }
+
+    // 1. Direct #register when guest -> opens #registerModal and strips hash
+    const s1 = runAuthHashScenario({ hash: '#register', search: '?lang=en' });
+    assert.strictEqual(s1.elMap.registerModal.hasAttribute('hidden'), false);
+    assert.strictEqual(s1.elMap.loginModal.hasAttribute('hidden'), true);
+    assert.strictEqual(s1.replaceCalls.length, 1);
+    assert.strictEqual(s1.replaceCalls[0].url, '/index.html?lang=en');
+    assert.strictEqual(s1.loc.hash, '');
+
+    // 2. Direct #login when guest -> opens #loginModal and strips hash
+    const s2 = runAuthHashScenario({ hash: '#login' });
+    assert.strictEqual(s2.elMap.loginModal.hasAttribute('hidden'), false);
+    assert.strictEqual(s2.elMap.registerModal.hasAttribute('hidden'), true);
+    assert.strictEqual(s2.replaceCalls.length, 1);
+    assert.strictEqual(s2.replaceCalls[0].url, '/index.html');
+    assert.strictEqual(s2.loc.hash, '');
+
+    // 3. Direct #register when authenticated -> does NOT open modal, strips hash
+    const s3 = runAuthHashScenario({ hash: '#register', token: 'existing-jwt' });
+    assert.strictEqual(s3.elMap.registerModal.hasAttribute('hidden'), true);
+    assert.strictEqual(s3.elMap.loginModal.hasAttribute('hidden'), true);
+    assert.strictEqual(s3.replaceCalls.length, 1);
+    assert.strictEqual(s3.loc.hash, '');
+
+    // 4. Reload without hash or non-auth hash (#pricing) -> untouched
+    const s4 = runAuthHashScenario({ hash: '#pricing' });
+    assert.strictEqual(s4.elMap.registerModal.hasAttribute('hidden'), true);
+    assert.strictEqual(s4.elMap.loginModal.hasAttribute('hidden'), true);
+    assert.strictEqual(s4.replaceCalls.length, 0);
+    assert.strictEqual(s4.loc.hash, '#pricing');
+
+    // 5. hashchange to #login while unauthenticated -> opens #loginModal & strips hash
+    s4.loc.hash = '#login';
+    s4.win.trigger('hashchange');
+    assert.strictEqual(s4.elMap.loginModal.hasAttribute('hidden'), false);
+    assert.strictEqual(s4.replaceCalls.length, 1);
+    assert.strictEqual(s4.loc.hash, '');
+  });
+
   console.log(`\n================================================================`);
   console.log(`SUMMARY: ${passed}/${total} frontend tests passed (0 failed).`);
   console.log(`================================================================\n`);
