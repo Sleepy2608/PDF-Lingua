@@ -82,7 +82,7 @@ function setViewMode(mode) {
   if (store) {
     try {
       store.setItem(VIEW_MODE_STORAGE_KEY, targetMode);
-    } catch (_e) {}
+    } catch (_e) { }
   }
 
   if ((targetMode === 'split' || targetMode === 'pdf') && typeof window !== 'undefined' && window.pdfLinguaPreview) {
@@ -200,7 +200,7 @@ async function fetchDocumentPreview(documentId, filename) {
       let errData = null;
       try {
         errData = await response.json();
-      } catch (_e) {}
+      } catch (_e) { }
       handleAuthError(errData);
       showPreviewErrorState((window.i18n && typeof window.i18n.t === 'function') ? window.i18n.t('toast_preview_auth_expired') : 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để xem trước PDF.');
     } else if (response.status === 403) {
@@ -450,7 +450,7 @@ function getWorkspaceSessionStorage() {
   try {
     if (typeof sessionStorage !== 'undefined' && sessionStorage) return sessionStorage;
     if (typeof window !== 'undefined' && window.sessionStorage) return window.sessionStorage;
-  } catch (_e) {}
+  } catch (_e) { }
   return null;
 }
 
@@ -463,7 +463,7 @@ function saveWorkspaceDocToStorage(docData) {
     } else {
       store.removeItem(WORKSPACE_DOC_STORAGE_KEY);
     }
-  } catch (_e) {}
+  } catch (_e) { }
 }
 
 function clearActiveJobFromStorage() {
@@ -472,7 +472,7 @@ function clearActiveJobFromStorage() {
   try {
     store.removeItem(ACTIVE_JOB_STORAGE_KEY);
     store.removeItem(BG_MINIMIZED_STORAGE_KEY);
-  } catch (_e) {}
+  } catch (_e) { }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -503,7 +503,7 @@ function initWorkspace() {
       try {
         const raw = localStorage.getItem('pdfl_user') || sessionStorage.getItem('pdfl_user');
         if (raw) currentUser = JSON.parse(raw);
-      } catch (_e) {}
+      } catch (_e) { }
     }
     const role = currentUser ? (currentUser.role || 'free') : 'guest';
     const isPro = role === 'pro' || role === 'admin';
@@ -800,7 +800,7 @@ function initWorkspace() {
       if (savedDocRaw && !currentDocData) {
         currentDocData = JSON.parse(savedDocRaw);
       }
-    } catch (_e) {}
+    } catch (_e) { }
 
     try {
       const savedJobId = store.getItem(ACTIVE_JOB_STORAGE_KEY);
@@ -818,7 +818,7 @@ function initWorkspace() {
           }
         }
       }
-    } catch (_e) {}
+    } catch (_e) { }
   }
 }
 
@@ -903,7 +903,7 @@ function cleanupProgressTracking() {
   if (activeEventSource) {
     try {
       activeEventSource.close();
-    } catch (e) {}
+    } catch (e) { }
     activeEventSource = null;
   }
   if (activePollTimer) {
@@ -931,7 +931,7 @@ function handleAuthError(result) {
     if (typeof updateUploadLimitsUI === 'function') {
       updateUploadLimitsUI(null);
     }
-  } catch (e) {}
+  } catch (e) { }
 
   const msg = (result && (result.message || result.detail))
     ? (result.message || result.detail)
@@ -966,7 +966,7 @@ function checkIsOtherViewActive() {
       if (activeView === 'history' || activeView === 'documents' || activeView === 'admin' || activeView === 'pricing') {
         return true;
       }
-    } catch (_e) {}
+    } catch (_e) { }
   }
 
   return false;
@@ -1008,7 +1008,7 @@ function notifyJobCompleted(jobData) {
           status: 'COMPLETED',
         },
       }));
-    } catch (_e) {}
+    } catch (_e) { }
 
     // Kích hoạt đồng thời pdfl:document-processed để tương thích với các module cũ
     if (docResult) {
@@ -1016,7 +1016,7 @@ function notifyJobCompleted(jobData) {
         window.dispatchEvent(new CustomEvent('pdfl:document-processed', {
           detail: { document: docResult },
         }));
-      } catch (_e) {}
+      } catch (_e) { }
     }
   }
 
@@ -1024,7 +1024,7 @@ function notifyJobCompleted(jobData) {
   if (typeof window !== 'undefined' && window.PDFLinguaSidebar && typeof window.PDFLinguaSidebar.fetchRecentDocuments === 'function') {
     try {
       window.PDFLinguaSidebar.fetchRecentDocuments();
-    } catch (_e) {}
+    } catch (_e) { }
   }
 
   // 3. Hiển thị Toast thông báo với hành động "Xem ngay"
@@ -1088,7 +1088,7 @@ async function recoverActiveJob(savedJobId) {
     let body = null;
     try {
       body = await response.json();
-    } catch (_e) {}
+    } catch (_e) { }
 
     const job = body && body.data;
     if (!job || !job.status) {
@@ -1316,7 +1316,7 @@ function listenToJobProgress(jobId, btnProcessPdf) {
             handleJobCancelled(jd.message || 'Tác vụ đã được hủy.');
           }
         }
-      } catch (e) {}
+      } catch (e) { }
     }, 1200);
   };
 
@@ -1346,12 +1346,12 @@ function listenToJobProgress(jobId, btnProcessPdf) {
           } else if (data.status === 'CANCELLED') {
             handleJobCancelled(data.message || 'Tác vụ đã được hủy.');
           }
-        } catch (e) {}
+        } catch (e) { }
       };
 
       activeEventSource.onerror = () => {
         if (activeEventSource) {
-          try { activeEventSource.close(); } catch (e) {}
+          try { activeEventSource.close(); } catch (e) { }
           activeEventSource = null;
         }
         startPollingFallback();
@@ -1459,7 +1459,7 @@ async function handleProcessPdf() {
     let result = null;
     try {
       result = await response.json();
-    } catch (e) {}
+    } catch (e) { }
 
     if (response.status === 401) {
       releaseSingleUploadLock();
@@ -1518,7 +1518,7 @@ async function handleProcessPdf() {
       if (store) {
         try {
           store.setItem(ACTIVE_VIEW_STORAGE_KEY, 'workspace');
-        } catch (_e) {}
+        } catch (_e) { }
       }
       setTimeout(() => {
         releaseSingleUploadLock();
@@ -1532,7 +1532,7 @@ async function handleProcessPdf() {
         if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
           try {
             window.dispatchEvent(new CustomEvent('pdfl:document-processed', { detail: { document: result.data } }));
-          } catch (e) {}
+          } catch (e) { }
         }
         if (btnProcessPdf) btnProcessPdf.disabled = false;
       }, 400);
@@ -1576,7 +1576,7 @@ async function handleProcessPdf() {
         store.setItem(ACTIVE_JOB_STORAGE_KEY, String(jobId));
         store.setItem(BG_MINIMIZED_STORAGE_KEY, 'false');
         store.setItem(ACTIVE_VIEW_STORAGE_KEY, 'workspace');
-      } catch (_e) {}
+      } catch (_e) { }
     }
 
     isSingleUploadInFlight = false;
@@ -1656,7 +1656,7 @@ async function handleRetranslate() {
     let result = null;
     try {
       result = await response.json();
-    } catch (e) {}
+    } catch (e) { }
 
     if (response.status === 401) {
       handleAuthError(result);
@@ -1892,7 +1892,7 @@ function isProOrAdminUser() {
   if (!token && typeof localStorage !== 'undefined') {
     try {
       token = localStorage.getItem('pdfl_token') || sessionStorage.getItem('pdfl_token');
-    } catch (_e) {}
+    } catch (_e) { }
   }
   if (!token) return false;
 
@@ -1904,7 +1904,7 @@ function isProOrAdminUser() {
     try {
       const raw = localStorage.getItem('pdfl_user') || sessionStorage.getItem('pdfl_user');
       if (raw) user = JSON.parse(raw);
-    } catch (_e) {}
+    } catch (_e) { }
   }
   if (!user || user.is_active === false) return false;
 
@@ -2148,7 +2148,7 @@ async function triggerDownload(format = 'txt', exportType = 'translated') {
       let result = null;
       try {
         result = await response.json();
-      } catch (e) {}
+      } catch (e) { }
       const fallbackMsg = 'Phiên đăng nhập đã hết hạn hoặc cần đăng nhập lại.';
       const msg = (result && (result.message || result.detail))
         ? (result.message || result.detail)
@@ -2161,7 +2161,7 @@ async function triggerDownload(format = 'txt', exportType = 'translated') {
       let result = null;
       try {
         result = await response.json();
-      } catch (e) {}
+      } catch (e) { }
       const msg = (result && (result.message || result.detail))
         ? (result.message || result.detail)
         : 'Tài khoản không có quyền truy cập.';
@@ -2181,7 +2181,7 @@ async function triggerDownload(format = 'txt', exportType = 'translated') {
         if (errorJson && (errorJson.message || errorJson.detail)) {
           errorMsg = errorJson.message || errorJson.detail;
         }
-      } catch (e) {}
+      } catch (e) { }
       throw new Error(errorMsg);
     }
 
@@ -2305,7 +2305,7 @@ function renderWorkspace(data) {
   if (store) {
     try {
       store.setItem(ACTIVE_VIEW_STORAGE_KEY, 'workspace');
-    } catch (_e) {}
+    } catch (_e) { }
   }
 
   updateCounters();
@@ -2317,7 +2317,7 @@ function renderWorkspace(data) {
   if (storeRef) {
     try {
       savedMode = storeRef.getItem(VIEW_MODE_STORAGE_KEY) || 'split';
-    } catch (_e) {}
+    } catch (_e) { }
   }
   setViewMode(savedMode);
   setSplitMobileTab('pdf');
@@ -2396,7 +2396,7 @@ function resetToUpload() {
       store.removeItem(ACTIVE_VIEW_STORAGE_KEY);
       store.removeItem(PAGE_VIEW_MODE_STORAGE_KEY);
       store.removeItem(PAGE_CURRENT_NUM_STORAGE_KEY);
-    } catch (_e) {}
+    } catch (_e) { }
   }
   const heroSection = document.getElementById('heroSection');
   const workspaceSection = document.getElementById('workspaceSection');
@@ -2436,7 +2436,7 @@ function resetToUpload() {
     }
     const previewContainer = document.getElementById('pdfPreviewContainer');
     if (previewContainer) previewContainer.style.display = 'none';
-  } catch (_e) {}
+  } catch (_e) { }
 
   setViewMode('split');
   setSplitMobileTab('pdf');
@@ -2478,11 +2478,11 @@ function copyText(text, btnElement) {
   navigator.clipboard.writeText(text).then(() => {
     const originalHtml = btnElement.innerHTML;
     btnElement.innerHTML = `
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.5">
-        <polyline points="20 6 9 17 4 12"></polyline>
-      </svg>
-      <span style="color:#10B981;">${t('workspace_copied_pill', 'Đã chép!')}</span>
-    `;
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.5">
+      <polyline points="20 6 9 17 4 12"></polyline>
+    </svg>
+    <span style="color:#10B981;">${t('workspace_copied_pill', 'Đã chép!')}</span>
+  `;
     showToast(t('toast_copy_translation_success', 'Đã sao chép vào bộ nhớ tạm!'), 'success');
     setTimeout(() => {
       btnElement.innerHTML = originalHtml;
@@ -2525,7 +2525,7 @@ function minimizeProgressModal() {
   if (store) {
     try {
       store.setItem(BG_MINIMIZED_STORAGE_KEY, 'true');
-    } catch (_e) {}
+    } catch (_e) { }
   }
 
   // Nếu đang có tác vụ xử lý đang chạy, hiển thị Floating Mini-Widget
@@ -2551,7 +2551,7 @@ function maximizeProgressModal() {
   if (store) {
     try {
       store.setItem(BG_MINIMIZED_STORAGE_KEY, 'false');
-    } catch (_e) {}
+    } catch (_e) { }
   }
 
   const widget = document.getElementById('bgJobWidget');
@@ -2580,16 +2580,16 @@ function closeBgWidget() {
 function syncSidebarAfterJobEnd() {
   if (typeof window !== 'undefined' && window.PDFLinguaSidebar) {
     if (typeof window.PDFLinguaSidebar.fetchRecentDocuments === 'function') {
-      try { window.PDFLinguaSidebar.fetchRecentDocuments(true); } catch (_e) {}
+      try { window.PDFLinguaSidebar.fetchRecentDocuments(true); } catch (_e) { }
     }
     if (typeof window.PDFLinguaSidebar.fetchProcessingHistories === 'function') {
-      try { window.PDFLinguaSidebar.fetchProcessingHistories(); } catch (_e) {}
+      try { window.PDFLinguaSidebar.fetchProcessingHistories(); } catch (_e) { }
     }
   }
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
     try {
       window.dispatchEvent(new CustomEvent('pdfl:document-processed', { detail: { cancelledOrEnded: true } }));
-    } catch (_e) {}
+    } catch (_e) { }
   }
 }
 
@@ -2606,7 +2606,7 @@ async function cancelActiveJob() {
       isUploadCancelRequested = true;
       try {
         activeUploadAbortController.abort();
-      } catch (_e) {}
+      } catch (_e) { }
       return;
     }
     if (isSingleUploadInFlight) {
@@ -2622,11 +2622,11 @@ async function cancelActiveJob() {
   if (btnCancel) {
     btnCancel.disabled = true;
     btnCancel.innerHTML = `
-      <svg class="spin-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-        <path d="M21 12a9 9 0 1 1-6.219-8.56"></path>
-      </svg>
-      <span>${t('workspace_cancelling', 'Đang hủy...')}</span>
-    `;
+    <svg class="spin-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+      <path d="M21 12a9 9 0 1 1-6.219-8.56"></path>
+    </svg>
+    <span>${t('workspace_cancelling', 'Đang hủy...')}</span>
+  `;
   }
 
   try {
@@ -2646,7 +2646,7 @@ async function cancelActiveJob() {
     let result = null;
     try {
       result = await response.json();
-    } catch (_e) {}
+    } catch (_e) { }
 
     if (response.ok && result && result.success) {
       handleJobCancelled(result.message || t('workspace_cancelled_success', 'Đã hủy tác vụ xử lý thành công.'));
@@ -2665,13 +2665,13 @@ async function cancelActiveJob() {
     if (btnCancel) {
       btnCancel.disabled = false;
       btnCancel.innerHTML = originalHtml || `
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="10"></circle>
-          <line x1="15" y1="9" x2="9" y2="15"></line>
-          <line x1="9" y1="9" x2="15" y2="15"></line>
-        </svg>
-        <span>${t('workspace_cancel_task', 'Hủy tác vụ')}</span>
-      `;
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"></circle>
+        <line x1="15" y1="9" x2="9" y2="15"></line>
+        <line x1="9" y1="9" x2="15" y2="15"></line>
+      </svg>
+      <span>${t('workspace_cancel_task', 'Hủy tác vụ')}</span>
+    `;
     }
   }
 }
@@ -2979,7 +2979,7 @@ function saveGuestPagesSnapshot(docData, pages) {
     const safeMap = (parsedMap && typeof parsedMap === 'object') ? parsedMap : {};
     safeMap[getGuestPagesDocKey(docData)] = pages.map((p) => ({ ...p }));
     store.setItem(GUEST_PAGES_STORAGE_KEY, JSON.stringify(safeMap));
-  } catch (_e) {}
+  } catch (_e) { }
 }
 
 function loadGuestPagesSnapshot(docData) {
@@ -3285,7 +3285,7 @@ function selectTranslationPage(pageNumber, options = {}) {
   if (store) {
     try {
       store.setItem(PAGE_CURRENT_NUM_STORAGE_KEY, String(entry.page_number));
-    } catch (_e) {}
+    } catch (_e) { }
   }
 
   const paneOriginal = document.getElementById('paneOriginal');
@@ -3316,7 +3316,7 @@ function setPageViewMode(mode, options = {}) {
   if (store) {
     try {
       store.setItem(PAGE_VIEW_MODE_STORAGE_KEY, targetMode);
-    } catch (_e) {}
+    } catch (_e) { }
   }
 
   if (targetMode === 'all') {
@@ -3382,7 +3382,7 @@ async function loadHistoryPagesFromServer(historyId) {
     let result = null;
     try {
       result = await response.json();
-    } catch (_e) {}
+    } catch (_e) { }
 
     if (response.status === 401) {
       handleAuthError(result);
@@ -3461,7 +3461,7 @@ async function handleSaveCurrentPage() {
       let result = null;
       try {
         result = await response.json();
-      } catch (_e) {}
+      } catch (_e) { }
 
       if (response.status === 401) {
         handleAuthError(result);
@@ -3550,7 +3550,7 @@ async function handleReloadCurrentPage() {
       let result = null;
       try {
         result = await response.json();
-      } catch (_e) {}
+      } catch (_e) { }
 
       if (response.status === 401) {
         handleAuthError(result);
@@ -3656,7 +3656,7 @@ async function handleRetranslateCurrentPage() {
     let result = null;
     try {
       result = await response.json();
-    } catch (_e) {}
+    } catch (_e) { }
 
     if (response.status === 401) {
       handleAuthError(result);
@@ -3706,7 +3706,7 @@ async function handleRetranslateCurrentPage() {
             const savedNormalized = normalizeWorkspacePages([saveJson.data])[0];
             if (savedNormalized) currentDocData.pages[idx] = savedNormalized;
           }
-        } catch (_e) {}
+        } catch (_e) { }
       }
     } else {
       saveGuestPagesSnapshot(currentDocData, currentDocData.pages);

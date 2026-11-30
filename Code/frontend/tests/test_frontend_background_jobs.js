@@ -1600,6 +1600,100 @@ async function runAllTests() {
     assert.strictEqual(lock.isLocked(), true);
   });
 
+  await test('PDFL-156 Regression: Ready file -> clicking #btnProcessPdf launches processing, blocks navigation while locked, and unlocks on completion', async () => {
+    const env = createTestEnvironment();
+    env.fireDomReady();
+    const lock = env.context.window.pdfLinguaUploadLock;
+    const navGuard = env.context.window.pdfLinguaUploadNavGuard;
+    const queue = env.context.window.pdfLinguaBatchQueue;
+
+    // 1. Add PDF file via upload queue -> status "ready" / "Sẵn sàng"
+    const res = queue.addFiles([{ name: 'ready_doc.pdf', type: 'application/pdf', size: 4096 }]);
+    assert.strictEqual(res.added, 1);
+    assert.strictEqual(queue.getQueue()[0].status, 'ready');
+    assert.strictEqual(queue.getQueue()[0].statusText, 'Sẵn sàng');
+    assert.strictEqual(lock.isLocked(), false);
+
+    let postJobsCalled = 0;
+    env.context.fetch = async (url) => {
+      if (url.endsWith('/jobs')) {
+        postJobsCalled++;
+        return {
+          ok: true,
+          status: 202,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            success: true,
+            data: { job_id: 'job-btn-click-1', status: 'PENDING' },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    };
+
+    // 2. Click actual #btnProcessPdf button
+    env.elements['btnProcessPdf'].click();
+    await new Promise(r => setImmediate(r));
+
+    assert.strictEqual(postJobsCalled, 1, 'Clicking #btnProcessPdf must dispatch POST /jobs');
+    assert.strictEqual(MockEventSource.instances.length, 1, 'SSE stream must start after clicking #btnProcessPdf');
+    assert.strictEqual(lock.isLockedBy('single'), true, 'Single lock must be active while processing');
+    assert.strictEqual(navGuard.guardNavigation(), true, 'Navigation must be blocked while lock is active');
+
+    // 3. Complete job -> lock released & navigation unblocked
+    MockEventSource.instances[0].emitMessage({
+      job_id: 'job-btn-click-1',
+      status: 'COMPLETED',
+      progress_percentage: 100,
+      current_step: 4,
+      result: { filename: 'ready_doc.pdf', original_text: 'Hello', translated_text: 'Xin chào' },
+    });
+
+    assert.strictEqual(lock.isLocked(), false, 'Lock must be released after COMPLETED');
+    assert.strictEqual(navGuard.guardNavigation(), false, 'Navigation must work again once unlocked');
+  });
+
+  await test('PDFL-156 Regression: resetToUpload blocks with single toast when locked (single or batch) and resets normally when unlocked', async () => {
+    const env = createTestEnvironment();
+    env.fireDomReady();
+    const lock = env.context.window.pdfLinguaUploadLock;
+    const navGuard = env.context.window.pdfLinguaUploadNavGuard;
+
+    // Prepare workspace with rendered document
+    env.context.window.pdfLinguaWorkspace.renderWorkspace({
+      filename: 'existing.pdf',
+      original_text: 'Orig text',
+      translated_text: 'Trans text',
+    });
+    assert.strictEqual(env.elements['workspaceSection'].style.display, 'block');
+    assert.strictEqual(env.elements['heroSection'].style.display, 'none');
+
+    // 1. While batch lock is active -> resetToUpload MUST block and emit only 1 toast (no double-toast)
+    env.elements['toastContainer'].children = [];
+    navGuard.resetToastCooldown();
+    lock.acquireLock('batch', { totalFiles: 2 });
+
+    const blockedByBatch = env.context.window.pdfLinguaWorkspace.resetToUpload();
+    assert.strictEqual(blockedByBatch, false, 'resetToUpload must return false while batch lock is active');
+    assert.strictEqual(env.elements['workspaceSection'].style.display, 'block', 'Workspace must NOT reset while locked');
+    assert.ok(env.context.window.pdfLinguaWorkspace.getCurrentDocData(), 'currentDocData must NOT be cleared while locked');
+    assert.strictEqual(env.elements['toastContainer'].children.length, 1, 'Must emit exactly 1 warning toast (no double showToast)');
+
+    // 2. Release batch lock -> resetToUpload MUST perform normal reset
+    lock.releaseLock('batch');
+    let removeBtnClicked = false;
+    env.elements['btnRemoveFile'].addEventListener('click', () => {
+      removeBtnClicked = true;
+    });
+
+    env.context.window.pdfLinguaWorkspace.resetToUpload();
+
+    assert.strictEqual(env.context.window.pdfLinguaWorkspace.getCurrentDocData(), null, 'currentDocData must be cleared on normal reset');
+    assert.strictEqual(env.elements['workspaceSection'].style.display, 'none', 'workspaceSection must be hidden on normal reset');
+    assert.strictEqual(env.elements['heroSection'].style.display, 'block', 'heroSection must be shown on normal reset');
+    assert.strictEqual(removeBtnClicked, true, 'btnRemoveFile must be clicked on normal reset');
+  });
+
   console.log('\n================================================================');
   console.log('SUMMARY: All frontend background jobs tests passed.');
   console.log('================================================================');
