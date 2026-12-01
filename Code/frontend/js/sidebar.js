@@ -665,9 +665,9 @@
       return;
     }
 
-    // 2. Pro VIP authorization check
-    const role = String(user.role || '').toLowerCase();
-    const isPro = role === 'pro' || role === 'admin';
+    // 2. Pro / Ultra VIP authorization check
+    const role = String(user.role || '').trim().toLowerCase();
+    const isPro = role === 'pro' || role === 'ultra' || role === 'admin';
     if (!isPro) {
       if (window.pdfLinguaAiSummary && typeof window.pdfLinguaAiSummary.openAiProModal === 'function') {
         window.pdfLinguaAiSummary.openAiProModal();
@@ -769,9 +769,9 @@
       return;
     }
 
-    // 2. Pro VIP authorization check
-    const role = String(user.role || '').toLowerCase();
-    const isPro = role === 'pro' || role === 'admin';
+    // 2. Pro / Ultra VIP authorization check
+    const role = String(user.role || '').trim().toLowerCase();
+    const isPro = role === 'pro' || role === 'ultra' || role === 'admin';
     if (!isPro) {
       if (window.pdfLinguaAiSummary && typeof window.pdfLinguaAiSummary.openAiProModal === 'function') {
         window.pdfLinguaAiSummary.openAiProModal();

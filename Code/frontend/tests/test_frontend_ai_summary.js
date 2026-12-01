@@ -311,6 +311,16 @@ runTest('3.4: Admin user clicking btnAiSummarize opens #aiSummaryCard', () => {
   assert.strictEqual(elements.aiSummaryCard.style.display, 'block');
 });
 
+runTest('3.5: Ultra user clicking btnAiSummarize opens #aiSummaryCard without opening #aiProModal', () => {
+  const ultraUser = { id: 4, email: 'ultra@example.com', role: 'ultra' };
+  const { context, elements } = createTestEnvironment(ultraUser, 'mock_ultra_token');
+
+  assert.strictEqual(context.pdfLinguaAiSummary.isProOrAdmin(), true);
+  elements.btnAiSummarize.click();
+  assert.strictEqual(elements.aiSummaryCard.style.display, 'block');
+  assert.notStrictEqual(elements.aiProModal.style.display, 'flex');
+});
+
 // ==========================================
 // Test Suite 4: Summarization Execution (PDFL-129, PDFL-132)
 // ==========================================

@@ -718,6 +718,34 @@ runAsyncTest('7.4: downloadBatchZip with format=docx blocks Free user and shows 
   assert.ok(env.toasts.some(t => t.type === 'warning' && t.msg.includes('Pro')));
 });
 
+runAsyncTest('7.5: downloadBatchZip with format=docx downloads Word ZIP for Ultra user', async () => {
+  let downloadPayload = null;
+  const customFetch = async (url, options) => {
+    if (url.includes('/batch-download')) {
+      downloadPayload = JSON.parse(options.body);
+      return {
+        ok: true,
+        status: 200,
+        blob: async () => ({ size: 9200, type: 'application/zip' }),
+      };
+    }
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+
+  const env = createTestEnvironment(customFetch);
+  const orchestrator = env.ctx.window.pdfLinguaBatchOrchestrator;
+  orchestrator.completedJobs = [{ job_id: 'job_ultra_w1', status: 'completed' }];
+
+  env.ctx.localStorage.setItem('pdfl_user', JSON.stringify({ id: 12, role: 'ultra' }));
+
+  await orchestrator.downloadBatchZip('docx');
+
+  assert.ok(downloadPayload, 'POST /batch-download must be dispatched for Ultra user');
+  assert.strictEqual(downloadPayload.format, 'docx', 'Format must be docx');
+  assert.strictEqual(env.downloads.length, 1);
+  assert.strictEqual(env.downloads[0].download, 'PDFLingua_Batch_Word_Results.zip');
+});
+
 // ============================================================================
 // SUITE 8: PDFL-156 Subtask 3 - Upload Page Lock Integration (Batch Queue)
 // ============================================================================

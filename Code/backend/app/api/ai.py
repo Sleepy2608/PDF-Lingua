@@ -28,6 +28,7 @@ from app.schemas.ai import (
 )
 from app.schemas.common import ApiResponse
 from app.services.ai_service import ai_service
+from app.services.subscription_service import SubscriptionService
 
 router = APIRouter(prefix="/api/ai", tags=["AI Intelligence"])
 
@@ -54,7 +55,8 @@ async def summarize_document(
     - Max text limit (100,000 characters).
     - Automatic ProcessingHistory audit logging for tracked documents.
     """
-    # 1. Enforce Pro / Ultra / Admin role requirement
+    # 1. Sync subscription state and enforce Pro / Ultra / Admin role requirement
+    SubscriptionService.sync_user_role_from_subscription(db=db, user=current_user)
     user_role = current_user.role
     is_pro_or_admin = (
         user_role in (UserRole.PRO, UserRole.ULTRA, UserRole.ADMIN)
@@ -191,7 +193,8 @@ async def chat_copilot(
     - Anti-hallucination guardrails.
     - ProcessingHistory audit logging with ActionType.CHAT.
     """
-    # 1. Enforce Pro / Ultra / Admin role requirement
+    # 1. Sync subscription state and enforce Pro / Ultra / Admin role requirement
+    SubscriptionService.sync_user_role_from_subscription(db=db, user=current_user)
     user_role = current_user.role
     is_pro_or_admin = (
         user_role in (UserRole.PRO, UserRole.ULTRA, UserRole.ADMIN)

@@ -159,13 +159,13 @@
   }
 
   /**
-   * Check if current user is logged in and has Pro or Admin privileges.
+   * Check if current user is logged in and has Pro, Ultra, or Admin privileges.
    */
   function isProOrAdmin() {
     const user = getStoredUser();
     if (!user || !user.role) return false;
-    const role = String(user.role).toLowerCase();
-    return role === 'pro' || role === 'admin';
+    const role = String(user.role).trim().toLowerCase();
+    return role === 'pro' || role === 'ultra' || role === 'admin';
   }
 
   /**

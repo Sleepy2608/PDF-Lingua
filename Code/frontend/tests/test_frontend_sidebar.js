@@ -617,6 +617,31 @@ async function main() {
     assert.strictEqual(envPro.elements.aiSummaryCard.style.display, 'block');
   });
 
+  await runTest('PDFL-XXX: Ultra user clicking #sideNavAiCopilot and #sideNavAiSummarize opens AI views without Pro upgrade modal', () => {
+    const envUltra = createTestEnvironment();
+    let copilotOpened = false;
+    let proModalOpened = false;
+    envUltra.sandbox.window.pdfLinguaAuth = {
+      getStoredToken: () => 'valid_ultra_token',
+      getStoredUser: () => ({ email: 'ultra@test.com', role: 'ultra' }),
+    };
+    envUltra.sandbox.window.pdfLinguaCopilot = {
+      open: () => { copilotOpened = true; },
+    };
+    envUltra.sandbox.window.pdfLinguaAiSummary = {
+      openAiProModal: () => { proModalOpened = true; },
+    };
+
+    envUltra.elements.sideNavAiCopilot.click();
+    assert.strictEqual(proModalOpened, false);
+    assert.strictEqual(copilotOpened, true);
+    assert.strictEqual(envUltra.elements.workspaceSection.style.display, 'block');
+
+    envUltra.elements.sideNavAiSummarize.click();
+    assert.strictEqual(proModalOpened, false);
+    assert.strictEqual(envUltra.elements.aiSummaryCard.style.display, 'block');
+  });
+
   await runTest('PDFL-92.1: Sidebar item renamed to "Tài liệu" and main #documentsSection layout exists', () => {
     assert.ok(
       htmlSource.includes('id="sideNavDocuments" data-tooltip="Tài liệu"'),
