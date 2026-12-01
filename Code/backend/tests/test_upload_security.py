@@ -378,3 +378,53 @@ def test_download_export_filename_path_traversal_sanitized():
     assert ".pdf" in disposition
 
 
+# ── 8. PDFL-154 Subtask 4: PDF 2.0 Magic Bytes & Non-Blocking Job Creation ───
+
+
+def test_pdfl_154_pdf_2_0_and_bom_header_accepted_while_polyglot_blocked():
+    """Verify PDF 2.0 (%PDF-2.0) and BOM-prefixed PDFs pass magic check while polyglots stay blocked."""
+    assert pdf_service.validate_raw_pdf_content(b"%PDF-2.0\n%valid pdf 2.0 header")[0] is True
+    assert pdf_service.validate_raw_pdf_content(b"\xef\xbb\xbf%PDF-1.7\n%bom prefixed")[0] is True
+    assert pdf_service.validate_raw_pdf_content(b"  \r\n%PDF-1.4\n%leading whitespace")[0] is True
+
+    # Polyglot / fake headers must still be rejected
+    assert pdf_service.validate_raw_pdf_content(b"<html><script>alert(1)</script>%PDF-1.4")[0] is False
+    assert pdf_service.validate_raw_pdf_content(b"%PDF-3.0 future invalid")[0] is False
+    assert pdf_service.validate_raw_pdf_content(b"%PDF-0.9 outdated")[0] is False
+
+
+def test_pdfl_154_create_job_probes_bounded_pages_without_full_document_scan():
+    """Verify POST /api/process/jobs bounds initial classify_document probe to <= 3 pages."""
+    from unittest.mock import patch
+
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=letter)
+    for idx in range(1, 7):
+        c.drawString(100, 700, f"Sample text on page {idx} for bounded probe test.")
+        c.showPage()
+    c.save()
+    six_page_pdf = buf.getvalue()
+
+    captured = {}
+
+    def spy_classify(file_path, max_pages=None, selected_pages=None, **kwargs):
+        captured["max_pages"] = max_pages
+        captured["selected_pages"] = selected_pages
+        return {"document_type": "digital", "total_pages": len(selected_pages or []), "pages": []}
+
+    with (
+        patch.object(pdf_service, "classify_document", side_effect=spy_classify),
+        patch("app.api.process.threading.Thread.start", return_value=None),
+    ):
+        res = client.post(
+            "/api/process/jobs",
+            files={"file": ("six_pages.pdf", six_page_pdf, "application/pdf")},
+            data={"target_lang": "vi"},
+        )
+
+    assert res.status_code == 202
+    assert res.json()["success"] is True
+    assert captured.get("selected_pages") == [0, 1, 2]
+    assert captured.get("max_pages") is not None and captured["max_pages"] <= 3
+
+

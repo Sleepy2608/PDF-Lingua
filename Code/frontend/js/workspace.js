@@ -484,6 +484,10 @@ function clearActiveJobFromStorage() {
   const store = getWorkspaceSessionStorage();
   if (!store) return;
   try {
+    const prevJobId = store.getItem(ACTIVE_JOB_STORAGE_KEY);
+    if (prevJobId) {
+      store.removeItem('pdfl_guest_token_' + prevJobId);
+    }
     store.removeItem(ACTIVE_JOB_STORAGE_KEY);
     store.removeItem(BG_MINIMIZED_STORAGE_KEY);
   } catch (_e) {}
@@ -1054,7 +1058,9 @@ async function recoverActiveJob(savedJobId) {
       // Job không tồn tại trên backend (hoặc máy chủ lỗi) -> dọn dẹp job giả tạo
       clearActiveJobFromStorage();
       cleanupProgressTracking();
+      currentActiveJobId = null;
       showProgressModal(false);
+      if (btnProcessPdf) btnProcessPdf.disabled = false;
       return;
     }
 
@@ -1240,7 +1246,11 @@ function listenToJobProgress(jobId, btnProcessPdf) {
         if (res.status === 404) {
           clearActiveJobFromStorage();
           cleanupProgressTracking();
+          currentActiveJobId = null;
           showProgressModal(false);
+          const btn = btnProcessPdf || document.getElementById('btnProcessPdf');
+          if (btn) btn.disabled = false;
+          showToast(t('workspace_job_not_found', 'Không tìm thấy tác vụ xử lý trên máy chủ. Vui lòng thử tải tệp lại.'), 'error');
           return;
         }
         if (!res.ok) return;
@@ -1260,7 +1270,12 @@ function listenToJobProgress(jobId, btnProcessPdf) {
     }, 1200);
   };
 
-  if (typeof EventSource !== 'undefined') {
+  const initialAuthHeaders = getAuthHeaders();
+  const hasBearerAuth = Boolean(initialAuthHeaders && initialAuthHeaders.Authorization);
+
+  // Trinh duyet EventSource khong gui duoc Authorization header -> voi user da dang nhap,
+  // dung polling co Bearer token ngay thay vi mo SSE luon bi 404.
+  if (typeof EventSource !== 'undefined' && !hasBearerAuth) {
     try {
       const store = getWorkspaceSessionStorage();
       const savedGuestToken = store ? store.getItem('pdfl_guest_token_' + jobId) : null;
@@ -1357,7 +1372,17 @@ async function handleProcessPdf() {
 
   const targetLang = document.getElementById('targetLangSelect')?.value || 'vi';
   const formData = new FormData();
-  formData.append('file', selectedFile);
+  const hasPdfExt = Boolean(selectedFile.name && selectedFile.name.toLowerCase().endsWith('.pdf'));
+  if (
+    hasPdfExt &&
+    selectedFile.type !== 'application/pdf' &&
+    typeof selectedFile.slice === 'function'
+  ) {
+    const normalizedPdfBlob = selectedFile.slice(0, selectedFile.size, 'application/pdf');
+    formData.append('file', normalizedPdfBlob, selectedFile.name);
+  } else {
+    formData.append('file', selectedFile);
+  }
   formData.append('target_lang', targetLang);
   if (pageValidation.mode === 'custom' && pageValidation.pages) {
     formData.append('pages', pageValidation.pages);
@@ -1398,13 +1423,24 @@ async function handleProcessPdf() {
 
     if (response.status === 400) {
       showProgressModal(false);
-      const msg = (result && (result.detail || result.message)) || 'Dải trang được chọn không hợp lệ.';
+      const msg = (result && (result.detail || result.message)) || 'Tệp PDF hoặc yêu cầu tải lên không hợp lệ.';
       showToast(msg, 'error');
+      const lowerMsg = String(msg).toLowerCase();
+      const isPageRangeError = pageValidation.mode === 'custom' && (lowerMsg.includes('trang') || lowerMsg.includes('page'));
       const inputPageRange = document.getElementById('inputPageRange');
-      if (inputPageRange) {
+      if (inputPageRange && isPageRangeError) {
         inputPageRange.classList.add('input-error');
         inputPageRange.focus();
       }
+      if (btnProcessPdf) btnProcessPdf.disabled = false;
+      return;
+    }
+
+    if (response.status === 429) {
+      showProgressModal(false);
+      const msg = (result && (result.message || result.detail))
+        || 'Bạn đang gửi yêu cầu quá nhanh. Vui lòng chờ vài giây rồi thử lại.';
+      showToast(msg, 'error');
       if (btnProcessPdf) btnProcessPdf.disabled = false;
       return;
     }
@@ -1465,6 +1501,14 @@ async function handleProcessPdf() {
       throw new Error('Máy chủ không trả về mã tác vụ (Job ID).');
     }
 
+    const guestToken = result.data ? result.data.guest_token : null;
+    const store = getWorkspaceSessionStorage();
+    if (store && guestToken) {
+      try {
+        store.setItem('pdfl_guest_token_' + jobId, String(guestToken));
+      } catch (_e) {}
+    }
+
     // Trường hợp người dùng bấm Hủy đúng lúc phản hồi khởi tạo job vừa về
     if (isUploadCancelRequested) {
       isUploadCancelRequested = false;
@@ -1473,7 +1517,6 @@ async function handleProcessPdf() {
       return;
     }
 
-    const store = getWorkspaceSessionStorage();
     if (store) {
       try {
         store.setItem(ACTIVE_JOB_STORAGE_KEY, String(jobId));

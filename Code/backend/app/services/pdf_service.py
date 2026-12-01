@@ -228,16 +228,32 @@ class PDFService:
 
         return True, None
 
+    _PDF_MAGIC_PATTERN = re.compile(rb"^%PDF-[12]\.\d")
+
+    @classmethod
+    def _has_valid_pdf_magic(cls, raw_prefix: bytes) -> bool:
+        """
+        Kiểm tra Magic Bytes PDF hợp lệ (%PDF-1.x hoặc %PDF-2.x).
+        Cho phép bỏ qua UTF-8 BOM hoặc khoảng trắng ASCII đầu file nhưng vẫn chặn file giả mạo/polyglot.
+        """
+        if not raw_prefix:
+            return False
+        sample = raw_prefix[:64]
+        if sample.startswith(b"\xef\xbb\xbf"):
+            sample = sample[3:]
+        sample = sample.lstrip(b" \t\r\n")
+        return bool(cls._PDF_MAGIC_PATTERN.match(sample))
+
     def validate_raw_pdf_content(self, content: bytes) -> tuple[bool, Optional[str]]:
         """
         Kiểm tra dữ liệu nhị phân thô của tệp PDF:
         - Không được là tệp rỗng (0 bytes).
-        - Bắt buộc phải có Magic Bytes bắt đầu bằng %PDF-1.
+        - Bắt buộc phải có Magic Bytes hợp lệ (%PDF-1.x hoặc %PDF-2.x).
         """
         if not content or len(content) == 0:
             return False, "Tệp rỗng hoặc không có dữ liệu."
 
-        if not content.startswith(b"%PDF-1."):
+        if not self._has_valid_pdf_magic(content):
             return False, "Tệp không phải là tài liệu PDF hợp lệ (sai Magic Bytes)."
 
         return True, None
@@ -304,8 +320,8 @@ class PDFService:
 
         try:
             with open(path, "rb") as f:
-                header = f.read(8)
-                if not header.startswith(b"%PDF-1."):
+                header = f.read(64)
+                if not self._has_valid_pdf_magic(header):
                     return {
                         "is_valid": False,
                         "is_encrypted": False,
