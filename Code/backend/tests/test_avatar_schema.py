@@ -194,7 +194,7 @@ def test_get_me_returns_avatar_url_null_by_default(db_session: Session):
     db_session.commit()
     db_session.refresh(user)
 
-    api_response = get_me(current_user=user)
+    api_response = get_me(current_user=user, db=db_session)
     assert api_response.success is True
     assert api_response.data.avatar_url is None
 
@@ -213,7 +213,7 @@ def test_get_me_returns_custom_avatar_url(db_session: Session):
     db_session.commit()
     db_session.refresh(user)
 
-    api_response = get_me(current_user=user)
+    api_response = get_me(current_user=user, db=db_session)
     assert api_response.success is True
     assert api_response.data.avatar_url == "/static/avatars/user_custom_abc.webp"
 
