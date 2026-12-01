@@ -1433,32 +1433,70 @@ body.dark-mode #registerModal .modal-footer-text a {
   border-color: #FFCDD2;
 }
 
+.account-role-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.65rem;
+  border-radius: var(--radius-pill, 9999px);
+  border: 1px solid #E2E8F0;
+  background-color: #F1F5F9;
+  color: #475569;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.account-role-pill .badge-role {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.account-role-pill.role-pill-free {
+  background-color: #F1F5F9;
+  color: #475569;
+  border-color: #E2E8F0;
+}
+
+.account-role-pill.role-pill-pro {
+  background: linear-gradient(135deg, #FEF3C7, #FDE68A);
+  color: #B45309;
+  border-color: #FCD34D;
+}
+
+.account-role-pill.role-pill-ultra {
+  background: linear-gradient(135deg, #EFF6FF, #DBEAFE);
+  color: #1D4ED8;
+  border-color: #93C5FD;
+}
+
+.account-role-pill.role-pill-admin {
+  background-color: #FFF1F0;
+  color: #C9201C;
+  border-color: #FFCDD2;
+}
+
 .account-role-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 9999px;
   flex-shrink: 0;
 }
 
 .account-role-icon.role-icon-pro {
-  background-color: #FEF3C7;
   color: #D97706;
-  border: 1px solid #FCD34D;
 }
 
 .account-role-icon.role-icon-ultra {
-  background-color: #EFF6FF;
   color: #2563EB;
-  border: 1px solid #BFDBFE;
 }
 
 .account-role-icon.role-icon-admin {
-  background-color: #FFF1F0;
   color: #C9201C;
-  border: 1px solid #FECACA;
 }
 
 [data-theme="dark"] .btn-edit-toggle:hover {
@@ -1472,10 +1510,35 @@ body.dark-mode #registerModal .modal-footer-text a {
   color: #FCA5A5;
 }
 
-[data-theme="dark"] .badge-role.role-ultra {
+[data-theme="dark"] .badge-role.role-free,
+[data-theme="dark"] .account-role-pill.role-pill-free {
+  background-color: #1E293B;
+  color: #CBD5E1;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .badge-role.role-pro,
+[data-theme="dark"] .account-role-pill.role-pill-pro {
+  background: rgba(245, 158, 11, 0.2);
+  color: #FDE68A;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+[data-theme="dark"] .badge-role.role-ultra,
+[data-theme="dark"] .account-role-pill.role-pill-ultra {
   background: rgba(37, 99, 235, 0.2);
   color: #BFDBFE;
   border-color: rgba(59, 130, 246, 0.45);
+}
+
+[data-theme="dark"] .account-role-pill.role-pill-admin {
+  background: rgba(229, 50, 45, 0.18);
+  color: #FCA5A5;
+  border-color: rgba(229, 50, 45, 0.45);
+}
+
+[data-theme="dark"] .account-role-icon.role-icon-pro {
+  color: #FBBF24;
 }
 
 [data-theme="dark"] .account-role-icon.role-icon-ultra {
