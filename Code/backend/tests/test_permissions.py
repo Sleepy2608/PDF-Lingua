@@ -85,38 +85,38 @@ def create_user_with_role(db, email: str, role: UserRole, is_active: bool = True
 # ── 1. Unit Tests for get_user_limits() ────────────────────────────────────────
 
 def test_get_user_limits_guest():
-    """Guest (unauthenticated) receives Free limits: 20MB and 100 pages."""
+    """Guest (unauthenticated) receives Free limits: 10MB and 20 pages."""
     upload_mb, ocr_pages = get_user_limits(None)
     assert upload_mb == settings.MAX_UPLOAD_SIZE_FREE_MB
-    assert upload_mb == 20
+    assert upload_mb == 10
     assert ocr_pages == settings.MAX_PAGES_FREE
-    assert ocr_pages == 100
+    assert ocr_pages == 20
 
 
 def test_get_user_limits_free_user():
-    """Free user receives Free limits: 20MB and 100 pages."""
+    """Free user receives Free limits: 10MB and 20 pages."""
     free_user = User(role=UserRole.FREE)
     upload_mb, ocr_pages = get_user_limits(free_user)
-    assert upload_mb == 20
-    assert ocr_pages == 100
+    assert upload_mb == 10
+    assert ocr_pages == 20
 
 
 def test_get_user_limits_pro_user():
-    """Pro user receives Pro limits: 100MB and 500 pages."""
+    """Pro user receives Pro limits: 100MB and 300 pages."""
     pro_user = User(role=UserRole.PRO)
     upload_mb, ocr_pages = get_user_limits(pro_user)
     assert upload_mb == settings.MAX_UPLOAD_SIZE_PRO_MB
     assert upload_mb == 100
     assert ocr_pages == settings.MAX_PAGES_PRO
-    assert ocr_pages == 500
+    assert ocr_pages == 300
 
 
 def test_get_user_limits_admin_user():
-    """Admin user receives expanded limits equal to Pro: 100MB and 500 pages."""
+    """Admin user receives expanded limits equal to Ultra: 300MB and 1000 pages."""
     admin_user = User(role=UserRole.ADMIN)
     upload_mb, ocr_pages = get_user_limits(admin_user)
-    assert upload_mb == 100
-    assert ocr_pages == 500
+    assert upload_mb == 300
+    assert ocr_pages == 1000
 
 
 def test_get_user_limits_unknown_role_fallback():
@@ -124,39 +124,41 @@ def test_get_user_limits_unknown_role_fallback():
     class MockUser:
         role = "unknown_role"
     upload_mb, ocr_pages = get_user_limits(MockUser())
-    assert upload_mb == 20
-    assert ocr_pages == 100
+    assert upload_mb == 10
+    assert ocr_pages == 20
 
 
 def test_get_max_pages_by_role_standardized_limits():
-    """PDFL-178.1: Verify standardized max pages policy across all roles and input formats."""
-    # Guest (None / 'guest') -> 100
-    assert get_max_pages_by_role(None) == 100
-    assert get_max_pages_by_role("guest") == 100
-    assert get_max_pages_by_role("GUEST") == 100
+    """Verify standardized max pages policy across all roles and input formats."""
+    # Guest (None / 'guest') -> 20
+    assert get_max_pages_by_role(None) == 20
+    assert get_max_pages_by_role("guest") == 20
+    assert get_max_pages_by_role("GUEST") == 20
 
-    # FREE (UserRole.FREE / 'free' / User instance) -> 100
-    assert get_max_pages_by_role(UserRole.FREE) == 100
-    assert get_max_pages_by_role("free") == 100
-    assert get_max_pages_by_role("FREE") == 100
-    assert get_max_pages_by_role(User(role=UserRole.FREE)) == 100
+    # FREE (UserRole.FREE / 'free' / User instance) -> 20
+    assert get_max_pages_by_role(UserRole.FREE) == 20
+    assert get_max_pages_by_role("free") == 20
+    assert get_max_pages_by_role("FREE") == 20
+    assert get_max_pages_by_role(User(role=UserRole.FREE)) == 20
 
-    # PRO (UserRole.PRO / 'pro' / User instance) -> 500
-    assert get_max_pages_by_role(UserRole.PRO) == 500
-    assert get_max_pages_by_role("pro") == 500
-    assert get_max_pages_by_role("PRO") == 500
-    assert get_max_pages_by_role(User(role=UserRole.PRO)) == 500
+    # PRO (UserRole.PRO / 'pro' / User instance) -> 300
+    assert get_max_pages_by_role(UserRole.PRO) == 300
+    assert get_max_pages_by_role("pro") == 300
+    assert get_max_pages_by_role("PRO") == 300
+    assert get_max_pages_by_role(User(role=UserRole.PRO)) == 300
 
-    # ADMIN (UserRole.ADMIN / 'admin' / User instance) -> 500
-    assert get_max_pages_by_role(UserRole.ADMIN) == 500
-    assert get_max_pages_by_role("admin") == 500
-    assert get_max_pages_by_role("ADMIN") == 500
-    assert get_max_pages_by_role(User(role=UserRole.ADMIN)) == 500
+    # ULTRA & ADMIN -> 1000
+    assert get_max_pages_by_role(UserRole.ULTRA) == 1000
+    assert get_max_pages_by_role("ultra") == 1000
+    assert get_max_pages_by_role(UserRole.ADMIN) == 1000
+    assert get_max_pages_by_role("admin") == 1000
+    assert get_max_pages_by_role("ADMIN") == 1000
+    assert get_max_pages_by_role(User(role=UserRole.ADMIN)) == 1000
 
-    # Unknown / unexpected values safely fallback to Free limit (100)
-    assert get_max_pages_by_role("unknown") == 100
-    assert get_max_pages_by_role("") == 100
-    assert get_max_pages_by_role(12345) == 100
+    # Unknown / unexpected values safely fallback to Free limit (20)
+    assert get_max_pages_by_role("unknown") == 20
+    assert get_max_pages_by_role("") == 20
+    assert get_max_pages_by_role(12345) == 20
 
 
 # ── 2. RBAC require_roles() Dependency Tests ──────────────────────────────────
@@ -314,11 +316,11 @@ def test_upload_free_guest_within_limit_accepted(client):
 
 
 def test_upload_free_user_exceeding_20mb_rejected_413(client, db_session):
-    """Free user uploading file > 20MB receives 413 with 20MB limit message."""
+    """Free user uploading file > 10MB receives 413 with 10MB limit message."""
     _, free_token = create_user_with_role(db_session, "free_limit@example.com", UserRole.FREE)
 
-    # 21 MB content
-    large_content = b"%PDF-1.4 " + b"0" * (21 * 1024 * 1024)
+    # 11 MB content
+    large_content = b"%PDF-1.4 " + b"0" * (11 * 1024 * 1024)
     files = {"file": ("large_free.pdf", large_content, "application/pdf")}
 
     res = client.post(
@@ -328,12 +330,12 @@ def test_upload_free_user_exceeding_20mb_rejected_413(client, db_session):
         data={"target_lang": "vi"},
     )
     assert res.status_code == 413
-    assert "20MB" in res.json()["message"]
+    assert "10MB" in res.json()["message"]
 
 
 def test_upload_guest_exceeding_20mb_rejected_413(client):
-    """Guest (unauthenticated) uploading file > 20MB receives 413."""
-    large_content = b"%PDF-1.4 " + b"0" * (21 * 1024 * 1024)
+    """Guest (unauthenticated) uploading file > 10MB receives 413."""
+    large_content = b"%PDF-1.4 " + b"0" * (11 * 1024 * 1024)
     files = {"file": ("large_guest.pdf", large_content, "application/pdf")}
 
     res = client.post(
@@ -342,7 +344,7 @@ def test_upload_guest_exceeding_20mb_rejected_413(client):
         data={"target_lang": "vi"},
     )
     assert res.status_code == 413
-    assert "20MB" in res.json()["message"]
+    assert "10MB" in res.json()["message"]
 
 
 def test_upload_pro_user_allows_over_20mb(client, db_session, monkeypatch):
@@ -417,13 +419,13 @@ def test_upload_pro_user_exceeding_100mb_rejected_413(client, db_session):
 
 
 def test_ocr_page_limit_free_user_exceeding_100_pages(client, db_session, monkeypatch):
-    """Free user with scanned PDF exceeding 100 pages receives 413."""
+    """Free user with scanned PDF exceeding 20 pages receives 413."""
     _, free_token = create_user_with_role(db_session, "free_ocr@example.com", UserRole.FREE)
 
-    files = {"file": ("scanned_101.pdf", b"%PDF-1.4 scanned", "application/pdf")}
+    files = {"file": ("scanned_21.pdf", b"%PDF-1.4 scanned", "application/pdf")}
 
     from app.api.process import pdf_service
-    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 101, "error": None})
+    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 21, "error": None})
     monkeypatch.setattr(pdf_service, "is_scanned_pdf", lambda path, *a, **kw: True)
     monkeypatch.setattr(pdf_service, "extract_text", lambda path, *a, **kw: "")
 
@@ -434,8 +436,8 @@ def test_ocr_page_limit_free_user_exceeding_100_pages(client, db_session, monkey
         data={"target_lang": "vi"},
     )
     assert res.status_code == 413
-    assert "101 trang" in res.json()["message"]
-    assert "100 trang" in res.json()["message"]
+    assert "21 trang" in res.json()["message"]
+    assert "20 trang" in res.json()["message"]
 
 
 def test_ocr_page_limit_pro_user_allows_up_to_500_pages(client, db_session, monkeypatch):
@@ -493,17 +495,17 @@ def test_ocr_page_limit_pro_user_allows_up_to_500_pages(client, db_session, monk
     body = res.json()
     assert body["success"] is True
     assert body["data"]["is_ocr_used"] is True
-    assert captured_hybrid_args["max_pages"] == 500
+    assert captured_hybrid_args["max_pages"] == 300
 
 
 def test_ocr_page_limit_pro_user_exceeding_500_pages(client, db_session, monkeypatch):
-    """Pro user with scanned PDF exceeding 500 pages (505 pages) receives 413."""
+    """Pro user with scanned PDF exceeding 300 pages (305 pages) receives 413."""
     _, pro_token = create_user_with_role(db_session, "pro_ocr_max@example.com", UserRole.PRO)
 
-    files = {"file": ("scanned_505.pdf", b"%PDF-1.4 scanned", "application/pdf")}
+    files = {"file": ("scanned_305.pdf", b"%PDF-1.4 scanned", "application/pdf")}
 
     from app.api.process import pdf_service
-    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 505, "error": None})
+    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 305, "error": None})
     monkeypatch.setattr(pdf_service, "is_scanned_pdf", lambda path, *a, **kw: True)
     monkeypatch.setattr(pdf_service, "extract_text", lambda path, *a, **kw: "")
 
@@ -514,8 +516,8 @@ def test_ocr_page_limit_pro_user_exceeding_500_pages(client, db_session, monkeyp
         data={"target_lang": "vi"},
     )
     assert res.status_code == 413
-    assert "505 trang" in res.json()["message"]
-    assert "500 trang" in res.json()["message"]
+    assert "305 trang" in res.json()["message"]
+    assert "300 trang" in res.json()["message"]
 
 
 def test_process_endpoint_invalid_token_rejects_without_downgrade(client):
@@ -837,160 +839,160 @@ def test_documents_download_anti_idor_and_admin_audit(client, db_session, tmp_pa
 # ── 6. PDFL-178.2 Synchronous Upload Page Limit Enforcement Tests ─────────────
 
 def test_sync_page_limit_free_user_accepts_100_rejects_101(client, db_session, monkeypatch):
-    """PDFL-178.2: Free user accepts 100 pages, rejects 101 pages with 413 and role/limit detail."""
+    """Free user accepts 20 pages, rejects 21 pages with 413 and role/limit detail."""
     _, free_token = create_user_with_role(db_session, "free_p178@example.com", UserRole.FREE)
     from app.api.process import pdf_service, translation_service
 
     monkeypatch.setattr(translation_service, "translate_text", lambda text, **kw: {
-        "translated_text": "Bản dịch 100 trang.",
+        "translated_text": "Bản dịch 20 trang.",
         "engine_used": "mock",
     })
 
-    # Case 1: 100 pages accepted
-    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 100, "error": None})
+    # Case 1: 20 pages accepted
+    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 20, "error": None})
     monkeypatch.setattr(pdf_service, "is_scanned_pdf", lambda path, *a, **kw: False)
-    monkeypatch.setattr(pdf_service, "extract_text", lambda path, *a, **kw: "Văn bản trang 1-100.")
+    monkeypatch.setattr(pdf_service, "extract_text", lambda path, *a, **kw: "Văn bản trang 1-20.")
 
     res_100 = client.post(
         "/api/process/upload-and-translate",
         headers={"Authorization": f"Bearer {free_token}"},
-        files={"file": ("doc_100p.pdf", b"%PDF-1.4 content", "application/pdf")},
+        files={"file": ("doc_20p.pdf", b"%PDF-1.4 content", "application/pdf")},
         data={"target_lang": "vi"},
     )
     assert res_100.status_code == 200
     assert res_100.json()["success"] is True
 
-    # Case 2: 101 pages rejected
-    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 101, "error": None})
+    # Case 2: 21 pages rejected
+    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 21, "error": None})
     res_101 = client.post(
         "/api/process/upload-and-translate",
         headers={"Authorization": f"Bearer {free_token}"},
-        files={"file": ("doc_101p.pdf", b"%PDF-1.4 content", "application/pdf")},
+        files={"file": ("doc_21p.pdf", b"%PDF-1.4 content", "application/pdf")},
         data={"target_lang": "vi"},
     )
     assert res_101.status_code == 413
     msg = res_101.json()["message"]
-    assert "101 trang" in msg
-    assert "100 trang" in msg
+    assert "21 trang" in msg
+    assert "20 trang" in msg
     assert "FREE" in msg
 
 
 def test_sync_page_limit_pro_user_accepts_500_rejects_501(client, db_session, monkeypatch):
-    """PDFL-178.2: Pro user accepts 500 pages, rejects 501 pages with 413 and role/limit detail."""
+    """Pro user accepts 300 pages, rejects 301 pages with 413 and role/limit detail."""
     _, pro_token = create_user_with_role(db_session, "pro_p178@example.com", UserRole.PRO)
     from app.api.process import pdf_service, translation_service
 
     monkeypatch.setattr(translation_service, "translate_text", lambda text, **kw: {
-        "translated_text": "Bản dịch 500 trang.",
+        "translated_text": "Bản dịch 300 trang.",
         "engine_used": "mock",
     })
 
-    # Case 1: 500 pages accepted
-    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 500, "error": None})
+    # Case 1: 300 pages accepted
+    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 300, "error": None})
     monkeypatch.setattr(pdf_service, "is_scanned_pdf", lambda path, *a, **kw: False)
-    monkeypatch.setattr(pdf_service, "extract_text", lambda path, *a, **kw: "Văn bản trang 1-500.")
+    monkeypatch.setattr(pdf_service, "extract_text", lambda path, *a, **kw: "Văn bản trang 1-300.")
 
     res_500 = client.post(
         "/api/process/upload-and-translate",
         headers={"Authorization": f"Bearer {pro_token}"},
-        files={"file": ("doc_500p.pdf", b"%PDF-1.4 content", "application/pdf")},
+        files={"file": ("doc_300p.pdf", b"%PDF-1.4 content", "application/pdf")},
         data={"target_lang": "vi"},
     )
     assert res_500.status_code == 200
     assert res_500.json()["success"] is True
 
-    # Case 2: 501 pages rejected
-    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 501, "error": None})
+    # Case 2: 301 pages rejected
+    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 301, "error": None})
     res_501 = client.post(
         "/api/process/upload-and-translate",
         headers={"Authorization": f"Bearer {pro_token}"},
-        files={"file": ("doc_501p.pdf", b"%PDF-1.4 content", "application/pdf")},
+        files={"file": ("doc_301p.pdf", b"%PDF-1.4 content", "application/pdf")},
         data={"target_lang": "vi"},
     )
     assert res_501.status_code == 413
     msg = res_501.json()["message"]
-    assert "501 trang" in msg
-    assert "500 trang" in msg
+    assert "301 trang" in msg
+    assert "300 trang" in msg
     assert "PRO" in msg
 
 
 def test_sync_page_limit_admin_user_accepts_500_rejects_501(client, db_session, monkeypatch):
-    """PDFL-178.2: Admin user applies 500 pages limit (accepts 500, rejects 501)."""
+    """Admin user applies 1000 pages limit (accepts 1000, rejects 1001)."""
     _, admin_token = create_user_with_role(db_session, "admin_p178@example.com", UserRole.ADMIN)
     from app.api.process import pdf_service, translation_service
 
     monkeypatch.setattr(translation_service, "translate_text", lambda text, **kw: {
-        "translated_text": "Bản dịch Admin 500 trang.",
+        "translated_text": "Bản dịch Admin 1000 trang.",
         "engine_used": "mock",
     })
 
-    # Case 1: 500 pages accepted
-    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 500, "error": None})
+    # Case 1: 1000 pages accepted
+    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 1000, "error": None})
     monkeypatch.setattr(pdf_service, "is_scanned_pdf", lambda path, *a, **kw: False)
-    monkeypatch.setattr(pdf_service, "extract_text", lambda path, *a, **kw: "Văn bản Admin trang 1-500.")
+    monkeypatch.setattr(pdf_service, "extract_text", lambda path, *a, **kw: "Văn bản Admin trang 1-1000.")
 
     res_500 = client.post(
         "/api/process/upload-and-translate",
         headers={"Authorization": f"Bearer {admin_token}"},
-        files={"file": ("doc_admin_500p.pdf", b"%PDF-1.4 content", "application/pdf")},
+        files={"file": ("doc_admin_1000p.pdf", b"%PDF-1.4 content", "application/pdf")},
         data={"target_lang": "vi"},
     )
     assert res_500.status_code == 200
     assert res_500.json()["success"] is True
 
-    # Case 2: 501 pages rejected
-    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 501, "error": None})
+    # Case 2: 1001 pages rejected
+    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 1001, "error": None})
     res_501 = client.post(
         "/api/process/upload-and-translate",
         headers={"Authorization": f"Bearer {admin_token}"},
-        files={"file": ("doc_admin_501p.pdf", b"%PDF-1.4 content", "application/pdf")},
+        files={"file": ("doc_admin_1001p.pdf", b"%PDF-1.4 content", "application/pdf")},
         data={"target_lang": "vi"},
     )
     assert res_501.status_code == 413
     msg = res_501.json()["message"]
-    assert "501 trang" in msg
-    assert "500 trang" in msg
+    assert "1001 trang" in msg
+    assert "1000 trang" in msg
     assert "ADMIN" in msg
 
 
 def test_sync_page_limit_guest_user_accepts_100_rejects_101(client, monkeypatch):
-    """PDFL-178.2: Guest user applies 100 pages limit (accepts 100, rejects 101 with 413)."""
+    """Guest user applies 20 pages limit (accepts 20, rejects 21 with 413)."""
     from app.api.process import pdf_service, translation_service
 
     monkeypatch.setattr(translation_service, "translate_text", lambda text, **kw: {
-        "translated_text": "Bản dịch Guest 100 trang.",
+        "translated_text": "Bản dịch Guest 20 trang.",
         "engine_used": "mock",
     })
 
-    # Case 1: 100 pages accepted
-    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 100, "error": None})
+    # Case 1: 20 pages accepted
+    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 20, "error": None})
     monkeypatch.setattr(pdf_service, "is_scanned_pdf", lambda path, *a, **kw: False)
-    monkeypatch.setattr(pdf_service, "extract_text", lambda path, *a, **kw: "Văn bản Guest 100 trang.")
+    monkeypatch.setattr(pdf_service, "extract_text", lambda path, *a, **kw: "Văn bản Guest 20 trang.")
 
     res_100 = client.post(
         "/api/process/upload-and-translate",
-        files={"file": ("doc_guest_100p.pdf", b"%PDF-1.4 content", "application/pdf")},
+        files={"file": ("doc_guest_20p.pdf", b"%PDF-1.4 content", "application/pdf")},
         data={"target_lang": "vi"},
     )
     assert res_100.status_code == 200
     assert res_100.json()["success"] is True
 
-    # Case 2: 101 pages rejected with 413
-    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 101, "error": None})
+    # Case 2: 21 pages rejected with 413
+    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 21, "error": None})
     res_101 = client.post(
         "/api/process/upload-and-translate",
-        files={"file": ("doc_guest_101p.pdf", b"%PDF-1.4 content", "application/pdf")},
+        files={"file": ("doc_guest_21p.pdf", b"%PDF-1.4 content", "application/pdf")},
         data={"target_lang": "vi"},
     )
     assert res_101.status_code == 413
     msg = res_101.json()["message"]
-    assert "101 trang" in msg
-    assert "100 trang" in msg
+    assert "21 trang" in msg
+    assert "20 trang" in msg
     assert "Guest" in msg
 
 
 def test_sync_page_limit_does_not_call_ocr_or_translation_on_excess(client, db_session, monkeypatch):
-    """PDFL-178.2: Ensure OCR and Translation services are never invoked when page limit is exceeded."""
+    """Ensure OCR and Translation services are never invoked when page limit is exceeded."""
     _, free_token = create_user_with_role(db_session, "no_ocr_trans@example.com", UserRole.FREE)
     from app.api.process import ocr_service, pdf_service, translation_service
 
@@ -1009,144 +1011,144 @@ def test_sync_page_limit_does_not_call_ocr_or_translation_on_excess(client, db_s
     )
     assert res.status_code == 413
     assert "150 trang" in res.json()["message"]
-    assert "100 trang" in res.json()["message"]
+    assert "20 trang" in res.json()["message"]
 
 
 # ── 6. PDFL-178.3 Background Job Page Limit Enforcement Tests ─────────────────
 
 def test_job_page_limit_free_user_accepts_100_rejects_101(client, db_session, monkeypatch):
-    """PDFL-178.3: Free user job creation accepts 100 pages (202), rejects 101 pages (413)."""
+    """Free user job creation accepts 20 pages (202), rejects 21 pages (413)."""
     _, free_token = create_user_with_role(db_session, "free_job@example.com", UserRole.FREE)
     from app.api.process import pdf_service
     from app.services.job_service import job_manager
 
     initial_job_count = len(job_manager._jobs)
 
-    # Case 1: 100 pages accepted -> Job created (202)
-    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 100, "error": None})
+    # Case 1: 20 pages accepted -> Job created (202)
+    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 20, "error": None})
     res_100 = client.post(
         "/api/process/jobs",
         headers={"Authorization": f"Bearer {free_token}"},
-        files={"file": ("job_100p.pdf", b"%PDF-1.4 content", "application/pdf")},
+        files={"file": ("job_20p.pdf", b"%PDF-1.4 content", "application/pdf")},
         data={"target_lang": "vi"},
     )
     assert res_100.status_code == 202
     assert res_100.json()["success"] is True
     assert "job_id" in res_100.json()["data"]
 
-    # Case 2: 101 pages rejected -> 413, no Job created
+    # Case 2: 21 pages rejected -> 413, no Job created
     current_job_count = len(job_manager._jobs)
-    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 101, "error": None})
+    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 21, "error": None})
     res_101 = client.post(
         "/api/process/jobs",
         headers={"Authorization": f"Bearer {free_token}"},
-        files={"file": ("job_101p.pdf", b"%PDF-1.4 content", "application/pdf")},
+        files={"file": ("job_21p.pdf", b"%PDF-1.4 content", "application/pdf")},
         data={"target_lang": "vi"},
     )
     assert res_101.status_code == 413
     msg = res_101.json()["message"]
-    assert "101 trang" in msg
-    assert "100 trang" in msg
+    assert "21 trang" in msg
+    assert "20 trang" in msg
     assert "FREE" in msg
     # Verify no new job was created
     assert len(job_manager._jobs) == current_job_count
 
 
 def test_job_page_limit_pro_user_accepts_500_rejects_501(client, db_session, monkeypatch):
-    """PDFL-178.3: Pro user job creation accepts 500 pages (202), rejects 501 pages (413)."""
+    """Pro user job creation accepts 300 pages (202), rejects 301 pages (413)."""
     _, pro_token = create_user_with_role(db_session, "pro_job@example.com", UserRole.PRO)
     from app.api.process import pdf_service
     from app.services.job_service import job_manager
 
-    # Case 1: 500 pages accepted
-    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 500, "error": None})
+    # Case 1: 300 pages accepted
+    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 300, "error": None})
     res_500 = client.post(
         "/api/process/jobs",
         headers={"Authorization": f"Bearer {pro_token}"},
-        files={"file": ("job_500p.pdf", b"%PDF-1.4 content", "application/pdf")},
+        files={"file": ("job_300p.pdf", b"%PDF-1.4 content", "application/pdf")},
         data={"target_lang": "vi"},
     )
     assert res_500.status_code == 202
     assert res_500.json()["success"] is True
 
-    # Case 2: 501 pages rejected
+    # Case 2: 301 pages rejected
     current_job_count = len(job_manager._jobs)
-    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 501, "error": None})
+    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 301, "error": None})
     res_501 = client.post(
         "/api/process/jobs",
         headers={"Authorization": f"Bearer {pro_token}"},
-        files={"file": ("job_501p.pdf", b"%PDF-1.4 content", "application/pdf")},
+        files={"file": ("job_301p.pdf", b"%PDF-1.4 content", "application/pdf")},
         data={"target_lang": "vi"},
     )
     assert res_501.status_code == 413
     msg = res_501.json()["message"]
-    assert "501 trang" in msg
-    assert "500 trang" in msg
+    assert "301 trang" in msg
+    assert "300 trang" in msg
     assert "PRO" in msg
     assert len(job_manager._jobs) == current_job_count
 
 
 def test_job_page_limit_admin_user_accepts_500_rejects_501(client, db_session, monkeypatch):
-    """PDFL-178.3: Admin user job creation applies 500 pages limit (202 vs 413)."""
+    """Admin user job creation applies 1000 pages limit (202 vs 413)."""
     _, admin_token = create_user_with_role(db_session, "admin_job@example.com", UserRole.ADMIN)
     from app.api.process import pdf_service
     from app.services.job_service import job_manager
 
-    # Case 1: 500 pages accepted
-    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 500, "error": None})
+    # Case 1: 1000 pages accepted
+    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 1000, "error": None})
     res_500 = client.post(
         "/api/process/jobs",
         headers={"Authorization": f"Bearer {admin_token}"},
-        files={"file": ("job_admin_500p.pdf", b"%PDF-1.4 content", "application/pdf")},
+        files={"file": ("job_admin_1000p.pdf", b"%PDF-1.4 content", "application/pdf")},
         data={"target_lang": "vi"},
     )
     assert res_500.status_code == 202
     assert res_500.json()["success"] is True
 
-    # Case 2: 501 pages rejected
+    # Case 2: 1001 pages rejected
     current_job_count = len(job_manager._jobs)
-    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 501, "error": None})
+    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 1001, "error": None})
     res_501 = client.post(
         "/api/process/jobs",
         headers={"Authorization": f"Bearer {admin_token}"},
-        files={"file": ("job_admin_501p.pdf", b"%PDF-1.4 content", "application/pdf")},
+        files={"file": ("job_admin_1001p.pdf", b"%PDF-1.4 content", "application/pdf")},
         data={"target_lang": "vi"},
     )
     assert res_501.status_code == 413
     msg = res_501.json()["message"]
-    assert "501 trang" in msg
-    assert "500 trang" in msg
+    assert "1001 trang" in msg
+    assert "1000 trang" in msg
     assert "ADMIN" in msg
     assert len(job_manager._jobs) == current_job_count
 
 
 def test_job_page_limit_guest_user_accepts_100_rejects_101(client, monkeypatch):
-    """PDFL-178.3: Guest user job creation applies 100 pages limit (202 vs 413)."""
+    """Guest user job creation applies 20 pages limit (202 vs 413)."""
     from app.api.process import pdf_service
     from app.services.job_service import job_manager
 
-    # Case 1: 100 pages accepted
-    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 100, "error": None})
+    # Case 1: 20 pages accepted
+    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 20, "error": None})
     res_100 = client.post(
         "/api/process/jobs",
-        files={"file": ("job_guest_100p.pdf", b"%PDF-1.4 content", "application/pdf")},
+        files={"file": ("job_guest_20p.pdf", b"%PDF-1.4 content", "application/pdf")},
         data={"target_lang": "vi"},
     )
     assert res_100.status_code == 202
     assert res_100.json()["success"] is True
 
-    # Case 2: 101 pages rejected
+    # Case 2: 21 pages rejected
     current_job_count = len(job_manager._jobs)
-    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 101, "error": None})
+    monkeypatch.setattr(pdf_service, "validate_pdf", lambda path, *a, **kw: {"is_valid": True, "page_count": 21, "error": None})
     res_101 = client.post(
         "/api/process/jobs",
-        files={"file": ("job_guest_101p.pdf", b"%PDF-1.4 content", "application/pdf")},
+        files={"file": ("job_guest_21p.pdf", b"%PDF-1.4 content", "application/pdf")},
         data={"target_lang": "vi"},
     )
     assert res_101.status_code == 413
     msg = res_101.json()["message"]
-    assert "101 trang" in msg
-    assert "100 trang" in msg
+    assert "21 trang" in msg
+    assert "20 trang" in msg
     assert "Guest" in msg
     assert len(job_manager._jobs) == current_job_count
 

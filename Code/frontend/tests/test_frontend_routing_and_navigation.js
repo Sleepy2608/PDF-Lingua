@@ -116,7 +116,7 @@ runTest('Welcome CTAs: Main CTA buttons target index.html workspace directly', (
 
 runTest('Welcome CTAs: Pro tier buttons deep link to index.html#pricing', () => {
   assert.ok(/href="index\.html#pricing"[^>]*id="btnUpgradePro"|id="btnUpgradePro"[^>]*href="index\.html#pricing"/.test(welcomeHtml));
-  assert.ok(/href="index\.html#pricing"[^>]*id="btnUpgradeProYearlyPlan"|id="btnUpgradeProYearlyPlan"[^>]*href="index\.html#pricing"/.test(welcomeHtml));
+  assert.ok(/href="index\.html#pricing"[^>]*id="btnUpgradeUltra"|id="btnUpgradeUltra"[^>]*href="index\.html#pricing"/.test(welcomeHtml));
 });
 
 runTest('Welcome In-Page Anchors: All navigation hash targets exist in HTML', () => {
