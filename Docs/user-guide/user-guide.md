@@ -111,8 +111,9 @@ flowchart LR
 
 > [!WARNING]
 > - Hệ thống **chỉ chấp nhận định dạng `.pdf`**. Các tệp ảnh (.png, .jpg) hoặc tài liệu văn bản (.docx, .txt) tải trực tiếp vào đây sẽ bị từ chối với thông báo cảnh báo màu đỏ.
-> - Tài khoản **Miễn phí (Free / Guest)**: Dung lượng tệp tối đa **20 MB**, số trang tối đa **100 trang**.
-> - Tài khoản **Nâng cao (Pro)**: Dung lượng tệp tối đa **100 MB**, số trang tối đa **500 trang**.
+> - Tài khoản **Miễn phí (Free / Guest)**: Dung lượng tệp tối đa **10 MB**, số trang tối đa **20 trang**.
+> - Tài khoản **Pro**: Dung lượng tệp tối đa **100 MB**, số trang tối đa **300 trang**.
+> - Tài khoản **Ultra**: Dung lượng tệp tối đa **300 MB**, số trang tối đa **1000 trang**.
 
 ---
 
@@ -198,20 +199,19 @@ Sau khi hoàn tất việc đọc và biên dịch tài liệu, bạn có thể 
 
 ## 5. Hạn Mức Sử Dụng Theo Phân Tầng Tài Khoản
 
-| Tiêu Chí / Tính Năng | Khách Vãng Lai (Guest) | Tài Khoản Miễn Phí (Free) | Tài Khoản Nâng Cao (Pro) |
-|---|:---:|:---:|:---:|
-| **Yêu cầu đăng nhập** | Không | Bắt buộc | Bắt buộc |
-| **Giá dịch vụ** | Miễn phí | Miễn phí | 49.000đ/tháng hoặc 399.000đ/năm |
-| **Dung lượng tối đa mỗi tệp** | **20 MB** | **20 MB** | **100 MB** |
-| **Giới hạn số trang tối đa** | 100 trang | 100 trang | **500 trang** |
-| **Trích xuất văn bản số** | ✅ Hỗ trợ | ✅ Hỗ trợ | ✅ Hỗ trợ |
-| **Nhận dạng OCR PDF scan** | ✅ Hỗ trợ | ✅ Hỗ trợ | ✅ Ưu tiên tốc độ cao |
-| **Dịch thuật đa ngôn ngữ** | ✅ Không giới hạn | ✅ Không giới hạn | ✅ Không giới hạn |
-| **Định dạng tải xuống bản dịch** | TXT, PDF | TXT, PDF | **TXT, PDF, Word (.docx)** |
-| **Trợ lý hỏi đáp AI Copilot** | ❌ Không hỗ trợ | ❌ **Không có** | ✅ **15 câu / ngày** |
-| **Tóm tắt văn bản AI Summary** | ❌ Không hỗ trợ | ✅ Cơ bản | ✅ **Chuyên sâu & Thuật ngữ** |
-| **Kho lưu trữ tài liệu cá nhân** | ❌ Không lưu | 5 tệp gần nhất | **Không giới hạn** |
-| **Huy hiệu nhận diện tài khoản** | Không có huy hiệu | **Không có huy hiệu** | **Huy hiệu VIP** |
+| Tiêu Chí / Tính Năng | Khách Vãng Lai (Guest) | Tài Khoản Miễn Phí (Free) | Tài Khoản Pro | Tài Khoản Ultra |
+|---|:---:|:---:|:---:|:---:|
+| **Yêu cầu đăng nhập** | Không | Bắt buộc | Bắt buộc | Bắt buộc |
+| **Giá dịch vụ** | Miễn phí | Miễn phí | 39.000đ/tháng hoặc 350.000đ/năm | 99.000đ/tháng hoặc 900.000đ/năm |
+| **Dung lượng tối đa mỗi tệp** | **10 MB** | **10 MB** | **100 MB** | **300 MB** |
+| **Giới hạn số trang tối đa** | 20 trang | 20 trang | **300 trang** | **1000 trang** |
+| **Xử lý hàng loạt (Batch)** | 1 tệp/lượt | 1 tệp/lượt | **5 tệp/lượt** | **20 tệp/lượt** |
+| **Trích xuất & Dịch song ngữ** | ✅ Hỗ trợ | ✅ Hỗ trợ | ✅ Hỗ trợ | ✅ Hỗ trợ |
+| **Định dạng tải xuống bản dịch** | TXT, PDF | TXT, PDF | **TXT, PDF, Word (.docx)** | **TXT, PDF, Word (.docx)** |
+| **Trợ lý hỏi đáp AI Copilot** | ❌ Không hỗ trợ | ❌ **Không có** | ✅ **15 câu / ngày** | ✅ **50 câu / ngày** |
+| **Tóm tắt văn bản AI Summary** | ❌ Không hỗ trợ | ❌ Không hỗ trợ | ✅ Theo tài liệu | ✅ **Theo chương + Deep RAG** |
+| **Kho lưu trữ tài liệu cá nhân** | ❌ Không lưu | 3 tệp (50 MB / 7 ngày) | 50 tệp (2 GB) | **Không giới hạn (10 GB)** |
+| **Huy hiệu nhận diện tài khoản** | Không có huy hiệu | Pill Free | **Huy hiệu Pro VIP** | **Huy hiệu Ultra VIP** |
 
 ---
 
