@@ -8,10 +8,10 @@
 | **Tên dự án (VN)** | Nền tảng Dịch thuật PDF Học thuật & Trợ lý Nghiên cứu AI |
 | **Loại tài liệu** | Master Documentation Index & Thesis Mapping |
 | **Viết tắt** | PDF-Lingua |
-| **Phiên bản tài liệu** | 1.3 |
+| **Phiên bản tài liệu** | 1.4 |
 | **Website trực tuyến (Live Demo)** | [https://pdflingua.vercel.app](https://pdflingua.vercel.app) |
 | **Ngày tạo** | 15/09/2026 |
-| **Ngày chỉnh sửa lần cuối** | 24/11/2026 |
+| **Ngày chỉnh sửa lần cuối** | 02/12/2026 |
 | **Trạng thái** | Hoàn thành (Release) |
 
 ---
@@ -27,12 +27,12 @@ Bảng điều hướng tổng hợp toàn bộ các tài liệu kỹ thuật, k
 | **03** | **Sơ Đồ Tri Thức Mã Nguồn** | [`Docs/codebase-knowledge-graph/README.md`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/codebase-knowledge-graph/README.md) | Mạng tri thức tương tác 2D/3D (4.063 nodes, 9.412 edges) và báo cáo kiểm định kiến trúc, God Nodes hệ thống. |
 | **04** | **Thuật Toán & AI** | [`Docs/ai-design/pdf-processing-and-ai-pipeline.md`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/ai-design/pdf-processing-and-ai-pipeline.md) | Cơ chế Hybrid Fast Path (Digital vs Scanned), Smart Layout luồng đọc 2 cột, Smart Chunking và Tóm tắt Map-Reduce. |
 | **05** | **Đặc Tả Yêu Cầu (SRS)**| [`Docs/software-requirement-specification/srs-specification.md`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/software-requirement-specification/srs-specification.md) | Đặc tả 11 yêu cầu chức năng (FR), 4 yêu cầu phi chức năng (NFR), ma trận phân quyền tác nhân (Guest, Free, Pro, Admin). |
-| **06** | **Kiểm Thử & CI/CD** | [`Docs/testing-documents/test-plan-and-results.md`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/testing-documents/test-plan-and-results.md) | Báo cáo kết quả 10 test suites Frontend, kiểm thử Backend, ma trận an toàn bảo mật và tự động hóa GitHub Actions. |
+| **06** | **Kiểm Thử & CI/CD** | [`Docs/testing-documents/README.md`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/testing-documents/README.md) | Ma trận kiểm thử chi tiết 32 Test Cases (`TC1`-`TC32`) và tệp `TestCase-PDF-Lingua.xlsx` kèm kiểm thử tự động CI/CD. |
 | **07** | **Hướng Dẫn Cài Đặt** | [`Docs/installation-guide/setup-and-installation.md`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/installation-guide/setup-and-installation.md) | Hướng dẫn cài Tesseract OCR tiếng Việt, cấu hình biến môi trường `.env`, khởi chạy một chạm qua `run.bat` và khắc phục sự cố. |
 | **08** | **Luồng Nghiệp Vụ** | [`Docs/workflows/business-workflows.md`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/workflows/business-workflows.md) | Sequence Diagrams chi tiết luồng bóc tách dịch thuật PDF, thanh toán nâng cấp Pro qua VietQR Napas247 / SePay Webhook. |
 | **09** | **Hướng Dẫn Sử Dụng** | [`Docs/user-guide/user-guide.md`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/user-guide/user-guide.md) | Cẩm nang thao tác dành cho người dùng cuối: dịch thuật song ngữ, hỏi đáp Copilot, tóm tắt và tải bản dịch. |
 | **10** | **Mô Tả Use Case** | [`Docs/use-case/pdf-lingua-use-case-overview.md`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/use-case/pdf-lingua-use-case-overview.md) | Sơ đồ Use case tổng quát, mô tả phạm vi tác nhân và hành vi tương tác hệ thống. |
-| **11** | **Bảng Giá & Gói Cước** | [`Docs/pricing-plans/pricing-plans.md`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/pricing-plans/pricing-plans.md) | Quy định chi tiết quyền lợi gói Miễn Phí (0đ) và Gói Chuyên Nghiệp (49.000đ/tháng, 399.000đ/năm). |
+| **11** | **Bảng Giá & Gói Cước** | [`Docs/pricing-plans/pricing-plans.md`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/pricing-plans/pricing-plans.md) | Quy định chi tiết quyền lợi 3 phân hạng: Free (0đ), Pro (39.000đ/tháng, 350.000đ/năm) và Ultra (99.000đ/tháng, 900.000đ/năm). |
 | **12** | **Tệp PDF Kiểm Thử** | [`Docs/test-examples/README.md`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/test-examples/README.md) | Danh mục 5 tệp PDF thực tế đánh giá các trường hợp biên: đa ngôn ngữ, ký hiệu code, tiền tệ và bảng chữ cái tiếng Việt. |
 | **13** | **Quy Chuẩn Màu Sắc** | [`Docs/color-theme/pdf-lingua-color-theme.md`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/color-theme/pdf-lingua-color-theme.md) | Hệ thống bảng màu chuẩn, mã màu Hex/RGBA và quy chuẩn tương phản giao diện UI/UX. |
 | **14** | **Phân Tích An Toàn Bảo Mật** | [`Docs/security-and-threat-modeling/security-analysis.md`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/security-and-threat-modeling/security-analysis.md) | Mô hình đe dọa STRIDE, phòng chống IDOR (404), PDF Bombs (magic bytes), Prompt Injection và xác thực Webhook SePay. |
@@ -55,7 +55,7 @@ flowchart TD
     C2["Chương 2: Phân Tích Yêu Cầu Phần Mềm"] --> D2["srs-specification.md & use-case-tong-quat.png"]
     C3["Chương 3: Thiết Kế Hệ Thống & CSDL"] --> D3["system-architecture.md & business-workflows.md"]
     C4["Chương 4: Thuật Toán Lõi & Tích Hợp AI"] --> D4["pdf-processing-and-ai-pipeline.md"]
-    C5["Chương 5: Hiện Thực Hóa & Kiểm Thử"] --> D5["test-plan-and-results.md & test-examples/"]
+    C5["Chương 5: Hiện Thực Hóa & Kiểm Thử"] --> D5["testing-documents/README.md & test-examples/"]
     C6["Chương 6: Hướng Dẫn Vận Hành & Kết Luận"] --> D6["setup-and-installation.md & user-guide.md"]
 ```
 
