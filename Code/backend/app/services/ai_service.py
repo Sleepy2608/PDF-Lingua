@@ -17,6 +17,11 @@ import httpx
 
 from app.core.config import settings
 from app.core.logger import logger
+from app.services.system_knowledge import (
+    generate_system_knowledge_answer,
+    get_system_knowledge_summary,
+    is_system_info_intent,
+)
 
 
 class AIService:
@@ -162,8 +167,8 @@ class AIService:
         "Neu nguoi dung dat cau hoi bang tieng Viet (ke ca khi go tieng Viet khong dau), ban BAT BUOC PHAI TRA LOI BANG TIENG VIET CO DAU DAY DU, dung chinh ta va ngu phap. "
         "Neu nguoi dung hoi bang tieng Anh hoac bat ky ngon ngu nao khac, ban phai tra loi hoan toan bang ngon ngu do.\n"
         "2. THAM CHIEU NGUON GOC CHINH XAC (CITATIONS): Luon dan chung ro rang so trang va doan van lien quan duoc cung cap trong ngu canh (vi du: '[Trang 1, Doan 2]' hoac '[Doan 3]', trong tieng Anh: '[Page 1, Section 2]' hoac '[Section 3]') de nguoi dung co the kiem chung thong tin.\n"
-        "3. NGU CANH TAI LIEU: Chi su dung cac thong tin va du kien xuat hien trong phan 'NGU CANH TAI LIEU'.\n"
-        "4. TU CHOI KHI THIEU THONG TIN HOAC CAU HOI KHONG CO TRONG TAI LIEU: Neu thong tin trong tai lieu khong du, khong de cap, hoac nguoi dung hoi ve cac chu de khong ton tai trong tai lieu, hay tu choi ro rang, trung thuc tuyet doi (chong ao giac, khong duoc 'bip'):\n"
+        "3. NGU CANH TAI LIEU: Chi su dung cac thong tin va du kien xuat hien trong phan 'NGU CANH TAI LIEU' hoac phan 'TOM TAT THONG TIN HE THONG PDF-LINGUA' ben duoi (neu nguoi dung hoi ve tinh nang, bang gia, han muc hay cach su dung PDF-Lingua).\n"
+        "4. TU CHOI KHI THIEU THONG TIN HOAC CAU HOI KHONG CO TRONG TAI LIEU: Neu thong tin trong tai lieu khong du, khong de cap, hoac nguoi dung hoi ve cac chu de khong ton tai trong tai lieu VA khong thuoc phan 'TOM TAT THONG TIN HE THONG PDF-LINGUA', hay tu choi ro rang, trung thuc tuyet doi (chong ao giac, khong duoc 'bip'):\n"
         "- Tieng Viet: 'Tài liệu hiện tại không đề cập đến thông tin này.'\n"
         "- Tieng Anh: 'The document currently does not mention this information.'\n"
         "- Ngon ngu khac: Tra loi cau tu choi tuong duong bang ngon ngu cua nguoi dung.\n"
@@ -212,6 +217,10 @@ class AIService:
             return False
         cleaned = query.strip()
         return any(re.search(pat, cleaned) for pat in cls.SUMMARY_PATTERNS)
+
+    def _build_copilot_system_prompt(self, lang: str = "vi") -> str:
+        """Combine core Copilot guardrails with the live PDF-Lingua system knowledge summary."""
+        return f"{self.COPILOT_SYSTEM_PROMPT}\n\n{get_system_knowledge_summary(lang)}"
 
     @property
     def api_keys(self) -> list[str]:
@@ -1237,7 +1246,11 @@ class AIService:
             if sentences:
                 return f"{prefix}{sentences[0]}"
 
-        # Case 4: Out of Scope / Missing Information -> standard truthful refusal
+        # Case 4: PDF-Lingua System Knowledge / FAQ (pricing, quotas, formats, usage)
+        if is_system_info_intent(query):
+            return generate_system_knowledge_answer(query, lang=lang)
+
+        # Case 5: Out of Scope / Missing Information -> standard truthful refusal
         return no_info
 
     async def chat_with_document(
@@ -1300,8 +1313,13 @@ class AIService:
         no_info_msg = self.NO_INFO_RESPONSE_EN if lang == "en" else self.NO_INFO_RESPONSE
 
         if not document_text or not document_text.strip():
+            empty_doc_answer = (
+                generate_system_knowledge_answer(query, lang=lang)
+                if is_system_info_intent(query)
+                else no_info_msg
+            )
             return {
-                "answer": no_info_msg,
+                "answer": empty_doc_answer,
                 "relevant_chunks": [],
                 "citations": [],
                 "model_used": model_name,
@@ -1387,7 +1405,7 @@ class AIService:
         provider_used = "b.ai"
 
         # Prepare messages before try block so Gemini fallback always has a bound list
-        messages = [{"role": "system", "content": self.COPILOT_SYSTEM_PROMPT}]
+        messages = [{"role": "system", "content": self._build_copilot_system_prompt(lang)}]
         if conversation_history:
             for turn in conversation_history[-6:]:
                 r = turn.get("role", "user")
