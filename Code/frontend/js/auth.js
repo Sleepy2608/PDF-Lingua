@@ -23,7 +23,11 @@
     if (!url || typeof url !== 'string') return '';
     const trimmed = url.trim();
     if (!trimmed) return '';
-    if (trimmed.startsWith('blob:') || trimmed.startsWith('data:') || /^https?:\/\//i.test(trimmed)) {
+    if (/^(javascript|vbscript):/i.test(trimmed)) return '';
+    if (/^data:/i.test(trimmed)) {
+      return /^data:image\/(png|jpeg|jpg|webp|gif)[;,]/i.test(trimmed) ? trimmed : '';
+    }
+    if (trimmed.startsWith('blob:') || /^https?:\/\//i.test(trimmed)) {
       return trimmed;
     }
     const base = (typeof API_BASE_URL === 'string' && API_BASE_URL)
@@ -1185,9 +1189,13 @@
    * Escape HTML to prevent XSS when injecting user data into alert messages
    */
   function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.appendChild(document.createTextNode(text));
-    return div.innerHTML;
+    if (text === null || text === undefined) return '';
+    return String(text)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   // ── Session & Auth State Management ──
@@ -1342,7 +1350,8 @@
       if (userAvatarEl) {
         const initial = (user.full_name ? user.full_name.trim().charAt(0) : (user.email ? user.email.trim().charAt(0) : 'U')).toUpperCase() || 'U';
         if (user.avatar_url) {
-          userAvatarEl.innerHTML = `<img src="${resolveAvatarUrl(user.avatar_url)}" alt="Avatar" class="header-user-avatar-img">`;
+          const safeHeaderAvatarSrc = escapeHtml(resolveAvatarUrl(user.avatar_url));
+          userAvatarEl.innerHTML = `<img src="${safeHeaderAvatarSrc}" alt="Avatar" class="header-user-avatar-img">`;
           const avatarImg = userAvatarEl.querySelector ? userAvatarEl.querySelector('img') : null;
           if (avatarImg) {
             const handleHeaderImgError = () => {
