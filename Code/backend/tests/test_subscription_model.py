@@ -50,13 +50,15 @@ def in_memory_db():
 
 
 def test_seed_pricing_plans_creates_monthly_and_yearly_tiers(in_memory_db):
-    """Verify seed_pricing_plans populates pro_monthly (49k) and pro_yearly (399k) accurately."""
+    """Verify seed_pricing_plans populates pro_monthly, pro_yearly, ultra_monthly, and ultra_yearly accurately."""
     plans = seed_pricing_plans(in_memory_db)
 
-    assert len(plans) == 2
+    assert len(plans) == 4
     plans_by_code = {p.code: p for p in plans}
     assert "pro_monthly" in plans_by_code
     assert "pro_yearly" in plans_by_code
+    assert "ultra_monthly" in plans_by_code
+    assert "ultra_yearly" in plans_by_code
 
     monthly = plans_by_code["pro_monthly"]
     assert monthly.name == "Gói Pro Hàng Tháng"
@@ -66,7 +68,7 @@ def test_seed_pricing_plans_creates_monthly_and_yearly_tiers(in_memory_db):
     assert monthly.discount_percent == 0
     assert monthly.duration_days == 30
     assert monthly.max_file_size_mb == 100
-    assert monthly.max_ocr_pages == 500
+    assert monthly.max_ocr_pages == 300
     assert monthly.is_active is True
     assert len(monthly.features) >= 5
     assert "<PricingPlan id=" in repr(monthly)
@@ -79,9 +81,20 @@ def test_seed_pricing_plans_creates_monthly_and_yearly_tiers(in_memory_db):
     assert yearly.discount_percent == 25
     assert yearly.duration_days == 365
     assert yearly.max_file_size_mb == 100
-    assert yearly.max_ocr_pages == 500
+    assert yearly.max_ocr_pages == 300
     assert yearly.is_active is True
     assert len(yearly.features) == len(monthly.features)
+
+    ultra_monthly = plans_by_code["ultra_monthly"]
+    assert ultra_monthly.price_vnd == 99000
+    assert ultra_monthly.max_file_size_mb == 300
+    assert ultra_monthly.max_ocr_pages == 1000
+
+    ultra_yearly = plans_by_code["ultra_yearly"]
+    assert ultra_yearly.price_vnd == 900000
+    assert ultra_yearly.discount_percent == 24
+    assert ultra_yearly.max_file_size_mb == 300
+    assert ultra_yearly.max_ocr_pages == 1000
 
 
 def test_seed_pricing_plans_is_idempotent_and_restores_canonical_values(in_memory_db):
@@ -96,7 +109,7 @@ def test_seed_pricing_plans_is_idempotent_and_restores_canonical_values(in_memor
     seed_pricing_plans(in_memory_db)
 
     all_plans = in_memory_db.query(PricingPlan).all()
-    assert len(all_plans) == 2
+    assert len(all_plans) == 4
 
     refreshed_monthly = in_memory_db.query(PricingPlan).filter_by(code="pro_monthly").first()
     assert refreshed_monthly.price_vnd == 39000
