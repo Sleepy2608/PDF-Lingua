@@ -615,3 +615,81 @@ def test_background_job_fallback_when_hybrid_mock_omits_pages(isolated_db_and_st
     assert len(final_job.result["pages"]) == 1
     assert final_job.result["pages"][0]["page_number"] == 1
     assert final_job.result["pages"][0]["translated_text"] == "[LEGACY] Flat extracted text without pages key."
+
+
+def test_translate_pages_reports_partial_and_failed_status_on_fallback_raw():
+    """PDFL-154 Subtask 2: translate_pages must surface partial/failed instead of silent completed."""
+    svc = TranslationService(chunk_delay_seconds=0)
+
+    def mixed_translate(text, target_lang="vi", source_lang="auto", **kwargs):
+        if "Page 1" in text:
+            return {
+                "translated_text": "[VI] Page 1",
+                "source_lang": source_lang,
+                "target_lang": target_lang,
+                "chunk_count": 1,
+                "failed_chunk_count": 0,
+                "engine_used": "google",
+                "status": "completed",
+            }
+        if "Page 2" in text:
+            return {
+                "translated_text": "[VI] Part 1. Raw Part 2.",
+                "source_lang": source_lang,
+                "target_lang": target_lang,
+                "chunk_count": 2,
+                "failed_chunk_count": 1,
+                "engine_used": "fallback_raw, google",
+                "status": "partial",
+            }
+        return {
+            "translated_text": text,
+            "source_lang": source_lang,
+            "target_lang": target_lang,
+            "chunk_count": 1,
+            "failed_chunk_count": 1,
+            "engine_used": "fallback_raw",
+            "status": "failed",
+        }
+
+    with patch.object(svc, "translate_text", side_effect=mixed_translate):
+        res = svc.translate_pages(
+            [
+                {"page": 1, "text": "Page 1 ok.", "is_ocr_used": False, "is_blank": False},
+                {"page": 2, "text": "Page 2 partial.", "is_ocr_used": False, "is_blank": False},
+                {"page": 3, "text": "Page 3 failed.", "is_ocr_used": False, "is_blank": False},
+                {"page": 4, "text": "", "is_ocr_used": False, "is_blank": True},
+            ],
+            target_lang="zh",
+        )
+
+    assert res["target_lang"] == "zh-CN"
+    assert res["status"] == "partial"
+    assert res["failed_pages"] == [2, 3]
+    assert [p["status"] for p in res["pages"]] == ["completed", "partial", "failed", "blank"]
+    assert all(p["target_lang"] == "zh-CN" for p in res["pages"])
+
+    # When every non-blank page fails completely -> overall status is failed
+    def all_failed_translate(text, target_lang="vi", source_lang="auto", **kwargs):
+        return {
+            "translated_text": text,
+            "source_lang": source_lang,
+            "target_lang": target_lang,
+            "chunk_count": 1,
+            "failed_chunk_count": 1,
+            "engine_used": "fallback_raw",
+            "status": "failed",
+        }
+
+    with patch.object(svc, "translate_text", side_effect=all_failed_translate):
+        res_all_fail = svc.translate_pages(
+            [
+                {"page": 1, "text": "Page 1 failed.", "is_ocr_used": False, "is_blank": False},
+                {"page": 2, "text": "Page 2 failed.", "is_ocr_used": False, "is_blank": False},
+            ],
+            target_lang="vi",
+        )
+
+    assert res_all_fail["status"] == "failed"
+    assert res_all_fail["failed_pages"] == [1, 2]
+    assert all(p["status"] == "failed" for p in res_all_fail["pages"])

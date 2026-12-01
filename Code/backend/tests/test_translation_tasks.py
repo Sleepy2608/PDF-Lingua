@@ -245,3 +245,68 @@ def test_pdfl_118_chunk_text_preserves_paragraph_script_isolation():
     assert chunks[1] == "こんにちは世界"
     assert chunks[2] == "Đoạn tiếng Việt số hai."
 
+
+# ---------------------------------------------------------------------------
+# PDFL-154 Subtask 2: Hard-split chunking, paragraph boundaries & lang aliases
+# ---------------------------------------------------------------------------
+def test_pdfl_154_chunk_text_hard_splits_long_single_newline_and_unpunctuated_text():
+    service = TranslationService()
+    assert service.DEFAULT_MAX_CHARS == 1500
+
+    # 1. PDF-like long single-newline block (> 10,000 chars, no blank lines)
+    lines = [f"Line {i:03d}: Detailed content extracted from PDF without blank lines." for i in range(1, 180)]
+    pdf_style_text = "\n".join(lines)
+    chunks = service.chunk_text(pdf_style_text)
+    assert len(chunks) > 5
+    assert all(len(c) <= service.DEFAULT_MAX_CHARS for c in chunks)
+    joined = "\n".join(chunks)
+    assert "Line 001:" in joined and "Line 179:" in joined
+    assert joined.find("Line 001:") < joined.find("Line 090:") < joined.find("Line 179:")
+
+    # 2. Oversized sentence without sentence-ending punctuation (> 3,000 chars)
+    words = [f"word{i:04d}" for i in range(500)]
+    no_punct_para = " ".join(words)
+    word_chunks = service.chunk_text(no_punct_para, max_chars=200)
+    assert len(word_chunks) > 10
+    assert all(len(c) <= 200 for c in word_chunks)
+    reconstructed = " ".join(word_chunks)
+    assert reconstructed == no_punct_para
+
+    # 3. Single continuous token longer than max_chars (hard character split)
+    giant_token = "A" * 520
+    hard_chunks = service.chunk_text(giant_token, max_chars=150)
+    assert len(hard_chunks) == 4
+    assert all(len(c) <= 150 for c in hard_chunks)
+    assert "".join(hard_chunks) == giant_token
+
+
+def test_pdfl_154_translate_text_preserves_paragraph_boundaries_without_extra_blank_lines():
+    service = TranslationService(chunk_delay_seconds=0)
+    long_para_sentences = [f"Sentence number {i} inside paragraph one." for i in range(1, 8)]
+    para1 = " ".join(long_para_sentences)
+    para2 = "Short second paragraph."
+    full_text = f"{para1}\n\n{para2}"
+
+    with patch.object(service, "translate_chunk", side_effect=lambda c, target_lang, source_lang="auto": (c, "google")):
+        res = service.translate_text(full_text, target_lang="vi", max_chars=90)
+
+    assert res["status"] == "completed"
+    assert res["chunk_count"] > 2
+    paragraphs = res["translated_text"].split("\n\n")
+    # Paragraph 1 split across chunks must NOT be broken by "\n\n"; only 2 paragraphs total
+    assert len(paragraphs) == 2
+    assert paragraphs[0] == para1
+    assert paragraphs[1] == para2
+
+
+def test_pdfl_154_normalize_lang_code_handles_zh_aliases_consistently():
+    service = TranslationService()
+    for alias in ("zh", "ZH", "zh-cn", "zh_CN", "zh-Hans"):
+        assert service.normalize_lang_code(alias) == "zh-CN"
+        assert service.normalize_lang_code(alias, provider="google") == "zh-CN"
+        assert service.normalize_lang_code(alias, provider="mymemory") == "zh-CN"
+
+    assert service.normalize_lang_code("zh-tw") == "zh-TW"
+    assert service.normalize_lang_code("vi-VN") == "vi"
+    assert service.normalize_lang_code("en", provider="mymemory") == "en-US"
+
