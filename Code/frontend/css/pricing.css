@@ -3937,60 +3937,60 @@
 }
 
 .pricing-card-ultra {
-  border: 1.5px solid #C7D2FE;
+  border: 1.5px solid #BFDBFE;
   background-color: #FFFFFF;
-  box-shadow: 0 4px 14px -2px rgba(79, 70, 229, 0.06);
+  box-shadow: 0 4px 14px -2px rgba(37, 99, 235, 0.06);
 }
 
 .pricing-card-ultra:hover {
   transform: translateY(-2px);
-  border-color: #4F46E5;
-  box-shadow: 0 12px 24px -8px rgba(79, 70, 229, 0.14);
+  border-color: #2563EB;
+  box-shadow: 0 12px 24px -8px rgba(37, 99, 235, 0.14);
 }
 
 .pricing-card-ultra .pricing-price-amount {
-  color: #4F46E5;
+  color: #2563EB;
 }
 
 .pricing-tier-pill-ultra {
-  background-color: #EEF2FF;
-  border-color: #C7D2FE;
-  color: #4338CA;
+  background-color: #EFF6FF;
+  border-color: #BFDBFE;
+  color: #1D4ED8;
   font-weight: 700;
 }
 
 .pricing-card-ultra .pricing-quota-box {
-  background-color: #EEF2FF;
-  border-color: #C7D2FE;
+  background-color: #EFF6FF;
+  border-color: #BFDBFE;
 }
 
 .pricing-card-ultra .pricing-quota-value {
-  color: #4338CA;
+  color: #1E40AF;
 }
 
 .pricing-card-ultra .pricing-feature-icon {
-  background-color: #EEF2FF;
-  color: #4F46E5;
+  background-color: #EFF6FF;
+  color: #2563EB;
 }
 
 .btn-ultra-cta {
-  background: linear-gradient(135deg, #4F46E5 0%, #2563EB 100%);
+  background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
   color: #FFFFFF;
   border: none;
-  box-shadow: 0 4px 14px 0 rgba(79, 70, 229, 0.25);
+  box-shadow: 0 4px 14px 0 rgba(37, 99, 235, 0.25);
 }
 
 .btn-ultra-cta:hover {
-  background: linear-gradient(135deg, #4338CA 0%, #1D4ED8 100%);
+  background: linear-gradient(135deg, #1D4ED8 0%, #1E40AF 100%);
   color: #FFFFFF;
-  box-shadow: 0 6px 20px 0 rgba(79, 70, 229, 0.35);
+  box-shadow: 0 6px 20px 0 rgba(37, 99, 235, 0.35);
   transform: translateY(-1px);
 }
 
 .pricing-spec-Badge.spec-ultra {
-  background-color: #EEF2FF;
-  border-color: #C7D2FE;
-  color: #4338CA;
+  background-color: #EFF6FF;
+  border-color: #BFDBFE;
+  color: #1D4ED8;
 }
 
 [data-theme="dark"] .billing-toggle-wrap {
@@ -4020,28 +4020,28 @@
 
 [data-theme="dark"] .pricing-card-ultra {
   background-color: #1e293b;
-  border-color: rgba(99, 102, 241, 0.45);
+  border-color: rgba(59, 130, 246, 0.45);
   color: #f8fafc;
 }
 
 [data-theme="dark"] .pricing-card-ultra:hover {
-  border-color: #6366f1;
-  box-shadow: 0 12px 28px -6px rgba(79, 70, 229, 0.25), 0 4px 10px -2px rgba(0, 0, 0, 0.3);
+  border-color: #3b82f6;
+  box-shadow: 0 12px 28px -6px rgba(37, 99, 235, 0.25), 0 4px 10px -2px rgba(0, 0, 0, 0.3);
 }
 
 [data-theme="dark"] .pricing-card-ultra .pricing-price-amount {
-  color: #a5b4fc;
+  color: #93c5fd;
 }
 
 [data-theme="dark"] .pricing-tier-pill-ultra {
-  background-color: rgba(79, 70, 229, 0.16);
-  border-color: rgba(99, 102, 241, 0.45);
-  color: #c7d2fe;
+  background-color: rgba(37, 99, 235, 0.16);
+  border-color: rgba(59, 130, 246, 0.45);
+  color: #bfdbfe;
 }
 
 [data-theme="dark"] .pricing-card-ultra .pricing-quota-box {
-  background-color: rgba(79, 70, 229, 0.14);
-  border-color: rgba(99, 102, 241, 0.35);
+  background-color: rgba(37, 99, 235, 0.14);
+  border-color: rgba(59, 130, 246, 0.35);
 }
 
 [data-theme="dark"] .pricing-card-ultra .pricing-quota-label {
@@ -4049,29 +4049,29 @@
 }
 
 [data-theme="dark"] .pricing-card-ultra .pricing-quota-value {
-  color: #c7d2fe;
+  color: #bfdbfe;
 }
 
 [data-theme="dark"] .pricing-card-ultra .pricing-feature-icon {
-  background-color: rgba(79, 70, 229, 0.18);
-  color: #a5b4fc;
+  background-color: rgba(37, 99, 235, 0.18);
+  color: #60a5fa;
 }
 
 [data-theme="dark"] .btn-ultra-cta {
-  background: linear-gradient(135deg, #4f46e5 0%, #2563eb 100%);
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
   border: none;
   color: #ffffff;
 }
 
 [data-theme="dark"] .btn-ultra-cta:hover {
-  background: linear-gradient(135deg, #4338ca 0%, #1d4ed8 100%);
+  background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
   color: #ffffff;
 }
 
 [data-theme="dark"] .pricing-spec-Badge.spec-ultra {
-  background-color: rgba(79, 70, 229, 0.16);
-  border-color: rgba(99, 102, 241, 0.35);
-  color: #c7d2fe;
+  background-color: rgba(37, 99, 235, 0.16);
+  border-color: rgba(59, 130, 246, 0.35);
+  color: #bfdbfe;
 }
 
 /* Checkout Modal, Invoice Modal, Billing History & Quota Controls (Dark Mode) */

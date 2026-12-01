@@ -4582,11 +4582,11 @@ body.dark-mode #registerModal .modal-footer-text a {
 
 [data-theme="dark"] .welcome-pricing-card.pricing-card-ultra {
   background-color: #1E293B;
-  border-color: rgba(99, 102, 241, 0.45);
+  border-color: rgba(59, 130, 246, 0.45);
 }
 
 [data-theme="dark"] .welcome-pricing-card.pricing-card-ultra:hover {
-  border-color: #6366F1;
+  border-color: #3B82F6;
 }
 
 /* Welcome Legal Modal Contact Tab, Team Cards & Feedback Form (Dark Mode) */
