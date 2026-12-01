@@ -3239,6 +3239,12 @@ body.dark-mode #registerModal .modal-footer-text a {
   border-color: #FDE68A;
 }
 
+.user-cell-avatar.role-avatar-ultra {
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border-color: #BFDBFE;
+}
+
 .user-cell-avatar.role-avatar-free {
   background: #F1F5F9;
   color: #475569;
@@ -3321,10 +3327,35 @@ body.dark-mode #registerModal .modal-footer-text a {
   border: 1px solid #FDE68A;
 }
 
+.role-badge.ultra {
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border: 1px solid #BFDBFE;
+}
+
+[data-theme="dark"] .role-badge.ultra {
+  background: rgba(37, 99, 235, 0.16);
+  color: #BFDBFE;
+  border-color: rgba(59, 130, 246, 0.4);
+}
+
 .role-badge.admin {
   background: #FFF1F0;
   color: #C9201C;
   border: 1px solid #FECACA;
+}
+
+.sidebar-user-role-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.sidebar-role-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 /* Status Pills */

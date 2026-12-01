@@ -348,7 +348,10 @@
                     </div>
                     <div class="sidebar-user-info">
                         <div class="sidebar-user-name" id="sidebarUserName" data-i18n="role_guest">Khách</div>
-                        <div class="sidebar-user-sub" id="sidebarUserRole" style="display: none;"></div>
+                        <div class="sidebar-user-role-row">
+                            <span class="sidebar-role-icon" id="sidebarUserRoleIcon" style="display: none;" aria-hidden="true"></span>
+                            <div class="sidebar-user-sub" id="sidebarUserRole" style="display: none;"></div>
+                        </div>
                     </div>
                     <div class="sidebar-profile-more" id="btnSidebarMore" title="Tùy chọn"
                         data-i18n-attr="title:sidebar_more_options">
@@ -2972,10 +2975,8 @@
                                     <div class="quota-header-left">
                                         <div class="quota-title-badge-wrap">
                                             <span class="badge-pro-vip" id="badgeProVip">
-                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                                                    <polygon
-                                                        points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2">
-                                                    </polygon>
+                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                                    <path d="M13.5 2L4.5 13.5H11.5L10.5 22L19.5 10.5H12.5L13.5 2Z"></path>
                                                 </svg>
                                                 <span data-i18n="quota_badge_pro_vip">PRO VIP</span>
                                             </span>
