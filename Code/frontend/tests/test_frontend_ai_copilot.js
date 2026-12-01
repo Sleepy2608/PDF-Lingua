@@ -295,6 +295,49 @@ runTest('Pro VIP user clicking #btnAiCopilot opens the sliding drawer', () => {
   elements.btnAiCopilot.click();
   assert.strictEqual(elements.aiCopilotDrawer.style.display, 'flex');
   assert(elements.aiCopilotDrawer.classList.contains('open'));
+  assert.strictEqual(elements.copilotQuotaBadge.textContent, '15/15 cau hoi');
+});
+
+runTest('Ultra VIP user clicking #btnAiCopilot opens drawer with 50/50 quota and no Pro modal', () => {
+  const { elements } = createMockEnvironment('ultra', 'valid_ultra_jwt');
+  elements.btnAiCopilot.click();
+  assert.strictEqual(elements.aiCopilotDrawer.style.display, 'flex');
+  assert(elements.aiCopilotDrawer.classList.contains('open'));
+  assert.strictEqual(elements.aiProModal.style.display, 'none');
+  assert.strictEqual(elements.copilotQuotaBadge.textContent, '50/50 cau hoi');
+});
+
+runTest('Ultra VIP user updates #copilotQuotaBadge to /50 and handles 50/day quota exceeded', async () => {
+  const { context, elements } = createMockEnvironment('ultra', 'valid_ultra_jwt');
+
+  context.fetch = async () => ({
+    status: 200,
+    ok: true,
+    json: async () => ({
+      success: true,
+      data: {
+        answer: 'Cau tra loi Ultra.',
+        daily_questions_remaining: 49,
+      },
+    }),
+  });
+
+  await context.window.pdfLinguaCopilot.sendQuery('Kiem tra han ngach Ultra');
+  assert.strictEqual(elements.copilotQuotaBadge.textContent, '49/50 cau hoi');
+
+  context.fetch = async () => ({
+    status: 403,
+    ok: false,
+    json: async () => ({
+      success: false,
+      error_code: 'DAILY_QUOTA_EXCEEDED',
+      details: { daily_limit: 50 },
+    }),
+  });
+
+  await context.window.pdfLinguaCopilot.sendQuery('Cau hoi vuot 50');
+  const lastChild = elements.copilotMessagesList.children[elements.copilotMessagesList.children.length - 1];
+  assert(lastChild.innerHTML.includes('han ngach 50 cau hoi/ngay cho goi Ultra'), 'Expected Ultra 50/day quota notice');
 });
 
 // 4. Message Dispatch and Typing Indicator

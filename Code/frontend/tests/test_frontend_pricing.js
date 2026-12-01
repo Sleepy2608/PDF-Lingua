@@ -739,6 +739,94 @@ async function main() {
     assert.strictEqual(env.elements.btnSelectFreePlan.textContent, 'Gói hiện tại của bạn');
   });
 
+  await runTest('Ultra Payment Sync: handlePaymentCompleted sets ultra role, is_ultra=true, 300 MB / 1,000 pages', () => {
+    const env = createPricingTestEnv({
+      pdfl_token: 'mock-jwt-free',
+      pdfl_user: JSON.stringify({ id: 20, email: 'ultra@test.com', role: 'free' }),
+    });
+
+    env.sandbox.window.PDFLinguaCheckout.handlePaymentCompleted({
+      transaction_code: 'SUB-20-88888-U',
+      plan_code: 'ultra_yearly',
+      plan_name: 'Gói Ultra Hàng Năm',
+      amount_vnd: 900000,
+      user_role: 'ultra',
+      subscription: {
+        plan_code: 'ultra_yearly',
+        plan_name: 'Gói Ultra Hàng Năm',
+        billing_cycle: 'yearly',
+        status: 'active',
+        days_remaining: 365,
+        auto_renew: true,
+        expires_at: '2027-06-09T00:00:00Z',
+      },
+    });
+
+    const subData = env.sandbox.window.PDFLinguaPricing.getMySubscriptionData();
+    assert.strictEqual(subData.current_role, 'ultra');
+    assert.strictEqual(subData.is_pro, true);
+    assert.strictEqual(subData.is_ultra, true);
+    assert.strictEqual(subData.max_file_size_mb, 300);
+    assert.strictEqual(subData.max_ocr_pages, 1000);
+    assert.strictEqual(JSON.parse(env.store.pdfl_user).role, 'ultra');
+    assert.ok(env.elements.pricingActiveBannerTitle.textContent.includes('Ultra'));
+  });
+
+  await runTest('Ultra Role Sync: fetchMySubscription heals stale stored role without duplicate fetch and blocks upsell modals', async () => {
+    let subFetches = 0;
+    const customFetch = async (url) => {
+      if (url.includes('/api/pricing/my-subscription')) {
+        subFetches++;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            data: {
+              current_role: 'ULTRA',
+              is_pro: true,
+              is_ultra: true,
+              max_file_size_mb: 300,
+              max_ocr_pages: 1000,
+              active_subscription: {
+                plan_code: 'ultra_yearly',
+                plan_name: 'Gói Ultra Hàng Năm',
+                billing_cycle: 'yearly',
+                status: 'active',
+                days_remaining: 365,
+                auto_renew: true,
+                expires_at: '2027-06-09T00:00:00Z',
+              },
+            },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ success: true, data: {} }) };
+    };
+
+    const env = createPricingTestEnv(
+      {
+        pdfl_token: 'mock-jwt-stale',
+        pdfl_user: JSON.stringify({ id: 21, email: 'stale@test.com', role: 'pro' }),
+      },
+      customFetch
+    );
+
+    subFetches = 0;
+    const data = await env.sandbox.window.PDFLinguaPricing.fetchMySubscription();
+    assert.strictEqual(subFetches, 1, 'Expected exactly 1 subscription fetch with no recursion');
+    assert.strictEqual(data.current_role, 'ultra');
+    assert.strictEqual(data.is_ultra, true);
+    assert.strictEqual(JSON.parse(env.store.pdfl_user).role, 'ultra');
+
+    // Ultra user must NOT open Free-tier quota modal or dropzone pricing redirect
+    env.elements.pricingSection.style.display = 'none';
+    env.sandbox.window.PDFLinguaPricing.openQuotaExceededModal('Test');
+    assert.strictEqual(env.elements.quotaExceededModal.hasAttribute('hidden'), true);
+    env.elements.dropzoneLimitText.click();
+    assert.strictEqual(env.elements.pricingSection.style.display, 'none');
+  });
+
   console.log('\n================================================================');
   console.log(`SUMMARY: ${passedTests}/${totalTests} tests passed (${totalTests - passedTests} failed).`);
   console.log('================================================================');

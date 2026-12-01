@@ -253,6 +253,67 @@ async function test(name, fn) {
     assert.strictEqual(limits.maxOcrPages, 500);
   });
 
+  await test('Limits Resolution: Ultra user gets 300MB & 1,000 OCR pages', () => {
+    const env = createTestEnvironment();
+    const limits = env.context.window.pdfLinguaUpload.getCurrentUserLimits({ role: 'ultra' });
+    assert.strictEqual(limits.role, 'ultra');
+    assert.strictEqual(limits.maxFileSizeMb, 300);
+    assert.strictEqual(limits.maxFileSizeBytes, 300 * 1024 * 1024);
+    assert.strictEqual(limits.maxPages, 1000);
+    assert.strictEqual(limits.maxOcrPages, 1000);
+  });
+
+  await test('Upload Validation: Ultra user accepts 250MB PDF and rejects > 300MB PDF', () => {
+    const env = createTestEnvironment();
+    env.storage.setItem('pdfl_user', JSON.stringify({ id: 'ultra-1', role: 'ultra' }));
+    env.fireDomReady();
+
+    const fileInput = env.elements.pdfFileInput;
+    const validUltraFile = {
+      name: 'ultra_250mb.pdf',
+      type: 'application/pdf',
+      size: 250 * 1024 * 1024,
+    };
+    fileInput.files = [validUltraFile];
+    fileInput.trigger('change', { target: { files: [validUltraFile] } });
+    assert.strictEqual(env.context.window.pdfLinguaUpload.getSelectedFile(), validUltraFile);
+
+    const oversizedUltraFile = {
+      name: 'ultra_305mb.pdf',
+      type: 'application/pdf',
+      size: 305 * 1024 * 1024,
+    };
+    env.context.window.pdfLinguaUpload.resetFileSelection();
+    fileInput.files = [oversizedUltraFile];
+    fileInput.trigger('change', { target: { files: [oversizedUltraFile] } });
+    assert.strictEqual(env.context.window.pdfLinguaUpload.getSelectedFile(), null);
+  });
+
+  await test('Dynamic UI: Dropzone displays ULTRA badge with 300 MB / 1.000 trang (VI) and 1,000 pages (EN)', () => {
+    const env = createTestEnvironment();
+    let currentLang = 'vi';
+    env.context.window.i18n = {
+      getLanguage: () => currentLang,
+      t: (k) => (k === 'role_ultra' ? (currentLang === 'en' ? 'Ultra VIP' : 'Người dùng Ultra') : k),
+    };
+    env.fireDomReady();
+
+    const banner = env.elements.dropzoneLimitText;
+    const ultraUser = { id: 'u1', role: 'ultra', full_name: 'Ultra User' };
+    env.storage.setItem('pdfl_user', JSON.stringify(ultraUser));
+    env.context.window.pdfLinguaAuth.updateHeaderAuthState(ultraUser);
+    assert(banner.innerHTML.includes('role-ultra'));
+    assert(banner.innerHTML.includes('300 MB'));
+    assert(banner.innerHTML.includes('1.000 trang'));
+    assert(!banner.innerHTML.includes('Nâng cấp Pro'));
+
+    currentLang = 'en';
+    env.document.dispatchEvent(new env.context.CustomEvent('languageChanged'));
+    assert(banner.innerHTML.includes('role-ultra'));
+    assert(banner.innerHTML.includes('300 MB'));
+    assert(banner.innerHTML.includes('1,000 pages'));
+  });
+
   await test('Limits Resolution: Unknown or tampered role safely defaults to safe 20MB limits', () => {
     const env = createTestEnvironment();
     const limits = env.context.window.pdfLinguaUpload.getCurrentUserLimits({ role: 'superuser_hacker' });
