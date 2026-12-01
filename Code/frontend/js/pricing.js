@@ -695,9 +695,12 @@
     const btnAccountUpgradePro = document.getElementById('btnAccountUpgradePro');
     const dropzoneLimitText = document.getElementById('dropzoneLimitText');
 
-    const effectiveRole =
+    const rawEffectiveRole =
       (subData && subData.current_role) ||
-      (user && user.role ? String(user.role).toLowerCase() : null);
+      (user && user.role ? user.role : null);
+    const effectiveRole = rawEffectiveRole
+      ? String(rawEffectiveRole).trim().toLowerCase()
+      : null;
     const activeSub = subData ? subData.active_subscription : null;
 
     const isEn = isEnLanguage();
@@ -757,7 +760,10 @@
     }
 
     if (effectiveRole === 'pro' || effectiveRole === 'ultra' || effectiveRole === 'admin') {
-      const isUltraOrAdmin = effectiveRole === 'ultra' || effectiveRole === 'admin';
+      const isUltraOrAdmin =
+        effectiveRole === 'ultra' ||
+        effectiveRole === 'admin' ||
+        Boolean(subData && subData.is_ultra);
       if (btnAccountUpgradePro) btnAccountUpgradePro.style.display = 'none';
       if (dropzoneLimitText && dropzoneLimitText.classList) {
         dropzoneLimitText.classList.remove('dropzone-upgrade-clickable');
@@ -827,8 +833,17 @@
         const tierDisplayLabel = isUltraOrAdmin ? 'Ultra' : 'Pro';
 
         renderQuotaUsageDashboard(qState, {
-          plan_name: activeSub.plan_name || (currentCycle === 'yearly' ? 'Gói Pro Hàng Năm' : 'Gói Pro Hàng Tháng'),
-          plan_code: activeSub.plan_code || (currentCycle === 'yearly' ? 'pro_yearly' : 'pro_monthly'),
+          current_role: effectiveRole,
+          plan_name:
+            activeSub.plan_name ||
+            (isUltraOrAdmin
+              ? (currentCycle === 'yearly' ? 'Gói Ultra Hàng Năm' : 'Gói Ultra Hàng Tháng')
+              : (currentCycle === 'yearly' ? 'Gói Pro Hàng Năm' : 'Gói Pro Hàng Tháng')),
+          plan_code:
+            activeSub.plan_code ||
+            (isUltraOrAdmin
+              ? (currentCycle === 'yearly' ? 'ultra_yearly' : 'ultra_monthly')
+              : (currentCycle === 'yearly' ? 'pro_yearly' : 'pro_monthly')),
           days_remaining: days,
           started_at: activeSub.started_at || null,
           expires_at: activeSub.expires_at || null,
@@ -870,6 +885,13 @@
         const aiLimit = isUltraOrAdmin ? 50 : 15;
         const tierLabel = isUltraOrAdmin ? 'Ultra' : 'Pro';
         renderQuotaUsageDashboard('pro', {
+          current_role: effectiveRole,
+          plan_name: isUltraOrAdmin
+            ? (currentCycle === 'yearly' ? 'Gói Ultra Hàng Năm' : 'Gói Ultra Hàng Tháng')
+            : (currentCycle === 'yearly' ? 'Gói Pro Hàng Năm' : 'Gói Pro Hàng Tháng'),
+          plan_code: isUltraOrAdmin
+            ? (currentCycle === 'yearly' ? 'ultra_yearly' : 'ultra_monthly')
+            : (currentCycle === 'yearly' ? 'pro_yearly' : 'pro_monthly'),
           ocr: {
             limit: maxOcr,
             note: `Tối đa ${maxOcr} trang OCR / tài liệu theo gói ${tierLabel}`,
@@ -1082,12 +1104,126 @@
   let subscriptionLoading = false;
   let subscriptionError = null;
   let pricingEventsBound = false;
+  let isSyncingRoleFromSubscription = false;
+
+  function resolveSubscriptionProfileByRole(rawRole) {
+    const normalizedRole = rawRole ? String(rawRole).trim().toLowerCase() : 'free';
+    const isUltra = normalizedRole === 'ultra' || normalizedRole === 'admin';
+    const isPro = normalizedRole === 'pro' || isUltra;
+    const maxFileSizeMb = isUltra ? 300 : (isPro ? 100 : 10);
+    const maxOcrPages = isUltra ? 1000 : (isPro ? 300 : 20);
+    return {
+      role: normalizedRole,
+      isPro,
+      isUltra,
+      maxFileSizeMb,
+      maxOcrPages,
+    };
+  }
+
+  function normalizeSubscriptionPayload(rawSubData) {
+    if (!rawSubData || typeof rawSubData !== 'object') return null;
+    const activePlanCode =
+      rawSubData.active_subscription && rawSubData.active_subscription.plan_code
+        ? String(rawSubData.active_subscription.plan_code).trim().toLowerCase()
+        : '';
+    let normalizedRole = rawSubData.current_role
+      ? String(rawSubData.current_role).trim().toLowerCase()
+      : '';
+    if (!normalizedRole) {
+      if (rawSubData.is_ultra || activePlanCode.startsWith('ultra')) {
+        normalizedRole = 'ultra';
+      } else if (rawSubData.is_pro || activePlanCode.startsWith('pro')) {
+        normalizedRole = 'pro';
+      } else {
+        normalizedRole = 'free';
+      }
+    }
+    const profile = resolveSubscriptionProfileByRole(normalizedRole);
+    const isUltra =
+      typeof rawSubData.is_ultra === 'boolean'
+        ? (rawSubData.is_ultra || profile.isUltra)
+        : profile.isUltra;
+    const isPro =
+      typeof rawSubData.is_pro === 'boolean'
+        ? (rawSubData.is_pro || isUltra || profile.isPro)
+        : (isUltra || profile.isPro);
+    const maxFileSizeMb =
+      typeof rawSubData.max_file_size_mb === 'number'
+        ? rawSubData.max_file_size_mb
+        : profile.maxFileSizeMb;
+    const maxOcrPages =
+      typeof rawSubData.max_ocr_pages === 'number'
+        ? rawSubData.max_ocr_pages
+        : profile.maxOcrPages;
+
+    return Object.assign({}, rawSubData, {
+      current_role: profile.role,
+      is_pro: isPro,
+      is_ultra: isUltra,
+      max_file_size_mb: maxFileSizeMb,
+      max_ocr_pages: maxOcrPages,
+    });
+  }
+
+  function syncStoredUserFromSubscription(subData) {
+    const storedUser = getStoredUser();
+    const token = getStoredToken();
+    if (!subData || !subData.current_role || !storedUser || !token) {
+      return storedUser;
+    }
+
+    const subRole = String(subData.current_role).trim().toLowerCase();
+    const storedRole = String(storedUser.role || '').trim().toLowerCase();
+    if (!subRole || storedRole === subRole) {
+      return storedUser;
+    }
+
+    const syncedUser = Object.assign({}, storedUser, { role: subRole });
+    isSyncingRoleFromSubscription = true;
+    try {
+      if (
+        typeof window !== 'undefined' &&
+        window.pdfLinguaAuth &&
+        typeof window.pdfLinguaAuth.setStoredSession === 'function'
+      ) {
+        window.pdfLinguaAuth.setStoredSession(token, syncedUser);
+      } else {
+        try {
+          localStorage.setItem('pdfl_user', JSON.stringify(syncedUser));
+        } catch (_e) {}
+        try {
+          sessionStorage.setItem('pdfl_user', JSON.stringify(syncedUser));
+        } catch (_e) {}
+      }
+
+      if (
+        typeof window !== 'undefined' &&
+        window.pdfLinguaAuth &&
+        typeof window.pdfLinguaAuth.updateHeaderAuthState === 'function'
+      ) {
+        window.pdfLinguaAuth.updateHeaderAuthState(syncedUser);
+      } else if (
+        typeof window !== 'undefined' &&
+        typeof window.dispatchEvent === 'function' &&
+        typeof CustomEvent === 'function'
+      ) {
+        window.dispatchEvent(
+          new CustomEvent('pdfl:auth-change', { detail: { user: syncedUser } })
+        );
+      }
+    } finally {
+      isSyncingRoleFromSubscription = false;
+    }
+    return syncedUser;
+  }
 
   function bindGlobalSyncEvents() {
     if (pricingEventsBound || typeof window === 'undefined') return;
     pricingEventsBound = true;
 
     window.addEventListener('pdfl:auth-change', (e) => {
+      if (isSyncingRoleFromSubscription) return;
       const user = e && e.detail ? e.detail.user : null;
       if (!user) {
         mySubscriptionData = null;
@@ -1171,8 +1307,9 @@
       }
 
       if (body && body.success && body.data) {
-        mySubscriptionData = body.data;
-        renderUserSubscriptionState(getStoredUser(), mySubscriptionData);
+        mySubscriptionData = normalizeSubscriptionPayload(body.data);
+        const syncedUser = syncStoredUserFromSubscription(mySubscriptionData);
+        renderUserSubscriptionState(syncedUser || getStoredUser(), mySubscriptionData);
         return mySubscriptionData;
       } else {
         subscriptionError = (body && body.message) ? body.message : 'Dữ liệu phản hồi không hợp lệ.';
@@ -1922,14 +2059,31 @@
       currentTransaction.payment_status = 'completed';
     }
 
-    const updatedRole = (txData && txData.user_role) || 'pro';
     const subInfo = txData ? txData.subscription : null;
+    const planCode = String(
+      (txData && txData.plan_code) ||
+      (subInfo && subInfo.plan_code) ||
+      (currentTransaction && currentTransaction.plan_code) ||
+      ''
+    ).trim().toLowerCase();
+    const isUltraPlan = planCode.startsWith('ultra');
+    const isYearlyPlan =
+      planCode.endsWith('_yearly') ||
+      (subInfo && String(subInfo.billing_cycle || '').trim().toLowerCase() === 'yearly');
+
+    const rawUpdatedRole =
+      txData && txData.user_role
+        ? String(txData.user_role).trim().toLowerCase()
+        : (isUltraPlan ? 'ultra' : 'pro');
 
     // 1. Update stored user session & broadcast role upgrade across Header, Sidebar, Account & Upload
     const currentUser = getStoredUser() || {};
     const token = getStoredToken();
+    const currentRoleLower = String(currentUser.role || '').trim().toLowerCase();
+    const finalRole = currentRoleLower === 'admin' ? 'admin' : rawUpdatedRole;
+    const resolvedProfile = resolveSubscriptionProfileByRole(finalRole);
     const upgradedUser = Object.assign({}, currentUser, {
-      role: currentUser.role === 'admin' ? 'admin' : updatedRole,
+      role: resolvedProfile.role,
     });
 
     if (
@@ -1942,6 +2096,9 @@
     } else {
       try {
         localStorage.setItem('pdfl_user', JSON.stringify(upgradedUser));
+      } catch (_e) {}
+      try {
+        sessionStorage.setItem('pdfl_user', JSON.stringify(upgradedUser));
       } catch (_e) {}
     }
 
@@ -1969,12 +2126,13 @@
       window.pdfLinguaAuth.renderAccountDetails(upgradedUser);
     }
 
-    // 2. Update subscription banner & CTA states on Pricing page
+    // 2. Update subscription banner & CTA states on Pricing page with accurate tier limits
     mySubscriptionData = {
-      current_role: upgradedUser.role,
-      is_pro: true,
-      max_file_size_mb: 100,
-      max_ocr_pages: 500,
+      current_role: resolvedProfile.role,
+      is_pro: resolvedProfile.isPro,
+      is_ultra: resolvedProfile.isUltra,
+      max_file_size_mb: resolvedProfile.maxFileSizeMb,
+      max_ocr_pages: resolvedProfile.maxOcrPages,
       active_subscription: subInfo || null,
     };
     renderUserSubscriptionState(upgradedUser, mySubscriptionData);
@@ -1985,10 +2143,13 @@
     const receiptAmountEl = document.getElementById('checkoutSuccessAmount');
     const receiptExpEl = document.getElementById('checkoutSuccessExpiresAt');
 
+    const defaultAmountVnd = isUltraPlan
+      ? (isYearlyPlan ? 900000 : 99000)
+      : (isYearlyPlan ? 350000 : 39000);
     const amountVnd =
       (txData && txData.amount_vnd) ||
       (currentTransaction && currentTransaction.amount_vnd) ||
-      39000;
+      defaultAmountVnd;
 
     if (receiptCodeEl) {
       receiptCodeEl.textContent =
@@ -2001,7 +2162,7 @@
         (txData && txData.plan_name) ||
         (subInfo && subInfo.plan_name) ||
         (currentTransaction && currentTransaction.plan_name) ||
-        'Gói Pro VIP';
+        (resolvedProfile.isUltra ? 'Gói Ultra VIP' : 'Gói Pro VIP');
     }
     if (receiptAmountEl) {
       receiptAmountEl.textContent = `${Number(amountVnd)
@@ -2012,16 +2173,16 @@
       const expStr =
         subInfo && subInfo.expires_at
           ? formatShortDate(subInfo.expires_at)
-          : computeEstimatedExpiryDate(
-              txData && txData.plan_code === 'pro_yearly' ? 365 : 30
-            );
+          : computeEstimatedExpiryDate(isYearlyPlan ? 365 : 30);
       receiptExpEl.textContent = expStr;
     }
 
     setCheckoutViewState('success');
     triggerCheckoutConfetti();
     notifyUser(
-      t('toast_checkout_success', 'Chúc mừng! Tài khoản của bạn đã nâng cấp lên Gói Pro VIP thành công.'),
+      resolvedProfile.isUltra
+        ? t('toast_checkout_success_ultra', 'Chúc mừng! Tài khoản của bạn đã nâng cấp lên Gói Ultra VIP thành công.')
+        : t('toast_checkout_success', 'Chúc mừng! Tài khoản của bạn đã nâng cấp lên Gói Pro VIP thành công.'),
       'success'
     );
   }

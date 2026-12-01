@@ -1259,11 +1259,15 @@
 
   function setStoredSession(token, user) {
     inMemoryToken = token;
+    const normalizedRole =
+      user && typeof user.role === 'string'
+        ? user.role.trim().toLowerCase()
+        : (user ? user.role : undefined);
     inMemoryUser = user ? {
       id: user.id,
       email: user.email,
       full_name: user.full_name,
-      role: user.role,
+      role: normalizedRole,
       avatar_url: user.avatar_url !== undefined ? user.avatar_url : null,
     } : null;
 

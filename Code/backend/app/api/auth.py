@@ -34,6 +34,7 @@ from app.schemas.user import (
 )
 from app.services.auth_service import AuthService
 from app.services.storage_service import StorageService
+from app.services.subscription_service import SubscriptionService
 
 router = APIRouter()
 storage_service = StorageService()
@@ -107,6 +108,7 @@ def login(
     Raises 401 INVALID_CREDENTIALS for invalid email/password, or 403 ACCOUNT_INACTIVE for inactive accounts.
     """
     user = AuthService.authenticate_user(db=db, user_in=credentials)
+    SubscriptionService.sync_user_role_from_subscription(db=db, user=user)
     user_id = user.id
     user_response = UserResponse.model_validate(user)
     _record_access_log(db=db, user_id=user_id, request=request, action="login")
@@ -131,12 +133,14 @@ def login(
 )
 def get_me(
     current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ) -> ApiResponse[UserResponse]:
     """
     Get current user information.
     Requires a valid Bearer access token.
     Returns 200 OK and UserResponse without password or password hash.
     """
+    SubscriptionService.sync_user_role_from_subscription(db=db, user=current_user)
     return ApiResponse(
         success=True,
         message="Lấy thông tin tài khoản thành công.",

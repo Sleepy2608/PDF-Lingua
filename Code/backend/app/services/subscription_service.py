@@ -261,21 +261,62 @@ class SubscriptionService:
         return None
 
     @staticmethod
-    def get_user_subscription(db: Session, user: User) -> MySubscriptionResponse:
-        """Retrieve current role, quota limits, and active subscription for `user`."""
-        active_sub = SubscriptionService.get_active_subscription_record(db, user.id)
+    def sync_user_role_from_subscription(
+        db: Session,
+        user: User,
+        active_sub: Optional[Subscription] = None,
+    ) -> Optional[Subscription]:
+        """
+        Ensure `user.role` is synchronized with their active subscription state:
+        - Expires overdue subscriptions (which downgrades expired Pro/Ultra back to Free).
+        - If the user has an active non-expired Ultra subscription while their persisted role
+          is still Free or Pro (non-admin), elevates `user.role` to `UserRole.ULTRA`.
+        - If the user has an active non-expired Pro subscription while their persisted role
+          is still Free (non-admin), elevates `user.role` to `UserRole.PRO`.
+        - Never alters `UserRole.ADMIN` or manually granted roles without subscription records.
+        """
+        if active_sub is None:
+            active_sub = SubscriptionService.get_active_subscription_record(db, user.id)
         db.refresh(user)
 
-        role_val = user.role.value if isinstance(user.role, UserRole) else str(user.role).lower()
+        if active_sub is not None and active_sub.plan is not None:
+            current_role = (
+                user.role
+                if isinstance(user.role, UserRole)
+                else UserRole(str(user.role).strip().lower())
+            )
+            if current_role != UserRole.ADMIN:
+                plan_code = (active_sub.plan.code or "").strip().lower()
+                if plan_code.startswith("ultra") and current_role != UserRole.ULTRA:
+                    user.role = UserRole.ULTRA
+                    db.commit()
+                    db.refresh(user)
+                elif plan_code.startswith("pro") and current_role == UserRole.FREE:
+                    user.role = UserRole.PRO
+                    db.commit()
+                    db.refresh(user)
+
+        return active_sub
+
+    @staticmethod
+    def get_user_subscription(db: Session, user: User) -> MySubscriptionResponse:
+        """Retrieve current role, quota limits, and active subscription for `user`."""
+        active_sub = SubscriptionService.sync_user_role_from_subscription(db, user)
+
+        role_val = user.role.value if isinstance(user.role, UserRole) else str(user.role).strip().lower()
         is_ultra = role_val in (UserRole.ULTRA.value, UserRole.ADMIN.value)
         is_pro = role_val in (UserRole.PRO.value, UserRole.ULTRA.value, UserRole.ADMIN.value)
 
         if is_ultra:
-            max_file_mb = active_sub.plan.max_file_size_mb if (active_sub and active_sub.plan) else settings.MAX_UPLOAD_SIZE_ULTRA_MB
-            max_pages = active_sub.plan.max_ocr_pages if (active_sub and active_sub.plan) else settings.MAX_PAGES_ULTRA
+            plan_file_mb = active_sub.plan.max_file_size_mb if (active_sub and active_sub.plan) else 0
+            plan_pages = active_sub.plan.max_ocr_pages if (active_sub and active_sub.plan) else 0
+            max_file_mb = max(plan_file_mb, settings.MAX_UPLOAD_SIZE_ULTRA_MB)
+            max_pages = max(plan_pages, settings.MAX_PAGES_ULTRA)
         elif is_pro:
-            max_file_mb = active_sub.plan.max_file_size_mb if (active_sub and active_sub.plan) else settings.MAX_UPLOAD_SIZE_PRO_MB
-            max_pages = active_sub.plan.max_ocr_pages if (active_sub and active_sub.plan) else settings.MAX_PAGES_PRO
+            plan_file_mb = active_sub.plan.max_file_size_mb if (active_sub and active_sub.plan) else 0
+            plan_pages = active_sub.plan.max_ocr_pages if (active_sub and active_sub.plan) else 0
+            max_file_mb = max(plan_file_mb, settings.MAX_UPLOAD_SIZE_PRO_MB)
+            max_pages = max(plan_pages, settings.MAX_PAGES_PRO)
         else:
             max_file_mb = settings.MAX_UPLOAD_SIZE_FREE_MB
             max_pages = settings.MAX_PAGES_FREE
