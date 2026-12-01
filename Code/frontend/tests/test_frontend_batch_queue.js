@@ -779,7 +779,7 @@ runTest('8.5: End-to-end DOM: Custom range for file A is preserved when non-sele
 });
 
 // ============================================================================
-// SUITE 9: PDFL-156 Subtask 3 — Upload & Queue Mutation Guards While Locked
+// SUITE 9: PDFL-156 Subtask 3 - Upload & Queue Mutation Guards While Locked
 // ============================================================================
 console.log('\n[Suite 9] PDFL-156 Subtask 3: Upload & Queue Mutation Guards');
 

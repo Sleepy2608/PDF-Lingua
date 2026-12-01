@@ -1218,7 +1218,7 @@ async function runAllTests() {
     assert.strictEqual(lock.isLocked(), false);
   });
 
-  await test('PDFL-156.2: Staged lock — before job_id modal cannot be minimized/closed; after job_id minimize works while single lock remains', async () => {
+  await test('PDFL-156.2: Staged lock - before job_id modal cannot be minimized/closed; after job_id minimize works while single lock remains', async () => {
     const env = createTestEnvironment();
     env.fireDomReady();
     const lock = env.context.window.pdfLinguaUploadLock;

@@ -704,7 +704,7 @@ runAsyncTest('7.4: downloadBatchZip with format=docx blocks Free user and shows 
 });
 
 // ============================================================================
-// SUITE 8: PDFL-156 Subtask 3 — Upload Page Lock Integration (Batch Queue)
+// SUITE 8: PDFL-156 Subtask 3 - Upload Page Lock Integration (Batch Queue)
 // ============================================================================
 console.log('\n[Suite 8] PDFL-156 Subtask 3: Upload Page Lock Integration');
 
