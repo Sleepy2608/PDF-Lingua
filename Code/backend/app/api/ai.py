@@ -12,6 +12,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.dependencies import get_current_user, get_db
 from app.core.exceptions import AppException, BadRequestException, ForbiddenException, NotFoundException
 from app.core.logger import logger
@@ -53,11 +54,11 @@ async def summarize_document(
     - Max text limit (100,000 characters).
     - Automatic ProcessingHistory audit logging for tracked documents.
     """
-    # 1. Enforce Pro role requirement
+    # 1. Enforce Pro / Ultra / Admin role requirement
     user_role = current_user.role
     is_pro_or_admin = (
-        user_role in (UserRole.PRO, UserRole.ADMIN)
-        or (isinstance(user_role, str) and user_role.lower() in ("pro", "admin"))
+        user_role in (UserRole.PRO, UserRole.ULTRA, UserRole.ADMIN)
+        or (isinstance(user_role, str) and user_role.lower() in ("pro", "ultra", "admin"))
     )
 
     if not is_pro_or_admin:
@@ -190,11 +191,11 @@ async def chat_copilot(
     - Anti-hallucination guardrails.
     - ProcessingHistory audit logging with ActionType.CHAT.
     """
-    # 1. Enforce Pro role requirement
+    # 1. Enforce Pro / Ultra / Admin role requirement
     user_role = current_user.role
     is_pro_or_admin = (
-        user_role in (UserRole.PRO, UserRole.ADMIN)
-        or (isinstance(user_role, str) and user_role.lower() in ("pro", "admin"))
+        user_role in (UserRole.PRO, UserRole.ULTRA, UserRole.ADMIN)
+        or (isinstance(user_role, str) and user_role.lower() in ("pro", "ultra", "admin"))
     )
 
     if not is_pro_or_admin:
@@ -211,12 +212,16 @@ async def chat_copilot(
         user_role == UserRole.ADMIN
         or (isinstance(user_role, str) and user_role.lower() == "admin")
     )
+    is_ultra = (
+        user_role == UserRole.ULTRA
+        or (isinstance(user_role, str) and user_role.lower() == "ultra")
+    )
 
-    # 2. Daily question quota check (15 questions/day for Pro)
+    # 2. Daily question quota check (15 questions/day for Pro, 50 questions/day for Ultra)
     today_start = datetime.now(timezone.utc).replace(
         hour=0, minute=0, second=0, microsecond=0
     )
-    daily_limit = 15
+    daily_limit = settings.AI_COPILOT_DAILY_LIMIT_ULTRA if is_ultra else settings.AI_COPILOT_DAILY_LIMIT_PRO
     used_today = (
         db.query(ProcessingHistory)
         .filter(
@@ -231,8 +236,9 @@ async def chat_copilot(
         logger.warning(
             f"[AI API Chat] User id={current_user.id} reached daily question limit ({used_today}/{daily_limit})."
         )
+        tier_label = "Ultra" if is_ultra else "Pro"
         raise ForbiddenException(
-            message=f"Ban da su dung het han ngach {daily_limit} cau hoi/ngay cua goi Pro.",
+            message=f"Ban da su dung het han ngach {daily_limit} cau hoi/ngay cua goi {tier_label}.",
             error_code="DAILY_QUOTA_EXCEEDED",
             details={
                 "daily_limit": daily_limit,

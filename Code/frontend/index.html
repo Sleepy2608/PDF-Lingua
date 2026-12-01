@@ -41,6 +41,19 @@
     <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon.png">
     <link rel="icon" type="image/x-icon" href="assets/images/favicon.ico">
     <link rel="apple-touch-icon" sizes="180x180" href="assets/images/favicon.png">
+
+    <!-- Anti-FOUC Theme Pre-loader -->
+    <script>
+        (function() {
+            try {
+                var m = localStorage.getItem('pdfl_theme') || 'auto';
+                var d = m === 'dark' || (m === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                if (d) { document.documentElement.setAttribute('data-theme', 'dark'); }
+                document.documentElement.setAttribute('data-theme-mode', m);
+            } catch(e) {}
+        })();
+    </script>
+
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/components.css">
     <link rel="stylesheet" href="css/layout.css">
@@ -335,7 +348,10 @@
                     </div>
                     <div class="sidebar-user-info">
                         <div class="sidebar-user-name" id="sidebarUserName" data-i18n="role_guest">Khách</div>
-                        <div class="sidebar-user-sub" id="sidebarUserRole" style="display: none;"></div>
+                        <div class="sidebar-user-role-row">
+                            <span class="sidebar-role-icon" id="sidebarUserRoleIcon" style="display: none;" aria-hidden="true"></span>
+                            <div class="sidebar-user-sub" id="sidebarUserRole" style="display: none;"></div>
+                        </div>
                     </div>
                     <div class="sidebar-profile-more" id="btnSidebarMore" title="Tùy chọn"
                         data-i18n-attr="title:sidebar_more_options">
@@ -410,6 +426,27 @@
                             <button type="button" class="lang-switcher-btn" data-lang="en" aria-pressed="false"
                                 title="English">EN</button>
                         </div>
+                        <!-- Theme Mode Switcher (Light / Dark / Auto) -->
+                        <button type="button" class="btn-theme-toggle" id="themeToggleBtn" aria-label="Chuyển đổi chế độ (Sáng / Tối / Tự động)" title="Chuyển đổi chế độ (Sáng / Tối / Tự động)" data-i18n-attr="title:theme_toggle_label,aria-label:theme_toggle_label">
+                            <svg class="theme-icon theme-icon-light" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="12" cy="12" r="5"></circle>
+                                <line x1="12" y1="1" x2="12" y2="3"></line>
+                                <line x1="12" y1="21" x2="12" y2="23"></line>
+                                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                                <line x1="1" y1="12" x2="3" y2="12"></line>
+                                <line x1="21" y1="12" x2="23" y2="12"></line>
+                                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                            </svg>
+                            <svg class="theme-icon theme-icon-dark" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                            </svg>
+                            <svg class="theme-icon theme-icon-auto" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="12" cy="12" r="9"></circle>
+                                <path d="M12 3v18c4.97 0 9-4.03 9-9s-4.03-9-9-9z" fill="currentColor"></path>
+                            </svg>
+                        </button>
                     </div>
                 </div>
             </header>
@@ -2130,7 +2167,18 @@
                                 style="display: none;" data-i18n="pricing_btn_cancel_renew">Hủy gia hạn tự động</button>
                         </div>
 
-                        <!-- 2. Asymmetric 2-Card Bento Grid (Free vs Pro) -->
+                        <!-- Billing Cycle Toggle (Monthly / Yearly - Best Value) -->
+                        <div class="pricing-billing-bar">
+                            <div class="billing-toggle-wrap" id="pricingBillingToggle" role="tablist" aria-label="Chọn chu kỳ thanh toán" data-i18n-attr="aria-label:pricing_billing_aria">
+                                <button type="button" class="billing-toggle-btn active" id="btnBillingMonthly" role="tab" aria-selected="true" data-i18n="billing_monthly_opt">Hàng tháng</button>
+                                <button type="button" class="billing-toggle-btn" id="btnBillingYearly" role="tab" aria-selected="false">
+                                    <span data-i18n="billing_yearly_opt">Hàng năm</span>
+                                    <span class="billing-save-pill" data-i18n="billing_save_pill">TIẾT KIỆM NHẤT -25%</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 2. 3-Card SaaS Pricing Grid (Free | Pro | Ultra) -->
                         <div class="pricing-bento-grid">
                             <!-- Card 1: Free Tier -->
                             <article class="pricing-card pricing-card-free" id="pricingCardFree">
@@ -2162,12 +2210,12 @@
                                         <div class="pricing-quota-box">
                                             <span class="pricing-quota-label" data-i18n="pricing_quota_filesize">Dung
                                                 lượng tệp</span>
-                                            <span class="pricing-quota-value" id="freeMaxFileSize">20 MB / tệp</span>
+                                            <span class="pricing-quota-value" id="freeMaxFileSize">10 MB / tệp</span>
                                         </div>
                                         <div class="pricing-quota-box">
                                             <span class="pricing-quota-label" data-i18n="pricing_quota_ocrpages">Số
                                                 trang OCR</span>
-                                            <span class="pricing-quota-value" id="freeMaxOcrPages">100 trang</span>
+                                            <span class="pricing-quota-value" id="freeMaxOcrPages">20 trang</span>
                                         </div>
                                     </div>
 
@@ -2180,7 +2228,7 @@
                                                     <polyline points="20 6 9 17 4 12"></polyline>
                                                 </svg>
                                             </span>
-                                            <span data-i18n="pricing_free_f1">Tải lên tệp PDF tối đa 20 MB</span>
+                                            <span data-i18n="pricing_free_f1">Tải lên tệp PDF tối đa 10 MB</span>
                                         </li>
                                         <li class="pricing-feature-item">
                                             <span class="pricing-feature-icon">
@@ -2190,7 +2238,7 @@
                                                     <polyline points="20 6 9 17 4 12"></polyline>
                                                 </svg>
                                             </span>
-                                            <span data-i18n="pricing_free_f2">Nhận diện OCR tối đa 100 trang</span>
+                                            <span data-i18n="pricing_free_f2">Nhận diện OCR &amp; dịch tối đa 20 trang</span>
                                         </li>
                                         <li class="pricing-feature-item">
                                             <span class="pricing-feature-icon">
@@ -2211,7 +2259,7 @@
                                                     <polyline points="20 6 9 17 4 12"></polyline>
                                                 </svg>
                                             </span>
-                                            <span data-i18n="pricing_free_f4">Lưu trữ 5 tài liệu gần đây</span>
+                                            <span data-i18n="pricing_free_f4">Lưu trữ 3 tài liệu gần nhất (7 ngày / 50 MB max) &amp; 1 tệp / lượt</span>
                                         </li>
                                         <li class="pricing-feature-item">
                                             <span class="pricing-feature-icon">
@@ -2236,16 +2284,25 @@
                                 </div>
                             </article>
 
-                            <!-- Card 2: Pro Monthly Tier -->
-                            <article class="pricing-card pricing-card-pro" id="pricingCardPro">
+                            <!-- Card 2: Pro Tier (Most Popular) -->
+                            <article class="pricing-card pricing-card-pro pricing-card-featured" id="pricingCardPro">
                                 <div class="pricing-card-top">
                                     <div class="pricing-plan-header">
                                         <div>
                                             <h3 class="pricing-plan-name" id="proPlanName"
                                                 data-i18n="pricing_pro_name_monthly">Gói Pro Hàng Tháng</h3>
-                                            <p class="pricing-plan-tagline" data-i18n="pricing_pro_tagline_monthly">Linh hoạt theo tháng, đầy đủ đặc quyền Pro</p>
+                                            <p class="pricing-plan-tagline" id="proPlanTagline" data-i18n="pricing_pro_tagline_monthly">Linh hoạt theo tháng, mở khóa toàn bộ tính năng AI &amp; OCR</p>
                                         </div>
-                                        <span class="pricing-tier-pill" data-i18n="pricing_tier_flexible">Linh hoạt</span>
+                                        <span class="pricing-popular-ribbon" id="proPopularRibbon">
+                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
+                                                stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                                                stroke-linejoin="round">
+                                                <polygon
+                                                    points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2">
+                                                </polygon>
+                                            </svg>
+                                            <span data-i18n="pricing_pro_ribbon">PHỔ BIẾN NHẤT</span>
+                                        </span>
                                     </div>
 
                                     <div class="pricing-price-block">
@@ -2254,13 +2311,13 @@
                                             <span class="pricing-price-period" id="proPlanPeriodDisplay"
                                                 data-i18n="pricing_pro_period_month">/ tháng</span>
                                             <span class="pricing-price-original" id="proPlanOriginalPrice"
-                                                style="display: none;">39.000đ</span>
+                                                style="display: none;">468.000đ</span>
                                         </div>
                                         <div class="pricing-price-note-row">
                                             <span class="pricing-price-subnote" id="proPlanSubnote"
                                                 data-i18n="pricing_pro_subnote_monthly">Thanh toán linh hoạt từng tháng (30 ngày)</span>
                                             <span class="pricing-discount-badge" id="proPlanDiscountBadge"
-                                                style="display: none;" data-i18n="pricing_discount_badge">TIẾT KIỆM 0%</span>
+                                                style="display: none;" data-i18n="pricing_pro_discount_badge">TIẾT KIỆM NHẤT -25%</span>
                                         </div>
                                     </div>
 
@@ -2271,7 +2328,7 @@
                                         </div>
                                         <div class="pricing-quota-box">
                                             <span class="pricing-quota-label" data-i18n="pricing_quota_ocrpages">Số trang OCR</span>
-                                            <span class="pricing-quota-value" id="proMaxOcrPages">500 trang</span>
+                                            <span class="pricing-quota-value" id="proMaxOcrPages">300 trang</span>
                                         </div>
                                     </div>
 
@@ -2284,7 +2341,7 @@
                                                     <polyline points="20 6 9 17 4 12"></polyline>
                                                 </svg>
                                             </span>
-                                            <span data-i18n="pricing_pro_f1">Tải lên tệp PDF siêu lớn đến 100 MB</span>
+                                            <span data-i18n="pricing_pro_f1">Tải lên tệp PDF dung lượng đến 100 MB</span>
                                         </li>
                                         <li class="pricing-feature-item">
                                             <span class="pricing-feature-icon">
@@ -2294,7 +2351,7 @@
                                                     <polyline points="20 6 9 17 4 12"></polyline>
                                                 </svg>
                                             </span>
-                                            <span data-i18n="pricing_pro_f2">Nhận dạng OCR chuyên sâu đến 500 trang</span>
+                                            <span data-i18n="pricing_pro_f2">Nhận dạng OCR &amp; dịch tối đa 300 trang</span>
                                         </li>
                                         <li class="pricing-feature-item">
                                             <span class="pricing-feature-icon">
@@ -2314,7 +2371,7 @@
                                                     <polyline points="20 6 9 17 4 12"></polyline>
                                                 </svg>
                                             </span>
-                                            <span data-i18n="pricing_pro_f4">Tóm tắt thông minh AI Summary & bảng thuật ngữ</span>
+                                            <span data-i18n="pricing_pro_f4">Tóm tắt thông minh AI Summary &amp; bảng thuật ngữ theo tài liệu</span>
                                         </li>
                                         <li class="pricing-feature-item">
                                             <span class="pricing-feature-icon">
@@ -2334,7 +2391,7 @@
                                                     <polyline points="20 6 9 17 4 12"></polyline>
                                                 </svg>
                                             </span>
-                                            <span data-i18n="pricing_pro_f6">Kho lưu trữ tài liệu cá nhân không giới hạn</span>
+                                            <span data-i18n="pricing_pro_f6">Lưu trữ tối đa 50 tài liệu (2 GB max) &amp; xử lý 5 tệp / lượt</span>
                                         </li>
                                         <li class="pricing-feature-item">
                                             <span class="pricing-feature-icon">
@@ -2344,7 +2401,7 @@
                                                     <polyline points="20 6 9 17 4 12"></polyline>
                                                 </svg>
                                             </span>
-                                            <span data-i18n="pricing_pro_f7">Huy hiệu VIP trên hồ sơ và giao diện</span>
+                                            <span data-i18n="pricing_pro_f7">Huy hiệu Pro VIP trên hồ sơ và giao diện</span>
                                         </li>
                                         <li class="pricing-feature-item">
                                             <span class="pricing-feature-icon">
@@ -2360,7 +2417,7 @@
                                 </div>
 
                                 <div class="pricing-card-footer">
-                                    <button type="button" class="btn btn-secondary btn-pricing-cta"
+                                    <button type="button" class="btn btn-gradient btn-pricing-cta"
                                         id="btnUpgradeProPlan" data-plan-code="pro_monthly">
                                         <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
                                             stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
@@ -2373,54 +2430,46 @@
                                 </div>
                             </article>
 
-                            <!-- Card 3: Pro Yearly Tier (Featured) -->
-                            <article class="pricing-card pricing-card-pro pricing-card-featured" id="pricingCardProYearly">
+                            <!-- Card 3: Ultra Tier (Heavy Volume & Deep RAG) -->
+                            <article class="pricing-card pricing-card-ultra" id="pricingCardUltra">
                                 <div class="pricing-card-top">
                                     <div class="pricing-plan-header">
                                         <div>
-                                            <h3 class="pricing-plan-name" id="proYearlyPlanName"
-                                                data-i18n="pricing_pro_name_yearly">Gói Pro Hàng Năm</h3>
-                                            <p class="pricing-plan-tagline" data-i18n="pricing_pro_tagline_yearly">Gói Pro theo năm, tiết kiệm hơn 25%</p>
+                                            <h3 class="pricing-plan-name" id="ultraPlanName"
+                                                data-i18n="pricing_ultra_name_monthly">Gói Ultra Hàng Tháng</h3>
+                                            <p class="pricing-plan-tagline" id="ultraPlanTagline" data-i18n="pricing_ultra_tagline_monthly">Nghiên cứu chuyên sâu, xử lý khối lượng lớn &amp; RAG nâng cao</p>
                                         </div>
-                                        <span class="pricing-popular-ribbon" id="proYearlyPopularRibbon">
-                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
-                                                stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
-                                                stroke-linejoin="round">
-                                                <polygon
-                                                    points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2">
-                                                </polygon>
-                                            </svg>
-                                            <span data-i18n="pricing_pro_ribbon_yearly">TIẾT KIỆM NHẤT</span>
-                                        </span>
+                                        <span class="pricing-tier-pill pricing-tier-pill-ultra" data-i18n="pricing_ultra_pill">CHUYÊN SÂU</span>
                                     </div>
 
                                     <div class="pricing-price-block">
                                         <div class="pricing-price-row">
-                                            <span class="pricing-price-amount" id="proYearlyPlanPriceDisplay">350.000đ</span>
-                                            <span class="pricing-price-period" id="proYearlyPlanPeriodDisplay"
-                                                data-i18n="pricing_pro_period_year">/ năm</span>
-                                            <span class="pricing-price-original" id="proYearlyPlanOriginalPrice">468.000đ</span>
+                                            <span class="pricing-price-amount" id="ultraPlanPriceDisplay">99.000đ</span>
+                                            <span class="pricing-price-period" id="ultraPlanPeriodDisplay"
+                                                data-i18n="pricing_pro_period_month">/ tháng</span>
+                                            <span class="pricing-price-original" id="ultraPlanOriginalPrice"
+                                                style="display: none;">1.188.000đ</span>
                                         </div>
                                         <div class="pricing-price-note-row">
-                                            <span class="pricing-price-subnote" id="proYearlyPlanSubnote"
-                                                data-i18n="pricing_pro_subnote_yearly_card">Tương đương ~29.100đ / tháng</span>
-                                            <span class="pricing-discount-badge" id="proYearlyPlanDiscountBadge"
-                                                data-i18n="pricing_discount_badge_25">TIẾT KIỆM 25%</span>
+                                            <span class="pricing-price-subnote" id="ultraPlanSubnote"
+                                                data-i18n="pricing_ultra_subnote_monthly">Thanh toán linh hoạt từng tháng (30 ngày)</span>
+                                            <span class="pricing-discount-badge" id="ultraPlanDiscountBadge"
+                                                style="display: none;" data-i18n="pricing_ultra_discount_badge">TIẾT KIỆM 24%</span>
                                         </div>
                                     </div>
 
                                     <div class="pricing-quota-strip">
                                         <div class="pricing-quota-box">
                                             <span class="pricing-quota-label" data-i18n="pricing_quota_filesize">Dung lượng tệp</span>
-                                            <span class="pricing-quota-value" id="proYearlyMaxFileSize">100 MB / tệp</span>
+                                            <span class="pricing-quota-value" id="ultraMaxFileSize">300 MB / tệp</span>
                                         </div>
                                         <div class="pricing-quota-box">
                                             <span class="pricing-quota-label" data-i18n="pricing_quota_ocrpages">Số trang OCR</span>
-                                            <span class="pricing-quota-value" id="proYearlyMaxOcrPages">500 trang</span>
+                                            <span class="pricing-quota-value" id="ultraMaxOcrPages">1.000 trang</span>
                                         </div>
                                     </div>
 
-                                    <ul class="pricing-feature-list" id="proYearlyFeatureList">
+                                    <ul class="pricing-feature-list" id="ultraFeatureList">
                                         <li class="pricing-feature-item">
                                             <span class="pricing-feature-icon">
                                                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
@@ -2429,7 +2478,7 @@
                                                     <polyline points="20 6 9 17 4 12"></polyline>
                                                 </svg>
                                             </span>
-                                            <span data-i18n="pricing_pro_yearly_f1">Tiết kiệm 25% so với gói Pro hàng tháng</span>
+                                            <span data-i18n="pricing_ultra_f1">Tải lên tệp PDF siêu lớn đến 300 MB</span>
                                         </li>
                                         <li class="pricing-feature-item">
                                             <span class="pricing-feature-icon">
@@ -2439,22 +2488,82 @@
                                                     <polyline points="20 6 9 17 4 12"></polyline>
                                                 </svg>
                                             </span>
-                                            <span data-i18n="pricing_pro_yearly_f2">Có các quyền lợi của gói Pro hàng tháng</span>
+                                            <span data-i18n="pricing_ultra_f2">Nhận dạng OCR &amp; dịch chuyên sâu đến 1.000 trang</span>
+                                        </li>
+                                        <li class="pricing-feature-item">
+                                            <span class="pricing-feature-icon">
+                                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
+                                                    stroke="currentColor" stroke-width="3" stroke-linecap="round"
+                                                    stroke-linejoin="round">
+                                                    <polyline points="20 6 9 17 4 12"></polyline>
+                                                </svg>
+                                            </span>
+                                            <span data-i18n="pricing_ultra_f3">Trợ lý AI Hỏi đáp (AI Copilot) 50 câu / ngày</span>
+                                        </li>
+                                        <li class="pricing-feature-item">
+                                            <span class="pricing-feature-icon">
+                                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
+                                                    stroke="currentColor" stroke-width="3" stroke-linecap="round"
+                                                    stroke-linejoin="round">
+                                                    <polyline points="20 6 9 17 4 12"></polyline>
+                                                </svg>
+                                            </span>
+                                            <span data-i18n="pricing_ultra_f4">AI Summary theo chương + Glossary tái sử dụng + RAG đọc sâu</span>
+                                        </li>
+                                        <li class="pricing-feature-item">
+                                            <span class="pricing-feature-icon">
+                                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
+                                                    stroke="currentColor" stroke-width="3" stroke-linecap="round"
+                                                    stroke-linejoin="round">
+                                                    <polyline points="20 6 9 17 4 12"></polyline>
+                                                </svg>
+                                            </span>
+                                            <span data-i18n="pricing_ultra_f5">Hàng đợi ưu tiên tối đa (Ultra Priority)</span>
+                                        </li>
+                                        <li class="pricing-feature-item">
+                                            <span class="pricing-feature-icon">
+                                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
+                                                    stroke="currentColor" stroke-width="3" stroke-linecap="round"
+                                                    stroke-linejoin="round">
+                                                    <polyline points="20 6 9 17 4 12"></polyline>
+                                                </svg>
+                                            </span>
+                                            <span data-i18n="pricing_ultra_f6">Kho lưu trữ không giới hạn số tệp (10 GB max) &amp; 20 tệp / lượt</span>
+                                        </li>
+                                        <li class="pricing-feature-item">
+                                            <span class="pricing-feature-icon">
+                                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
+                                                    stroke="currentColor" stroke-width="3" stroke-linecap="round"
+                                                    stroke-linejoin="round">
+                                                    <polyline points="20 6 9 17 4 12"></polyline>
+                                                </svg>
+                                            </span>
+                                            <span data-i18n="pricing_ultra_f7">Huy hiệu Ultra VIP trên hồ sơ và giao diện</span>
+                                        </li>
+                                        <li class="pricing-feature-item">
+                                            <span class="pricing-feature-icon">
+                                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
+                                                    stroke="currentColor" stroke-width="3" stroke-linecap="round"
+                                                    stroke-linejoin="round">
+                                                    <polyline points="20 6 9 17 4 12"></polyline>
+                                                </svg>
+                                            </span>
+                                            <span data-i18n="pricing_ultra_f8">Hỗ trợ xuất tài liệu sang Microsoft Word (.docx)</span>
                                         </li>
                                     </ul>
                                 </div>
 
                                 <div class="pricing-card-footer">
-                                    <button type="button" class="btn btn-gradient btn-pricing-cta"
-                                        id="btnUpgradeProYearlyPlan" data-plan-code="pro_yearly">
+                                    <button type="button" class="btn btn-ultra-cta btn-pricing-cta"
+                                        id="btnUpgradeUltraPlan" data-plan-code="ultra_monthly">
                                         <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
                                             stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
                                             stroke-linejoin="round">
-                                            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
                                         </svg>
-                                        <span id="btnUpgradeProYearlyText" data-i18n="pricing_pro_cta_yearly">Nâng cấp ngay</span>
+                                        <span id="btnUpgradeUltraText" data-i18n="pricing_ultra_cta_monthly">Nâng cấp lên Ultra</span>
                                     </button>
-                                    <p class="pricing-cta-Caption" id="proYearlyPlanCtaHint" data-i18n="pricing_pro_hint_yearly" style="display: none;"></p>
+                                    <p class="pricing-cta-Caption" id="ultraPlanCtaHint" style="display: none;"></p>
                                 </div>
                             </article>
                         </div>
@@ -2465,7 +2574,7 @@
                                 <h3 class="pricing-comparison-title" data-i18n="pricing_cmp_title">So Sánh Chi Tiết
                                     Quyền Lợi Theo Nhóm Tính Năng</h3>
                                 <p class="pricing-comparison-subtitle" data-i18n="pricing_cmp_sub">Đối chiếu trực quan
-                                    năng lực xử lý tài liệu, trí tuệ nhân tạo và lưu trữ giữa hai gói dịch vụ</p>
+                                    năng lực xử lý tài liệu, trí tuệ nhân tạo và lưu trữ giữa ba gói Free, Pro và Ultra</p>
                             </div>
 
                             <div class="pricing-clusters-grid">
@@ -2482,33 +2591,61 @@
                                             </svg>
                                         </span>
                                         <h4 class="pricing-cluster-title" data-i18n="pricing_cluster_ocr_title">Năng lực
-                                            Xử lý & OCR</h4>
+                                            Xử lý &amp; OCR</h4>
                                     </div>
                                     <div class="pricing-cluster-rows">
                                         <div class="pricing-spec-row">
                                             <span class="pricing-spec-name" data-i18n="pricing_spec_max_filesize">Dung
                                                 lượng tệp PDF tối đa</span>
                                             <div class="pricing-spec-values">
-                                                <span class="pricing-spec-Badge spec-free">Free: 20 MB</span>
-                                                <span class="pricing-spec-Badge spec-pro">Pro: 100 MB</span>
+                                                <span class="pricing-spec-Badge spec-free">
+                                                    <span class="spec-tier-label">Free</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_filesize_free">10 MB</span>
+                                                </span>
+                                                <span class="pricing-spec-Badge spec-pro">
+                                                    <span class="spec-tier-label">Pro</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_filesize_pro">100 MB</span>
+                                                </span>
+                                                <span class="pricing-spec-Badge spec-ultra">
+                                                    <span class="spec-tier-label">Ultra</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_filesize_ultra">300 MB</span>
+                                                </span>
                                             </div>
                                         </div>
                                         <div class="pricing-spec-row">
                                             <span class="pricing-spec-name" data-i18n="pricing_spec_max_ocr">Giới hạn
                                                 trang nhận diện OCR</span>
                                             <div class="pricing-spec-values">
-                                                <span class="pricing-spec-Badge spec-free">Free: 100 trang</span>
-                                                <span class="pricing-spec-Badge spec-pro">Pro: 500 trang</span>
+                                                <span class="pricing-spec-Badge spec-free">
+                                                    <span class="spec-tier-label">Free</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_ocr_free">20 trang</span>
+                                                </span>
+                                                <span class="pricing-spec-Badge spec-pro">
+                                                    <span class="spec-tier-label">Pro</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_ocr_pro">300 trang</span>
+                                                </span>
+                                                <span class="pricing-spec-Badge spec-ultra">
+                                                    <span class="spec-tier-label">Ultra</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_ocr_ultra">1.000 trang</span>
+                                                </span>
                                             </div>
                                         </div>
                                         <div class="pricing-spec-row">
                                             <span class="pricing-spec-name" data-i18n="pricing_spec_queue_speed">Tốc độ
                                                 hàng đợi xử lý</span>
                                             <div class="pricing-spec-values">
-                                                <span class="pricing-spec-Badge spec-free"
-                                                    data-i18n="pricing_spec_queue_std">Tiêu chuẩn</span>
-                                                <span class="pricing-spec-Badge spec-pro"
-                                                    data-i18n="pricing_spec_queue_fast">Ưu tiên Fast-track</span>
+                                                <span class="pricing-spec-Badge spec-free">
+                                                    <span class="spec-tier-label">Free</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_queue_std">Tiêu chuẩn</span>
+                                                </span>
+                                                <span class="pricing-spec-Badge spec-pro">
+                                                    <span class="spec-tier-label">Pro</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_queue_fast">Ưu tiên Fast-track</span>
+                                                </span>
+                                                <span class="pricing-spec-Badge spec-ultra">
+                                                    <span class="spec-tier-label">Ultra</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_queue_ultra">Ưu tiên tối đa (Ultra)</span>
+                                                </span>
                                             </div>
                                         </div>
                                     </div>
@@ -2526,35 +2663,61 @@
                                             </svg>
                                         </span>
                                         <h4 class="pricing-cluster-title" data-i18n="pricing_cluster_ai_title">Trợ lý AI
-                                            & Dịch thuật</h4>
+                                            &amp; Dịch thuật</h4>
                                     </div>
                                     <div class="pricing-cluster-rows">
                                         <div class="pricing-spec-row">
                                             <span class="pricing-spec-name" data-i18n="pricing_spec_copilot">Trợ lý hỏi
                                                 đáp AI Copilot</span>
                                             <div class="pricing-spec-values">
-                                                <span class="pricing-spec-Badge spec-free"
-                                                    data-i18n="pricing_spec_none">Không có</span>
-                                                <span class="pricing-spec-Badge spec-pro"
-                                                    data-i18n="pricing_spec_copilot_pro">15 câu / ngày</span>
+                                                <span class="pricing-spec-Badge spec-free">
+                                                    <span class="spec-tier-label">Free</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_none">Không có</span>
+                                                </span>
+                                                <span class="pricing-spec-Badge spec-pro">
+                                                    <span class="spec-tier-label">Pro</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_copilot_pro">15 câu / ngày</span>
+                                                </span>
+                                                <span class="pricing-spec-Badge spec-ultra">
+                                                    <span class="spec-tier-label">Ultra</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_copilot_ultra">50 câu / ngày</span>
+                                                </span>
                                             </div>
                                         </div>
                                         <div class="pricing-spec-row">
                                             <span class="pricing-spec-name" data-i18n="pricing_spec_summary">Tóm tắt AI
-                                                Summary & Thuật ngữ</span>
+                                                Summary &amp; Thuật ngữ</span>
                                             <div class="pricing-spec-values">
-                                                <span class="pricing-spec-Badge spec-free"
-                                                    data-i18n="pricing_spec_summary_basic">Cơ bản</span>
-                                                <span class="pricing-spec-Badge spec-pro"
-                                                    data-i18n="pricing_spec_summary_pro">Chuyên sâu</span>
+                                                <span class="pricing-spec-Badge spec-free">
+                                                    <span class="spec-tier-label">Free</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_none">Không có</span>
+                                                </span>
+                                                <span class="pricing-spec-Badge spec-pro">
+                                                    <span class="spec-tier-label">Pro</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_summary_pro">Theo từng tài liệu</span>
+                                                </span>
+                                                <span class="pricing-spec-Badge spec-ultra">
+                                                    <span class="spec-tier-label">Ultra</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_summary_ultra">Theo chương + RAG sâu</span>
+                                                </span>
                                             </div>
                                         </div>
                                         <div class="pricing-spec-row">
                                             <span class="pricing-spec-name" data-i18n="pricing_spec_formats">Định dạng
                                                 tải xuống bản dịch</span>
                                             <div class="pricing-spec-values">
-                                                <span class="pricing-spec-Badge spec-free">PDF, TXT</span>
-                                                <span class="pricing-spec-Badge spec-pro">PDF, Word, TXT</span>
+                                                <span class="pricing-spec-Badge spec-free">
+                                                    <span class="spec-tier-label">Free</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_formats_free">PDF, TXT</span>
+                                                </span>
+                                                <span class="pricing-spec-Badge spec-pro">
+                                                    <span class="spec-tier-label">Pro</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_formats_pro">PDF, Word (.docx), TXT</span>
+                                                </span>
+                                                <span class="pricing-spec-Badge spec-ultra">
+                                                    <span class="spec-tier-label">Ultra</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_formats_ultra">PDF, Word (.docx), TXT</span>
+                                                </span>
                                             </div>
                                         </div>
                                     </div>
@@ -2573,37 +2736,61 @@
                                             </svg>
                                         </span>
                                         <h4 class="pricing-cluster-title" data-i18n="pricing_cluster_storage_title">Lưu
-                                            trữ & Đặc quyền Hồ sơ</h4>
+                                            trữ &amp; Đặc quyền Hồ sơ</h4>
                                     </div>
                                     <div class="pricing-cluster-rows">
                                         <div class="pricing-spec-row">
                                             <span class="pricing-spec-name" data-i18n="pricing_spec_docs_store">Kho tài
                                                 liệu cá nhân</span>
                                             <div class="pricing-spec-values">
-                                                <span class="pricing-spec-Badge spec-free"
-                                                    data-i18n="pricing_spec_docs_free">5 tệp gần đây</span>
-                                                <span class="pricing-spec-Badge spec-pro"
-                                                    data-i18n="pricing_spec_docs_pro">Không giới hạn</span>
+                                                <span class="pricing-spec-Badge spec-free">
+                                                    <span class="spec-tier-label">Free</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_docs_free">3 tệp (7 ngày / 50 MB)</span>
+                                                </span>
+                                                <span class="pricing-spec-Badge spec-pro">
+                                                    <span class="spec-tier-label">Pro</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_docs_pro">50 tệp / 2 GB</span>
+                                                </span>
+                                                <span class="pricing-spec-Badge spec-ultra">
+                                                    <span class="spec-tier-label">Ultra</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_docs_ultra">Không giới hạn / 10 GB</span>
+                                                </span>
                                             </div>
                                         </div>
                                         <div class="pricing-spec-row">
                                             <span class="pricing-spec-name" data-i18n="pricing_spec_badge">Huy hiệu nhận
                                                 diện tài khoản</span>
                                             <div class="pricing-spec-values">
-                                                <span class="pricing-spec-Badge spec-free"
-                                                    data-i18n="pricing_spec_badge_free">Không có huy hiệu</span>
-                                                <span class="pricing-spec-Badge spec-pro"
-                                                    data-i18n="pricing_spec_badge_pro">Huy hiệu VIP</span>
+                                                <span class="pricing-spec-Badge spec-free">
+                                                    <span class="spec-tier-label">Free</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_badge_free">Không có huy hiệu</span>
+                                                </span>
+                                                <span class="pricing-spec-Badge spec-pro">
+                                                    <span class="spec-tier-label">Pro</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_badge_pro">Huy hiệu Pro VIP</span>
+                                                </span>
+                                                <span class="pricing-spec-Badge spec-ultra">
+                                                    <span class="spec-tier-label">Ultra</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_badge_ultra">Huy hiệu Ultra VIP</span>
+                                                </span>
                                             </div>
                                         </div>
                                         <div class="pricing-spec-row">
-                                            <span class="pricing-spec-name" data-i18n="pricing_spec_renew">Gia hạn &
+                                            <span class="pricing-spec-name" data-i18n="pricing_spec_renew">Gia hạn &amp;
                                                 Quản lý gói</span>
                                             <div class="pricing-spec-values">
-                                                <span class="pricing-spec-Badge spec-free"
-                                                    data-i18n="pricing_spec_renew_free">Mặc định</span>
-                                                <span class="pricing-spec-Badge spec-pro"
-                                                    data-i18n="pricing_spec_renew_pro">Hủy bất cứ lúc nào</span>
+                                                <span class="pricing-spec-Badge spec-free">
+                                                    <span class="spec-tier-label">Free</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_renew_free">Mặc định</span>
+                                                </span>
+                                                <span class="pricing-spec-Badge spec-pro">
+                                                    <span class="spec-tier-label">Pro</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_renew_pro">Hủy bất cứ lúc nào</span>
+                                                </span>
+                                                <span class="pricing-spec-Badge spec-ultra">
+                                                    <span class="spec-tier-label">Ultra</span>
+                                                    <span class="spec-tier-val" data-i18n="pricing_spec_renew_ultra">Hủy bất cứ lúc nào + Ưu tiên</span>
+                                                </span>
                                             </div>
                                         </div>
                                     </div>
@@ -2788,10 +2975,8 @@
                                     <div class="quota-header-left">
                                         <div class="quota-title-badge-wrap">
                                             <span class="badge-pro-vip" id="badgeProVip">
-                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                                                    <polygon
-                                                        points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2">
-                                                    </polygon>
+                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                                    <path d="M13.5 2L4.5 13.5H11.5L10.5 22L19.5 10.5H12.5L13.5 2Z"></path>
                                                 </svg>
                                                 <span data-i18n="quota_badge_pro_vip">PRO VIP</span>
                                             </span>
@@ -6035,6 +6220,7 @@
     <div class="toast-container" id="toastContainer"></div>
 
     <script src="js/i18n.js"></script>
+    <script src="js/theme.js"></script>
     <script src="js/app.js"></script>
     <script src="js/upload.js"></script>
     <script src="js/batch_processor.js"></script>

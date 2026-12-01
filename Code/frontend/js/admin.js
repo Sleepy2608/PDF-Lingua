@@ -580,10 +580,14 @@
       let roleBadgeClass = 'role-badge free';
       let roleAvatarClass = 'role-avatar-free';
       let roleLabel = `<svg class="badge-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>${freeText}`;
-      if (u.role === 'pro') {
+      if (u.role === 'ultra') {
+        roleBadgeClass = 'role-badge ultra';
+        roleAvatarClass = 'role-avatar-ultra';
+        roleLabel = '<svg class="badge-icon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2L20.66 7V17L12 22L3.34 17V7L12 2ZM12 6.5L13.6 10.4L17.5 12L13.6 13.6L12 17.5L10.4 13.6L6.5 12L10.4 10.4L12 6.5Z"></path></svg>Ultra';
+      } else if (u.role === 'pro') {
         roleBadgeClass = 'role-badge pro';
         roleAvatarClass = 'role-avatar-pro';
-        roleLabel = '<svg class="badge-icon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>Pro';
+        roleLabel = '<svg class="badge-icon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2L4.5 13.5H11.5L10.5 22L19.5 10.5H12.5L13.5 2Z"></path></svg>Pro';
       } else if (u.role === 'admin') {
         roleBadgeClass = 'role-badge admin';
         roleAvatarClass = 'role-avatar-admin';
@@ -1524,6 +1528,7 @@
   function getRoleDisplayLabel(role) {
     const key = String(role || '').toLowerCase();
     if (key === 'admin') return t('common_admin', 'Quản trị');
+    if (key === 'ultra') return 'ULTRA';
     if (key === 'pro') return 'PRO';
     if (key === 'free') return t('common_free', 'Miễn phí');
     return t('admin_fb_guest_label', 'Khách');

@@ -1512,8 +1512,8 @@
       profileCard.setAttribute('data-tooltip', tooltip);
     }
 
-    const role = currentUser ? (currentUser.role || 'free') : 'guest';
-    const isProOrAdmin = role === 'pro' || role === 'admin';
+    const role = currentUser ? (currentUser.role || 'free').toLowerCase() : 'guest';
+    const isProOrAdmin = role === 'pro' || role === 'ultra' || role === 'admin';
 
     // Update Pro VIP AI features appearance (dimmed on Free/Guest, fully active on Pro/Admin)
     if (sideNavAiCopilot) {
@@ -1609,6 +1609,10 @@
           avatarEl.style.background = '#FFF1F0';
           avatarEl.style.color = '#C9201C';
           avatarEl.style.borderColor = '#FFCDD2';
+        } else if (role === 'ultra') {
+          avatarEl.style.background = '#EFF6FF';
+          avatarEl.style.color = '#1D4ED8';
+          avatarEl.style.borderColor = '#BFDBFE';
         } else if (role === 'pro') {
           avatarEl.style.background = '#FEF3C7';
           avatarEl.style.color = '#B45309';
@@ -1622,6 +1626,7 @@
 
       if (nameEl) nameEl.textContent = displayName;
 
+      const roleIconEl = document.getElementById('sidebarUserRoleIcon');
       if (roleEl) {
         roleEl.style.display = '';
         const isEn = (typeof i18n !== 'undefined' && typeof i18n.getLanguage === 'function')
@@ -1631,12 +1636,34 @@
         if (role === 'admin') {
           roleEl.textContent = isEn ? 'Admin' : 'Quản trị viên';
           roleEl.style.color = '#C9201C';
+          if (roleIconEl) {
+            roleIconEl.style.display = 'inline-flex';
+            roleIconEl.style.color = '#C9201C';
+            roleIconEl.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>';
+          }
+        } else if (role === 'ultra') {
+          roleEl.textContent = isEn ? 'Ultra VIP' : 'Người dùng Ultra';
+          roleEl.style.color = '#2563EB';
+          if (roleIconEl) {
+            roleIconEl.style.display = 'inline-flex';
+            roleIconEl.style.color = '#2563EB';
+            roleIconEl.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2L20.66 7V17L12 22L3.34 17V7L12 2ZM12 6.5L13.6 10.4L17.5 12L13.6 13.6L12 17.5L10.4 13.6L6.5 12L10.4 10.4L12 6.5Z"></path></svg>';
+          }
         } else if (role === 'pro') {
           roleEl.textContent = isEn ? 'Pro User' : (typeof i18n !== 'undefined' && typeof i18n.t === 'function' && i18n.getLanguage() === 'vi' ? 'Người dùng Pro' : 'Gói Pro');
           roleEl.style.color = '#F59E0B';
+          if (roleIconEl) {
+            roleIconEl.style.display = 'inline-flex';
+            roleIconEl.style.color = '#D97706';
+            roleIconEl.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 2L4.5 13.5H11.5L10.5 22L19.5 10.5H12.5L13.5 2Z"></path></svg>';
+          }
         } else {
           roleEl.textContent = isEn ? 'Free User' : (typeof i18n !== 'undefined' && typeof i18n.t === 'function' && i18n.getLanguage() === 'vi' ? 'Người dùng Free' : 'Gói Miễn phí');
           roleEl.style.color = '#64748B';
+          if (roleIconEl) {
+            roleIconEl.innerHTML = '';
+            roleIconEl.style.display = 'none';
+          }
         }
       }
 
@@ -1664,6 +1691,11 @@
       if (roleEl) {
         roleEl.textContent = '';
         roleEl.style.display = 'none';
+      }
+      const roleIconGuest = document.getElementById('sidebarUserRoleIcon');
+      if (roleIconGuest) {
+        roleIconGuest.innerHTML = '';
+        roleIconGuest.style.display = 'none';
       }
 
       if (sideNavAdminItem) {
