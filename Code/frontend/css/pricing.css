@@ -3889,6 +3889,84 @@
   border-color: #334155;
 }
 
+/* Checkout Modal, Invoice Modal, Billing History & Quota Controls (Dark Mode) */
+[data-theme="dark"] .checkout-modal-card,
+[data-theme="dark"] .invoice-modal-card,
+[data-theme="dark"] .billing-history-card,
+[data-theme="dark"] .quota-guest-state-card {
+  background-color: #1e293b;
+  border-color: #334155;
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .checkout-summary-card,
+[data-theme="dark"] .checkout-bank-card,
+[data-theme="dark"] .checkout-payment-col,
+[data-theme="dark"] .invoice-modal-header,
+[data-theme="dark"] .invoice-modal-body,
+[data-theme="dark"] .invoice-modal-footer,
+[data-theme="dark"] .invoice-meta-card,
+[data-theme="dark"] .invoice-breakdown-card,
+[data-theme="dark"] .invoice-reconcile-card,
+[data-theme="dark"] .invoice-summary-rows,
+[data-theme="dark"] .billing-pagination-footer {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .checkout-cycle-btn,
+[data-theme="dark"] .btn-checkout-copy,
+[data-theme="dark"] .btn-view-invoice,
+[data-theme="dark"] .billing-cell-code,
+[data-theme="dark"] .billing-pagination-footer .btn-pagination,
+[data-theme="dark"] .pricing-header-actions .doc-header-back-btn,
+[data-theme="dark"] .pricing-section .btn-secondary {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .checkout-cycle-btn.active {
+  background-color: #1e293b;
+  border-color: #ef4444;
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .btn-checkout-copy:hover,
+[data-theme="dark"] .btn-view-invoice:hover,
+[data-theme="dark"] .pricing-section .btn-secondary:hover:not(:disabled) {
+  background-color: #334155;
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .checkout-modal-close,
+[data-theme="dark"] .quota-modal-close {
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .checkout-qr-box,
+[data-theme="dark"] .invoice-qr-img {
+  background-color: #ffffff;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .invoice-items-table th {
+  background-color: #1e293b;
+  color: #cbd5e1;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .quota-progress-track {
+  background-color: #0f172a;
+}
+
+[data-theme="dark"] .quota-warning-banner {
+  background-color: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #fcd34d;
+}
+
 
 
 
