@@ -2997,11 +2997,33 @@
 
       const roleLabels = {
         admin: isEn ? 'Admin' : 'Quản trị viên',
+        ultra: isEn ? 'Ultra VIP' : 'Người dùng Ultra',
         pro: isEn ? 'Pro User' : (typeof i18n !== 'undefined' && typeof i18n.t === 'function' && i18n.getLanguage() === 'vi' ? 'Người dùng Pro' : 'Gói Pro VIP'),
         free: isEn ? 'Free User' : (typeof i18n !== 'undefined' && typeof i18n.t === 'function' && i18n.getLanguage() === 'vi' ? 'Người dùng Free' : 'Gói Miễn phí'),
       };
       detailRole.textContent = roleLabels[roleStr] || (isEn ? 'Free User' : 'Gói Miễn phí');
       detailRole.className = `badge-role role-${roleStr}`;
+
+      const detailRoleIcon = document.getElementById('accountDetailRoleIcon');
+      if (detailRoleIcon) {
+        if (roleStr === 'ultra') {
+          detailRoleIcon.className = 'account-role-icon role-icon-ultra';
+          detailRoleIcon.style.display = 'inline-flex';
+          detailRoleIcon.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2L20.66 7V17L12 22L3.34 17V7L12 2ZM12 6.5L13.6 10.4L17.5 12L13.6 13.6L12 17.5L10.4 13.6L6.5 12L10.4 10.4L12 6.5Z"></path></svg>';
+        } else if (roleStr === 'pro') {
+          detailRoleIcon.className = 'account-role-icon role-icon-pro';
+          detailRoleIcon.style.display = 'inline-flex';
+          detailRoleIcon.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 2L4.5 13.5H11.5L10.5 22L19.5 10.5H12.5L13.5 2Z"></path></svg>';
+        } else if (roleStr === 'admin') {
+          detailRoleIcon.className = 'account-role-icon role-icon-admin';
+          detailRoleIcon.style.display = 'inline-flex';
+          detailRoleIcon.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>';
+        } else {
+          detailRoleIcon.className = 'account-role-icon';
+          detailRoleIcon.style.display = 'none';
+          detailRoleIcon.innerHTML = '';
+        }
+      }
 
       const btnAccountUpgradePro = document.getElementById('btnAccountUpgradePro');
       if (btnAccountUpgradePro) {
