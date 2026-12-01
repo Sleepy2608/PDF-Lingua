@@ -2658,6 +2658,7 @@
     // 2. Header Rows (Pro vs Free)
     const quotaProHeader = document.getElementById('quotaProHeader');
     const quotaFreeHeader = document.getElementById('quotaFreeHeader');
+    const badgeProVip = document.getElementById('badgeProVip');
     const quotaPlanName = document.getElementById('quotaPlanName');
     const quotaDaysRemainingBadge = document.getElementById('quotaDaysRemainingBadge');
     const quotaStartedAt = document.getElementById('quotaStartedAt');
@@ -2669,6 +2670,17 @@
     } else {
       if (quotaFreeHeader) quotaFreeHeader.style.display = 'none';
       if (quotaProHeader) quotaProHeader.style.display = 'flex';
+
+      if (badgeProVip) {
+        const isUltra = String(targetData.current_role || '').toLowerCase() === 'ultra' || String(targetData.plan_code || '').toLowerCase().startsWith('ultra');
+        if (badgeProVip.classList) {
+          badgeProVip.classList.toggle('badge-ultra-vip', isUltra);
+          badgeProVip.classList.toggle('badge-pro-vip', !isUltra);
+        }
+        badgeProVip.innerHTML = isUltra
+          ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2L20.66 7V17L12 22L3.34 17V7L12 2ZM12 6.5L13.6 10.4L17.5 12L13.6 13.6L12 17.5L10.4 13.6L6.5 12L10.4 10.4L12 6.5Z"></path></svg><span>ULTRA VIP</span>'
+          : `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2L4.5 13.5H11.5L10.5 22L19.5 10.5H12.5L13.5 2Z"></path></svg><span data-i18n="quota_badge_pro_vip">${t('quota_badge_pro_vip', 'PRO VIP')}</span>`;
+      }
 
       if (quotaPlanName) {
         quotaPlanName.textContent = targetData.plan_name || 'Gói Pro Hàng Tháng';
