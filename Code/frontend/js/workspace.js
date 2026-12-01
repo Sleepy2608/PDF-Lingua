@@ -509,8 +509,8 @@ function initWorkspace() {
         if (raw) currentUser = JSON.parse(raw);
       } catch (_e) { }
     }
-    const role = currentUser ? (currentUser.role || 'free') : 'guest';
-    const isPro = role === 'pro' || role === 'admin';
+    const role = currentUser ? String(currentUser.role || 'free').trim().toLowerCase() : 'guest';
+    const isPro = role === 'pro' || role === 'ultra' || role === 'admin';
     if (btnAiSummarize) {
       if (isPro) btnAiSummarize.classList.remove('is-dimmed');
       else btnAiSummarize.classList.add('is-dimmed');
@@ -2000,7 +2000,7 @@ function isProOrAdminUser() {
   if (!user || user.is_active === false) return false;
 
   const role = String(user.role || '').trim().toLowerCase();
-  return role === 'pro' || role === 'admin';
+  return role === 'pro' || role === 'ultra' || role === 'admin';
 }
 
 /**

@@ -625,8 +625,8 @@
         targetUser = null;
       }
       if (!targetUser) return false;
-      const role = String(targetUser.role || '').toLowerCase();
-      return role === 'pro' || role === 'admin' || Boolean(targetUser.is_pro);
+      const role = String(targetUser.role || '').trim().toLowerCase();
+      return role === 'pro' || role === 'ultra' || role === 'admin' || Boolean(targetUser.is_pro) || Boolean(targetUser.is_ultra);
     }
 
     onBatchComplete() {
