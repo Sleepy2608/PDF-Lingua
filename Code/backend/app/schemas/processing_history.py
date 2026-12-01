@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_valid
 
 from app.models.processing_history import ActionType, ProcessingStatus
 from app.schemas.process import (
+    PageTranslationBulkUpdateRequest,
     PageTranslationItem,
     PageTranslationListResponse,
     PageTranslationUpdateRequest,
@@ -35,6 +36,7 @@ __all__ = [
     "ProcessingResultResponse",
     "HistoryDeleteResponse",
     "HistoryCleanupResponse",
+    "PageTranslationBulkUpdateRequest",
     "PageTranslationItem",
     "PageTranslationListResponse",
     "PageTranslationUpdateRequest",

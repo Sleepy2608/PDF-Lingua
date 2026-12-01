@@ -1227,7 +1227,47 @@ async def retranslate(
     request: RetranslateRequest,
     current_user: Optional[User] = Depends(get_optional_current_user),
 ):
-    if not request.text.strip():
+    if request.pages:
+        has_page_content = any(bool((p.original_text or "").strip()) for p in request.pages)
+        if not has_page_content:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Văn bản cần dịch không được để trống.",
+            )
+
+        pages_payload = [
+            {
+                "page_number": p.page_number,
+                "original_text": p.original_text,
+                "is_ocr_used": p.is_ocr_used,
+                "is_blank": p.is_blank,
+            }
+            for p in request.pages
+        ]
+
+        logger.info(
+            f"[Retranslate Pages Request] target_lang={request.target_lang!r}, source_lang={request.source_lang!r}, "
+            f"page_count={len(pages_payload)}"
+        )
+
+        result = translation_service.translate_pages(
+            pages=pages_payload,
+            target_lang=request.target_lang,
+            source_lang=request.source_lang,
+        )
+
+        logger.info(
+            f"[Retranslate Pages Response] target_lang={result.get('target_lang')!r}, engine={result.get('engine_used')!r}, "
+            f"page_count={len(result.get('pages') or [])}"
+        )
+
+        return ApiResponse(
+            data=result,
+            message=f"Dịch lại sang ngôn ngữ '{request.target_lang}' thành công.",
+        )
+
+    text_to_translate = request.text or ""
+    if not text_to_translate.strip():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Văn bản cần dịch không được để trống.",
@@ -1235,11 +1275,11 @@ async def retranslate(
 
     logger.info(
         f"[Retranslate Request] target_lang={request.target_lang!r}, source_lang={request.source_lang!r}, "
-        f"text_len={len(request.text)}, text_preview={request.text[:80]!r}"
+        f"text_len={len(text_to_translate)}, text_preview={text_to_translate[:80]!r}"
     )
 
     result = translation_service.translate_text(
-        text=request.text,
+        text=text_to_translate,
         target_lang=request.target_lang,
         source_lang=request.source_lang,
     )

@@ -137,6 +137,72 @@ def test_pdfl_117_retranslate_api_missing_required_fields():
     assert response.status_code == 422
 
 
+@patch("app.api.process.translation_service.translate_pages")
+def test_pdfl_154_retranslate_api_with_pages_translates_all_pages(mock_translate_pages):
+    mock_translate_pages.return_value = {
+        "pages": [
+            {
+                "page_number": 1,
+                "original_text": "Page 1 English content.",
+                "translated_text": "第1页中文内容。",
+                "is_ocr_used": False,
+                "is_blank": False,
+                "target_lang": "zh-CN",
+                "engine_used": "google",
+                "status": "completed",
+                "updated_at": "2026-12-01T03:50:13+00:00",
+            },
+            {
+                "page_number": 2,
+                "original_text": "Page 2 English content.",
+                "translated_text": "第2页中文内容。",
+                "is_ocr_used": False,
+                "is_blank": False,
+                "target_lang": "zh-CN",
+                "engine_used": "google",
+                "status": "completed",
+                "updated_at": "2026-12-01T03:50:13+00:00",
+            },
+        ],
+        "original_text": "Page 1 English content.\n\nPage 2 English content.",
+        "translated_text": "第1页中文内容。\n\n第2页中文内容。",
+        "source_lang": "auto",
+        "target_lang": "zh-CN",
+        "chunk_count": 2,
+        "engine_used": "google",
+    }
+
+    payload = {
+        "target_lang": "zh-CN",
+        "source_lang": "auto",
+        "pages": [
+            {"page_number": 1, "original_text": "Page 1 English content.", "is_ocr_used": False, "is_blank": False},
+            {"page_number": 2, "original_text": "Page 2 English content.", "is_ocr_used": False, "is_blank": False},
+        ],
+    }
+    response = client.post("/api/process/retranslate", json=payload)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["success"] is True
+    assert data["data"]["target_lang"] == "zh-CN"
+    assert len(data["data"]["pages"]) == 2
+    assert data["data"]["pages"][0]["translated_text"] == "第1页中文内容。"
+    assert data["data"]["pages"][1]["translated_text"] == "第2页中文内容。"
+    mock_translate_pages.assert_called_once()
+
+
+def test_pdfl_154_retranslate_api_all_blank_pages_rejected():
+    payload = {
+        "target_lang": "zh-CN",
+        "source_lang": "auto",
+        "pages": [
+            {"page_number": 1, "original_text": "   ", "is_blank": True},
+        ],
+    }
+    response = client.post("/api/process/retranslate", json=payload)
+    assert response.status_code == 400
+
+
 # ---------------------------------------------------------------------------
 # PDFL-118: Chia văn bản dài thành các đoạn phù hợp với giới hạn của dịch vụ
 # ---------------------------------------------------------------------------

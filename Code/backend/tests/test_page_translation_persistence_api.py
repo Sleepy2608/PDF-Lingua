@@ -34,6 +34,7 @@ from app.api.history import (
     get_history_pages,
     get_history_result,
     update_history_page_result,
+    update_history_pages_bulk,
 )
 from app.api.history import router as history_router
 from app.core.database import Base
@@ -44,6 +45,7 @@ from app.models.processing_history import ActionType, ProcessingHistory, Process
 from app.models.user import User, UserRole
 from app.schemas.common import ApiResponse
 from app.schemas.processing_history import (
+    PageTranslationBulkUpdateRequest,
     PageTranslationItem,
     PageTranslationListResponse,
     PageTranslationUpdateRequest,
@@ -251,6 +253,7 @@ def test_page_persistence_routes_registered_with_auth_and_schemas():
 
     expected = [
         ("GET", "/api/history/{history_id}/pages", ApiResponse[PageTranslationListResponse]),
+        ("PUT", "/api/history/{history_id}/pages", ApiResponse[PageTranslationListResponse]),
         ("GET", "/api/history/{history_id}/pages/{page_number}", ApiResponse[PageTranslationItem]),
         ("PUT", "/api/history/{history_id}/pages/{page_number}", ApiResponse[PageTranslationItem]),
     ]
@@ -571,3 +574,100 @@ def test_save_history_page_result_restores_disk_file_on_db_commit_failure(isolat
     # Disk file must match pre-update bytes exactly after rollback
     assert json_path.read_bytes() == original_bytes
     assert datetime.now(timezone.utc) is not None
+
+
+# ── PDFL-154: Bulk Per-Page Retranslate Persistence & Anti-IDOR ──────────────
+
+
+def test_put_bulk_pages_updates_all_pages_and_target_lang_consistently(isolated_env):
+    db = isolated_env["db"]
+    user_a = isolated_env["user_a"]
+    user_b = isolated_env["user_b"]
+    doc_a = isolated_env["doc_a"]
+
+    initial_pages = [
+        {
+            "page_number": 1,
+            "original_text": "Page 1 English: The Power of Small Habits.",
+            "translated_text": "Trang 1 Tiếng Việt.",
+            "is_ocr_used": False,
+            "is_blank": False,
+            "target_lang": "vi",
+            "engine_used": "google",
+            "status": "completed",
+            "updated_at": "2026-12-01T03:44:00+00:00",
+        },
+        {
+            "page_number": 2,
+            "original_text": "Page 2 English: A Simple Seven-Day Challenge.",
+            "translated_text": "Trang 2 Tiếng Việt.",
+            "is_ocr_used": False,
+            "is_blank": False,
+            "target_lang": "vi",
+            "engine_used": "google",
+            "status": "completed",
+            "updated_at": "2026-12-01T03:44:00+00:00",
+        },
+    ]
+    record = _seed_history_with_pages(db, user_a, doc_a, pages=initial_pages)
+
+    # Anti-IDOR: another user cannot bulk update user_a's history pages
+    bulk_payload = PageTranslationBulkUpdateRequest(
+        target_lang="zh-CN",
+        engine_used="google",
+        pages=[
+            PageTranslationItem(
+                page_number=1,
+                original_text="Page 1 English: The Power of Small Habits.",
+                translated_text="第1页中文：小习惯的力量。",
+                target_lang="zh-CN",
+                engine_used="google",
+                status="completed",
+            ),
+            PageTranslationItem(
+                page_number=2,
+                original_text="Page 2 English: A Simple Seven-Day Challenge.",
+                translated_text="第2页中文：简单的七日挑战。",
+                target_lang="zh-CN",
+                engine_used="google",
+                status="completed",
+            ),
+        ],
+    )
+    with pytest.raises(NotFoundException):
+        _run_async(
+            update_history_pages_bulk(
+                history_id=record.id,
+                payload=bulk_payload,
+                current_user=user_b,
+                db=db,
+            )
+        )
+
+    # Owner bulk update succeeds and synchronizes all pages + document target_lang
+    put_resp = _run_async(
+        update_history_pages_bulk(
+            history_id=record.id,
+            payload=bulk_payload,
+            current_user=user_a,
+            db=db,
+        )
+    )
+    assert put_resp.success is True
+    assert put_resp.data.target_lang == "zh-CN"
+    assert put_resp.data.total_pages == 2
+    assert put_resp.data.pages[0].translated_text == "第1页中文：小习惯的力量。"
+    assert put_resp.data.pages[1].translated_text == "第2页中文：简单的七日挑战。"
+
+    # Querying page 2 individually and full result must return Chinese, never stale Vietnamese
+    page2_resp = _run_async(
+        get_history_page_detail(history_id=record.id, page_number=2, current_user=user_a, db=db)
+    )
+    assert page2_resp.data.target_lang == "zh-CN"
+    assert page2_resp.data.translated_text == "第2页中文：简单的七日挑战。"
+
+    result_resp = _run_async(get_history_result(history_id=record.id, current_user=user_a, db=db))
+    assert result_resp.data.target_lang == "zh-CN"
+    assert result_resp.data.translated_text == "第1页中文：小习惯的力量。\n\n第2页中文：简单的七日挑战。"
+    db.refresh(doc_a)
+    assert doc_a.target_lang == "zh-CN"
