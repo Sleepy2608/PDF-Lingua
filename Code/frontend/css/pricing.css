@@ -1848,6 +1848,31 @@
   }
 }
 
+@media (max-width: 480px) {
+  .billing-toggle-wrap {
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    max-width: 100%;
+  }
+
+  .billing-toggle-btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0.45rem 0.55rem;
+    font-size: 0.8rem;
+    gap: 0.35rem;
+  }
+
+  .billing-save-pill {
+    font-size: 0.65rem;
+    padding: 0.1rem 0.4rem;
+  }
+
+  .pricing-plan-name {
+    font-size: 1.125rem;
+  }
+}
+
 /* Quota Dashboard Sub-view Container */
 
 .quota-dashboard-container {
