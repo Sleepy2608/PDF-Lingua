@@ -362,8 +362,10 @@ async function main() {
     assert.ok(htmlSource.includes('id="pricingSection"'), 'pricingSection must exist');
     assert.ok(htmlSource.includes('id="pricingCardFree"'), 'pricingCardFree must exist');
     assert.ok(htmlSource.includes('id="pricingCardPro"'), 'pricingCardPro must exist');
-    assert.ok(htmlSource.includes('id="pricingCardProYearly"'), 'pricingCardProYearly must exist');
-    assert.ok(htmlSource.includes('id="btnUpgradeProYearlyPlan"'), 'btnUpgradeProYearlyPlan must exist');
+    assert.ok(htmlSource.includes('id="pricingCardUltra"'), 'pricingCardUltra must exist');
+    assert.ok(htmlSource.includes('id="btnUpgradeUltraPlan"'), 'btnUpgradeUltraPlan must exist');
+    assert.ok(htmlSource.includes('id="btnBillingMonthly"'), 'btnBillingMonthly must exist');
+    assert.ok(htmlSource.includes('id="btnBillingYearly"'), 'btnBillingYearly must exist');
     assert.ok(htmlSource.includes('id="btnCheckoutCycleMonthly"'), 'btnCheckoutCycleMonthly must exist');
     assert.ok(htmlSource.includes('id="btnCheckoutCycleYearly"'), 'btnCheckoutCycleYearly must exist');
     assert.ok(htmlSource.includes('id="pricingComparisonMatrix"'), 'pricingComparisonMatrix must exist');
@@ -377,27 +379,18 @@ async function main() {
     assert.ok(pricingCssSource.includes('prefers-reduced-motion: reduce'), 'pricing.css must support prefers-reduced-motion');
   });
 
-  await runTest('3-Tier Pricing Layout: Default prices are 39.000đ / tháng and 350.000đ / năm', () => {
+  await runTest('3-Tier Pricing Layout: Default prices are 39.000đ / tháng (Pro) and 99.000đ / tháng (Ultra)', () => {
     const env = createPricingTestEnv();
     assert.strictEqual(env.sandbox.window.PDFLinguaPricing.getBillingCycle(), 'monthly');
     assert.strictEqual(env.elements.proPlanPriceDisplay.textContent, '39.000đ');
     assert.strictEqual(env.elements.proPlanPeriodDisplay.textContent, '/ tháng');
-    assert.strictEqual(env.elements.proYearlyPlanPriceDisplay.textContent, '350.000đ');
-    assert.strictEqual(env.elements.proYearlyPlanPeriodDisplay.textContent, '/ năm');
-    assert.strictEqual(env.elements.proYearlyPlanOriginalPrice.textContent, '468.000đ');
-    assert.ok(env.elements.proYearlyPlanDiscountBadge.textContent.includes('25%'));
     assert.strictEqual(env.elements.btnUpgradeProPlan.getAttribute('data-plan-code'), 'pro_monthly');
-    assert.strictEqual(env.elements.btnUpgradeProYearlyPlan.getAttribute('data-plan-code'), 'pro_yearly');
-
-    // Verify Pro Yearly specific perks & tagline
-    assert.ok(htmlSource.includes('Gói Pro theo năm, tiết kiệm hơn 25%'), 'Pro Yearly tagline in index.html');
-    assert.ok(htmlSource.includes('Tiết kiệm 25% so với gói Pro hàng tháng'), 'Pro Yearly perk 1 in index.html');
-    assert.ok(htmlSource.includes('Có các quyền lợi của gói Pro hàng tháng'), 'Pro Yearly perk 2 in index.html');
-    assert.ok(env.elements.proYearlyFeatureList.innerHTML.includes('Tiết kiệm 25% so với gói Pro hàng tháng'), 'Pro Yearly perk 1 rendered dynamically');
-    assert.ok(env.elements.proYearlyFeatureList.innerHTML.includes('Có các quyền lợi của gói Pro hàng tháng'), 'Pro Yearly perk 2 rendered dynamically');
+    assert.ok(htmlSource.includes('99.000đ'), 'Ultra monthly price in index.html');
+    assert.ok(htmlSource.includes('300 MB / tệp'), 'Ultra file size quota in index.html');
+    assert.ok(htmlSource.includes('1.000 trang'), 'Ultra OCR pages quota in index.html');
   });
 
-  await runTest('Billing Toggle: Cycle switcher updates Yearly to 350.000đ / năm with 25% discount badge', () => {
+  await runTest('Billing Toggle: Cycle switcher updates Yearly to 350.000đ / năm with TIẾT KIỆM NHẤT -25%', () => {
     const env = createPricingTestEnv();
     env.elements.btnBillingYearly.click();
 
@@ -409,7 +402,7 @@ async function main() {
     assert.strictEqual(env.elements.proPlanOriginalPrice.style.display, 'inline');
     assert.strictEqual(env.elements.proPlanOriginalPrice.textContent, '468.000đ');
     assert.strictEqual(env.elements.proPlanDiscountBadge.style.display, 'inline-flex');
-    assert.strictEqual(env.elements.proPlanDiscountBadge.textContent, 'TIẾT KIỆM 25%');
+    assert.strictEqual(env.elements.proPlanDiscountBadge.textContent, 'TIẾT KIỆM NHẤT -25%');
     assert.ok(env.elements.proPlanSubnote.textContent.includes('29.100đ / tháng'));
     assert.strictEqual(env.elements.btnUpgradeProPlan.getAttribute('data-plan-code'), 'pro_yearly');
   });
@@ -709,7 +702,7 @@ async function main() {
       t: (key, params) => {
         if (key === 'pricing_pro_name_yearly') return currentLang === 'en' ? 'Pro Yearly Plan' : 'Gói Pro Hàng Năm';
         if (key === 'pricing_pro_period_year') return currentLang === 'en' ? '/ year' : '/ năm';
-        if (key === 'pricing_pro_discount_badge') return currentLang === 'en' ? 'SAVE 25%' : 'TIẾT KIỆM 25%';
+        if (key === 'pricing_pro_discount_badge') return currentLang === 'en' ? 'BEST VALUE -25%' : 'TIẾT KIỆM NHẤT -25%';
         if (key === 'pricing_pro_subnote_yearly') return currentLang === 'en' ? `Equivalent to ${params && params.eq} (Valid 365 days)` : `Tương đương ${params && params.eq} (Hiệu lực 365 ngày)`;
         if (key === 'pricing_btn_current_plan') return currentLang === 'en' ? 'Your current plan' : 'Gói hiện tại của bạn';
         return key;
@@ -733,7 +726,7 @@ async function main() {
 
     assert.strictEqual(env.elements.proPlanName.textContent, 'Pro Yearly Plan');
     assert.strictEqual(env.elements.proPlanPeriodDisplay.textContent, '/ year');
-    assert.strictEqual(env.elements.proPlanDiscountBadge.textContent, 'SAVE 25%');
+    assert.strictEqual(env.elements.proPlanDiscountBadge.textContent, 'BEST VALUE -25%');
     assert.strictEqual(env.elements.btnSelectFreePlan.textContent, 'Your current plan');
     assert.ok(env.elements.proPlanSubnote.textContent.includes('Valid 365 days'));
 
@@ -742,7 +735,7 @@ async function main() {
     env.dispatchDocEvent('languageChanged');
     assert.strictEqual(env.elements.proPlanName.textContent, 'Gói Pro Hàng Năm');
     assert.strictEqual(env.elements.proPlanPeriodDisplay.textContent, '/ năm');
-    assert.strictEqual(env.elements.proPlanDiscountBadge.textContent, 'TIẾT KIỆM 25%');
+    assert.strictEqual(env.elements.proPlanDiscountBadge.textContent, 'TIẾT KIỆM NHẤT -25%');
     assert.strictEqual(env.elements.btnSelectFreePlan.textContent, 'Gói hiện tại của bạn');
   });
 

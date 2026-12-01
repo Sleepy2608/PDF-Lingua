@@ -1247,7 +1247,7 @@ async function testPricingAndModals(cdp, vp, runner) {
     await cdp.eval(SHOW_ONLY_SECTION('pricingSection'));
     await sleep(80);
     const res = await evalWithHelpers(cdp, `
-      const cards = ['#pricingCardFree', '#pricingCardPro', '#pricingCardProYearly'].map((s) => ({ sel: s, r: H.rectOf(s) }));
+      const cards = ['#pricingCardFree', '#pricingCardPro', '#pricingCardUltra'].map((s) => ({ sel: s, r: H.rectOf(s) }));
       return { vw: H.vw, docOvX: H.docOvX, cards };
     `);
     assert.strictEqual(res.docOvX, 0, `Pricing horizontal overflow: ${res.docOvX}px`);

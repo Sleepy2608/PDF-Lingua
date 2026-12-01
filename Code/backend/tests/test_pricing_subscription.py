@@ -112,8 +112,8 @@ def test_e2e_free_to_pro_monthly_syncs_auth_me_and_quotas(sub_e2e_env):
     sub_before = client.get("/api/pricing/my-subscription", headers=headers)
     assert sub_before.status_code == 200
     assert sub_before.json()["data"]["is_pro"] is False
-    assert sub_before.json()["data"]["max_file_size_mb"] == 20
-    assert sub_before.json()["data"]["max_ocr_pages"] == 100
+    assert sub_before.json()["data"]["max_file_size_mb"] == 10
+    assert sub_before.json()["data"]["max_ocr_pages"] == 20
 
     # 2. Initiate Pro Monthly checkout (49,000 VND)
     checkout_res = client.post(
@@ -145,7 +145,7 @@ def test_e2e_free_to_pro_monthly_syncs_auth_me_and_quotas(sub_e2e_env):
     assert sub_data["current_role"] == "pro"
     assert sub_data["is_pro"] is True
     assert sub_data["max_file_size_mb"] == 100
-    assert sub_data["max_ocr_pages"] == 500
+    assert sub_data["max_ocr_pages"] == 300
     assert sub_data["active_subscription"]["plan_code"] == "pro_monthly"
     assert 29 <= sub_data["active_subscription"]["days_remaining"] <= 31
 
@@ -251,8 +251,8 @@ def test_e2e_overdue_subscription_downgrades_user_and_quotas(sub_e2e_env):
     data = sub_check.json()["data"]
     assert data["current_role"] == "free"
     assert data["is_pro"] is False
-    assert data["max_file_size_mb"] == 20
-    assert data["max_ocr_pages"] == 100
+    assert data["max_file_size_mb"] == 10
+    assert data["max_ocr_pages"] == 20
     assert data["active_subscription"] is None
 
     session.refresh(sub_record)

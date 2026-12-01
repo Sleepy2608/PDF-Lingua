@@ -141,8 +141,8 @@ def test_get_pricing_plans_public_returns_free_and_pro_tiers(pricing_test_env):
     free_tier = data["free_tier"]
     assert free_tier["code"] == "free"
     assert free_tier["price_vnd"] == 0
-    assert free_tier["max_file_size_mb"] == 20
-    assert free_tier["max_ocr_pages"] == 100
+    assert free_tier["max_file_size_mb"] == 10
+    assert free_tier["max_ocr_pages"] == 20
     assert len(free_tier["features"]) >= 4
 
     pro_tier = data["pro_tier"]
@@ -191,8 +191,8 @@ def test_my_subscription_for_free_user_returns_default_quotas(pricing_test_env):
     data = res.json()["data"]
     assert data["current_role"] == "free"
     assert data["is_pro"] is False
-    assert data["max_file_size_mb"] == 20
-    assert data["max_ocr_pages"] == 100
+    assert data["max_file_size_mb"] == 10
+    assert data["max_ocr_pages"] == 20
     assert data["active_subscription"] is None
 
 
@@ -286,7 +286,7 @@ def test_subscribe_pro_monthly_and_confirm_30_days_upgrade(pricing_test_env):
     assert my_data["current_role"] == "pro"
     assert my_data["is_pro"] is True
     assert my_data["max_file_size_mb"] == 100
-    assert my_data["max_ocr_pages"] == 500
+    assert my_data["max_ocr_pages"] == 300
     assert my_data["active_subscription"]["id"] == sub_info["id"]
 
 
@@ -546,8 +546,8 @@ def test_expired_subscription_automatically_downgrades_pro_user_to_free(pricing_
     my_data = res_my.json()["data"]
     assert my_data["current_role"] == "free"
     assert my_data["is_pro"] is False
-    assert my_data["max_file_size_mb"] == 20
-    assert my_data["max_ocr_pages"] == 100
+    assert my_data["max_file_size_mb"] == 10
+    assert my_data["max_ocr_pages"] == 20
     assert my_data["active_subscription"] is None
 
     session.refresh(sub)
@@ -751,5 +751,50 @@ def test_webhook_rejected_on_production_if_default_secret_configured(pricing_tes
         )
         assert res.status_code == 401
         assert res.json()["error_code"] == "WEBHOOK_NOT_CONFIGURED"
+
+
+def test_get_pricing_plans_includes_ultra_tier(pricing_test_env):
+    """Public pricing catalog must include `ultra_tier` with 99,000 VND monthly and 900,000 VND yearly."""
+    res = client.get("/api/pricing/plans")
+    assert res.status_code == 200
+    ultra = res.json()["data"]["ultra_tier"]
+    assert ultra["monthly"]["code"] == "ultra_monthly"
+    assert ultra["monthly"]["price_vnd"] == 99000
+    assert ultra["yearly"]["code"] == "ultra_yearly"
+    assert ultra["yearly"]["price_vnd"] == 900000
+    assert ultra["yearly"]["discount_percent"] == 24
+    assert len(ultra["shared_features"]) >= 6
+
+
+def test_subscribe_ultra_monthly_and_confirm_upgrades_role_and_quotas(pricing_test_env):
+    """Subscribing and confirming `ultra_monthly` upgrades user to `ultra` with 300MB and 1,000 pages."""
+    headers = {"Authorization": f"Bearer {pricing_test_env['free_token']}"}
+    res_sub = client.post(
+        "/api/pricing/subscribe",
+        json={"plan_code": "ultra_monthly", "payment_method": "vietqr"},
+        headers=headers,
+    )
+    assert res_sub.status_code == 201
+    checkout = res_sub.json()["data"]
+    assert checkout["plan_code"] == "ultra_monthly"
+    assert checkout["amount_vnd"] == 99000
+
+    res_sim = client.post(
+        f"/api/pricing/transactions/{checkout['transaction_code']}/simulate",
+        headers=headers,
+    )
+    assert res_sim.status_code == 200
+    assert res_sim.json()["data"]["payment_status"] == "completed"
+    assert res_sim.json()["data"]["user_role"] == "ultra"
+
+    res_my = client.get("/api/pricing/my-subscription", headers=headers)
+    assert res_my.status_code == 200
+    my_data = res_my.json()["data"]
+    assert my_data["current_role"] == "ultra"
+    assert my_data["is_pro"] is True
+    assert my_data["is_ultra"] is True
+    assert my_data["max_file_size_mb"] == 300
+    assert my_data["max_ocr_pages"] == 1000
+
 
 

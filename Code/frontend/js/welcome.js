@@ -149,31 +149,64 @@
       });
     }
 
-    // 6. Pricing Plans Billing Toggle (Monthly / Yearly)
+    // 6. Pricing Plans Billing Toggle (Monthly / Yearly - Syncs Pro & Ultra cards)
     var btnMonthly = document.getElementById('btnBillingMonthly');
     var btnYearly = document.getElementById('btnBillingYearly');
-    var priceValuePro = document.getElementById('priceValuePro');
-    var pricePeriodPro = document.getElementById('pricePeriodPro');
-    var pricePeriodFree = document.getElementById('pricePeriodFree');
 
     if (btnMonthly && btnYearly) {
       var setBillingCycle = function (cycle) {
         var isEn = (window.PDFL_i18n && typeof window.PDFL_i18n.getLanguage === 'function')
           ? window.PDFL_i18n.getLanguage() === 'en'
           : (window.i18n && typeof window.i18n.getLanguage === 'function' ? window.i18n.getLanguage() === 'en' : false);
+        var isYearly = cycle === 'yearly';
 
-        if (cycle === 'yearly') {
-          btnYearly.classList.add('active');
-          btnMonthly.classList.remove('active');
-          if (priceValuePro) priceValuePro.textContent = isEn ? '350,000 VND' : '350.000 đ';
-          if (pricePeriodPro) pricePeriodPro.textContent = isEn ? '/ year' : '/ năm';
-          if (pricePeriodFree) pricePeriodFree.textContent = isEn ? '/ year' : '/ năm';
-        } else {
-          btnMonthly.classList.add('active');
-          btnYearly.classList.remove('active');
-          if (priceValuePro) priceValuePro.textContent = isEn ? '39,000 VND' : '39.000 đ';
-          if (pricePeriodPro) pricePeriodPro.textContent = isEn ? '/ month' : '/ tháng';
-          if (pricePeriodFree) pricePeriodFree.textContent = isEn ? '/ month' : '/ tháng';
+        btnYearly.classList.toggle('active', isYearly);
+        btnYearly.setAttribute('aria-selected', isYearly ? 'true' : 'false');
+        btnMonthly.classList.toggle('active', !isYearly);
+        btnMonthly.setAttribute('aria-selected', !isYearly ? 'true' : 'false');
+
+        // Pro Card elements
+        var proName = document.getElementById('proPlanName');
+        var proTagline = document.getElementById('proPlanTagline');
+        var priceValuePro = document.getElementById('priceValuePro');
+        var pricePeriodPro = document.getElementById('pricePeriodPro');
+        var proOriginal = document.getElementById('proPlanOriginalPrice');
+        var proSubnote = document.getElementById('proPlanSubnote');
+        var proBadge = document.getElementById('proPlanDiscountBadge');
+
+        if (proName) proName.textContent = isYearly ? (isEn ? 'Pro Yearly Plan' : 'Gói Pro Hàng Năm') : (isEn ? 'Pro Monthly Plan' : 'Gói Pro Hàng Tháng');
+        if (proTagline) proTagline.textContent = isYearly ? (isEn ? 'Pro Yearly plan, save over 25%' : 'Gói Pro theo năm, tiết kiệm hơn 25%') : (isEn ? 'Flexible monthly billing, unlock full AI & OCR features' : 'Linh hoạt theo tháng, mở khóa toàn bộ tính năng AI & OCR');
+        if (priceValuePro) priceValuePro.textContent = isYearly ? '350.000đ' : '39.000đ';
+        if (pricePeriodPro) pricePeriodPro.textContent = isYearly ? (isEn ? '/ year' : '/ năm') : (isEn ? '/ month' : '/ tháng');
+        if (proOriginal) proOriginal.style.display = isYearly ? 'inline' : 'none';
+        if (proSubnote) proSubnote.textContent = isYearly
+          ? (isEn ? 'Equivalent to ~29,100 VND / month (365 days)' : 'Tương đương ~29.100đ / tháng (Hiệu lực 365 ngày)')
+          : (isEn ? 'Flexible monthly billing (30 days)' : 'Thanh toán linh hoạt từng tháng (30 ngày)');
+        if (proBadge) {
+          proBadge.textContent = isEn ? 'BEST VALUE -25%' : 'TIẾT KIỆM NHẤT -25%';
+          proBadge.style.display = isYearly ? 'inline-flex' : 'none';
+        }
+
+        // Ultra Card elements
+        var ultraName = document.getElementById('ultraPlanName');
+        var ultraTagline = document.getElementById('ultraPlanTagline');
+        var priceValueUltra = document.getElementById('priceValueUltra');
+        var pricePeriodUltra = document.getElementById('pricePeriodUltra');
+        var ultraOriginal = document.getElementById('ultraPlanOriginalPrice');
+        var ultraSubnote = document.getElementById('ultraPlanSubnote');
+        var ultraBadge = document.getElementById('ultraPlanDiscountBadge');
+
+        if (ultraName) ultraName.textContent = isYearly ? (isEn ? 'Ultra Yearly Plan' : 'Gói Ultra Hàng Năm') : (isEn ? 'Ultra Monthly Plan' : 'Gói Ultra Hàng Tháng');
+        if (ultraTagline) ultraTagline.textContent = isYearly ? (isEn ? 'Ultra Yearly plan, save 24% for long-term research' : 'Gói Ultra theo năm, tiết kiệm 24% cho nghiên cứu dài hạn') : (isEn ? 'In-depth research, heavy volume & deep RAG intelligence' : 'Nghiên cứu chuyên sâu, xử lý khối lượng lớn & RAG nâng cao');
+        if (priceValueUltra) priceValueUltra.textContent = isYearly ? '900.000đ' : '99.000đ';
+        if (pricePeriodUltra) pricePeriodUltra.textContent = isYearly ? (isEn ? '/ year' : '/ năm') : (isEn ? '/ month' : '/ tháng');
+        if (ultraOriginal) ultraOriginal.style.display = isYearly ? 'inline' : 'none';
+        if (ultraSubnote) ultraSubnote.textContent = isYearly
+          ? (isEn ? 'Equivalent to 75,000 VND / month (365 days)' : 'Tương đương 75.000đ / tháng (Hiệu lực 365 ngày)')
+          : (isEn ? 'Flexible monthly billing (30 days)' : 'Thanh toán linh hoạt từng tháng (30 ngày)');
+        if (ultraBadge) {
+          ultraBadge.textContent = isEn ? 'SAVE 24%' : 'TIẾT KIỆM 24%';
+          ultraBadge.style.display = isYearly ? 'inline-flex' : 'none';
         }
       };
 

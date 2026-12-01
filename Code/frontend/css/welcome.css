@@ -4561,6 +4561,34 @@ body.dark-mode #registerModal .modal-footer-text a {
   color: #94A3B8;
 }
 
+/* Welcome Billing Toggle & Ultra Card Dark Mode Sync */
+.welcome-pricing-section .welcome-billing-toggle {
+  margin-top: 1.25rem;
+}
+
+[data-theme="dark"] .welcome-billing-toggle {
+  background-color: #0F172A;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .welcome-billing-toggle .billing-toggle-btn {
+  color: #94A3B8;
+}
+
+[data-theme="dark"] .welcome-billing-toggle .billing-toggle-btn.active {
+  background-color: #1E293B;
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .welcome-pricing-card.pricing-card-ultra {
+  background-color: #1E293B;
+  border-color: rgba(59, 130, 246, 0.45);
+}
+
+[data-theme="dark"] .welcome-pricing-card.pricing-card-ultra:hover {
+  border-color: #3B82F6;
+}
+
 /* Welcome Legal Modal Contact Tab, Team Cards & Feedback Form (Dark Mode) */
 [data-theme="dark"] .legal-toc-chips .toc-chip {
   background-color: #0F172A;
