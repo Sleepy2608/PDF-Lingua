@@ -470,8 +470,12 @@ function clearActiveJobFromStorage() {
   const store = getWorkspaceSessionStorage();
   if (!store) return;
   try {
+    const existingJobId = store.getItem(ACTIVE_JOB_STORAGE_KEY) || currentActiveJobId;
     store.removeItem(ACTIVE_JOB_STORAGE_KEY);
     store.removeItem(BG_MINIMIZED_STORAGE_KEY);
+    if (existingJobId) {
+      store.removeItem('pdfl_guest_token_' + existingJobId);
+    }
   } catch (_e) { }
 }
 
@@ -861,6 +865,8 @@ let currentJobFileName = null;
 let activeUploadAbortController = null;
 let isUploadCancelRequested = false;
 let isSingleUploadInFlight = false;
+let isSyncingActiveJobOnVisible = false;
+let backgroundJobVisibilityInitialized = false;
 
 function getUploadLockManager() {
   if (typeof window !== 'undefined' && window.pdfLinguaUploadLock) {
@@ -1138,10 +1144,12 @@ async function recoverActiveJob(savedJobId) {
 
         const widget = document.getElementById('bgJobWidget');
         if (widget) widget.style.display = 'flex';
+        syncBgWidgetToastOffset();
       } else {
         // Khôi phục dạng Modal chính (widget ẩn)
         const widget = document.getElementById('bgJobWidget');
         if (widget) widget.style.display = 'none';
+        syncBgWidgetToastOffset();
 
         const modal = document.getElementById('processingModal');
         if (modal) modal.style.display = 'flex';
@@ -1214,6 +1222,115 @@ async function recoverActiveJob(savedJobId) {
   }
 }
 
+function handleActiveJobSuccess(jobData, btnProcessPdf) {
+  cleanupProgressTracking();
+  clearActiveJobFromStorage();
+  currentActiveJobId = null;
+  releaseSingleUploadLock();
+  syncProgressModalMinimizeState();
+
+  const widget = document.getElementById('bgJobWidget');
+  if (widget) widget.style.display = 'none';
+  syncBgWidgetToastOffset();
+
+  currentDocData = jobData.result;
+  saveWorkspaceDocToStorage(currentDocData);
+  updateProgress(100, jobData.message || 'Xử lý và dịch thuật hoàn tất!', 4);
+
+  showProgressModal(false);
+  const btn = btnProcessPdf || document.getElementById('btnProcessPdf');
+  if (btn) btn.disabled = false;
+
+  notifyJobCompleted(jobData);
+}
+
+function handleActiveJobFailure(errorMsg, btnProcessPdf) {
+  cleanupProgressTracking();
+  clearActiveJobFromStorage();
+  currentActiveJobId = null;
+  releaseSingleUploadLock();
+  syncProgressModalMinimizeState();
+
+  const widget = document.getElementById('bgJobWidget');
+  if (widget) widget.style.display = 'none';
+  syncBgWidgetToastOffset();
+
+  showProgressModal(false);
+  const btn = btnProcessPdf || document.getElementById('btnProcessPdf');
+  if (btn) btn.disabled = false;
+  showToast(errorMsg || 'Xử lý tài liệu thất bại.', 'error');
+  syncSidebarAfterJobEnd();
+}
+
+/**
+ * Đồng bộ tức thì trạng thái Background Job khi người dùng quay lại tab sau khi ẩn tab.
+ * Đảm bảo tiến trình và trạng thái hoàn tất/lỗi/hủy không bị trễ do trình duyệt throttle timer hoặc ngắt SSE.
+ */
+async function syncActiveJobOnVisible() {
+  const jobId = currentActiveJobId;
+  if (!jobId || isSyncingActiveJobOnVisible) return;
+
+  isSyncingActiveJobOnVisible = true;
+  const btnProcessPdf = document.getElementById('btnProcessPdf');
+  try {
+    const store = getWorkspaceSessionStorage();
+    const savedGuestToken = store ? store.getItem('pdfl_guest_token_' + jobId) : null;
+    const authHeaders = getAuthHeaders();
+    if (savedGuestToken) {
+      authHeaders['X-Guest-Token'] = savedGuestToken;
+    }
+    const query = savedGuestToken ? `?guest_token=${encodeURIComponent(savedGuestToken)}` : '';
+    const res = await fetch(`${API_BASE_URL}/jobs/${jobId}${query}`, {
+      method: 'GET',
+      headers: authHeaders,
+    });
+
+    if (currentActiveJobId !== jobId) return;
+
+    if (res.status === 404) {
+      clearActiveJobFromStorage();
+      cleanupProgressTracking();
+      currentActiveJobId = null;
+      releaseSingleUploadLock();
+      syncProgressModalMinimizeState();
+      showProgressModal(false);
+      if (btnProcessPdf) btnProcessPdf.disabled = false;
+      return;
+    }
+    if (!res.ok) return;
+
+    const body = await res.json();
+    if (currentActiveJobId !== jobId) return;
+
+    const jd = body && body.data;
+    if (!jd) return;
+
+    const pct = typeof jd.progress_percentage === 'number' ? jd.progress_percentage : 0;
+    const msg = jd.message || 'Đang xử lý...';
+    const step = typeof jd.current_step === 'number' ? jd.current_step : 2;
+    updateProgress(pct, msg, step);
+
+    if (jd.status === 'COMPLETED') {
+      handleActiveJobSuccess(jd, btnProcessPdf);
+    } else if (jd.status === 'FAILED') {
+      handleActiveJobFailure(jd.error || jd.message, btnProcessPdf);
+    } else if (jd.status === 'CANCELLED') {
+      handleJobCancelled(jd.message || 'Tác vụ đã được hủy.');
+    } else {
+      const hasLiveEventSource = Boolean(
+        activeEventSource && !activeEventSource.closed && activeEventSource.readyState !== 2
+      );
+      if (!hasLiveEventSource && !activePollTimer) {
+        listenToJobProgress(jobId, btnProcessPdf);
+      }
+    }
+  } catch (_e) {
+    // Giữ nguyên cơ chế theo dõi hiện tại nếu lỗi mạng tạm thời khi tab vừa hiển thị lại
+  } finally {
+    isSyncingActiveJobOnVisible = false;
+  }
+}
+
 /**
  * Theo dõi tiến độ xử lý Background Job theo thời gian thực.
  * Sử dụng SSE (Server-Sent Events) và tự động fallback sang polling nếu SSE ngắt kết nối.
@@ -1238,43 +1355,8 @@ function listenToJobProgress(jobId, btnProcessPdf) {
     bgFileNameEl.textContent = currentJobFileName;
   }
 
-  const handleJobSuccess = (jobData) => {
-    cleanupProgressTracking();
-    clearActiveJobFromStorage();
-    currentActiveJobId = null;
-    releaseSingleUploadLock();
-    syncProgressModalMinimizeState();
-
-    const widget = document.getElementById('bgJobWidget');
-    if (widget) widget.style.display = 'none';
-
-    currentDocData = jobData.result;
-    saveWorkspaceDocToStorage(currentDocData);
-    updateProgress(100, jobData.message || 'Xử lý và dịch thuật hoàn tất!', 4);
-
-    showProgressModal(false);
-    const btn = btnProcessPdf || document.getElementById('btnProcessPdf');
-    if (btn) btn.disabled = false;
-
-    notifyJobCompleted(jobData);
-  };
-
-  const handleJobFailure = (errorMsg) => {
-    cleanupProgressTracking();
-    clearActiveJobFromStorage();
-    currentActiveJobId = null;
-    releaseSingleUploadLock();
-    syncProgressModalMinimizeState();
-
-    const widget = document.getElementById('bgJobWidget');
-    if (widget) widget.style.display = 'none';
-
-    showProgressModal(false);
-    const btn = btnProcessPdf || document.getElementById('btnProcessPdf');
-    if (btn) btn.disabled = false;
-    showToast(errorMsg || 'Xử lý tài liệu thất bại.', 'error');
-    syncSidebarAfterJobEnd();
-  };
+  const handleJobSuccess = (jobData) => handleActiveJobSuccess(jobData, btnProcessPdf);
+  const handleJobFailure = (errorMsg) => handleActiveJobFailure(errorMsg, btnProcessPdf);
 
   // Polling fallback khi EventSource không khả dụng hoặc mạng ngắt kết nối
   const startPollingFallback = () => {
@@ -1543,6 +1625,13 @@ async function handleProcessPdf() {
     if (!jobId) {
       throw new Error('Máy chủ không trả về mã tác vụ (Job ID).');
     }
+    const guestToken = result.data ? result.data.guest_token : null;
+    const store = getWorkspaceSessionStorage();
+    if (store && guestToken) {
+      try {
+        store.setItem('pdfl_guest_token_' + jobId, String(guestToken));
+      } catch (_e) { }
+    }
 
     // Trường hợp người dùng bấm Hủy đúng lúc phản hồi khởi tạo job vừa về
     if (isUploadCancelRequested) {
@@ -1570,12 +1659,14 @@ async function handleProcessPdf() {
       return;
     }
 
-    const store = getWorkspaceSessionStorage();
     if (store) {
       try {
         store.setItem(ACTIVE_JOB_STORAGE_KEY, String(jobId));
         store.setItem(BG_MINIMIZED_STORAGE_KEY, 'false');
         store.setItem(ACTIVE_VIEW_STORAGE_KEY, 'workspace');
+        if (guestToken) {
+          store.setItem('pdfl_guest_token_' + jobId, String(guestToken));
+        }
       } catch (_e) { }
     }
 
@@ -2773,6 +2864,18 @@ function initBackgroundJobControls() {
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('resize', syncBgWidgetToastOffset);
   }
+
+  if (!backgroundJobVisibilityInitialized && typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    backgroundJobVisibilityInitialized = true;
+    document.addEventListener('visibilitychange', () => {
+      const isVisible = (typeof document.visibilityState === 'string')
+        ? document.visibilityState === 'visible'
+        : (document.hidden === false);
+      if (isVisible && currentActiveJobId) {
+        syncActiveJobOnVisible();
+      }
+    });
+  }
 }
 
 function updateProgress(percentage, text, currentStep) {
@@ -3936,6 +4039,7 @@ if (typeof window !== 'undefined') {
     getCurrentJobFileName: () => currentJobFileName,
     setCurrentJobFileName: (name) => { currentJobFileName = name; },
     recoverActiveJob,
+    syncActiveJobOnVisible,
     notifyJobCompleted,
     checkIsOtherViewActive,
     getCompletedJobIds: () => completedJobIds,

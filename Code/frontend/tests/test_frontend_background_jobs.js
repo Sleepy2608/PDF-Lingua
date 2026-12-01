@@ -139,7 +139,7 @@ class MockEventSource {
 }
 MockEventSource.instances = [];
 
-function createTestEnvironment() {
+function createTestEnvironment(options = {}) {
   const elements = {};
   const elementIds = [
     'appShell',
@@ -163,7 +163,7 @@ function createTestEnvironment() {
   const bodyEl = new Element('body');
   const htmlEl = new Element('html');
 
-  const storage = new MockStorage();
+  const storage = (options && options.storage) ? options.storage : new MockStorage();
   const listeners = {};
   MockEventSource.instances = [];
 
@@ -186,6 +186,8 @@ function createTestEnvironment() {
     document: {
       body: bodyEl,
       documentElement: htmlEl,
+      visibilityState: 'visible',
+      hidden: false,
       getElementById: (id) => elements[id] || null,
       querySelector: (sel) => null,
       querySelectorAll: () => [],
@@ -251,6 +253,13 @@ function createTestEnvironment() {
     fireKeyDown: (key) => {
       if (listeners['keydown']) {
         listeners['keydown'].forEach(h => h({ key }));
+      }
+    },
+    fireVisibilityChange: (state) => {
+      context.document.visibilityState = state;
+      context.document.hidden = state !== 'visible';
+      if (listeners['visibilitychange']) {
+        listeners['visibilitychange'].forEach(h => h({ type: 'visibilitychange' }));
       }
     },
   };
@@ -1754,6 +1763,246 @@ async function runAllTests() {
 
     assert.strictEqual(env.elements['bgJobWidget'].classList.contains('has-toast-below'), false);
     assert.strictEqual(env.elements['bgJobWidget'].style['--bg-widget-toast-offset'], undefined);
+  });
+
+  await test('PDFL-156 Regression: Hiding tab keeps job alive; returning to tab immediately resyncs progress and reconnects dropped SSE', async () => {
+    const env = createTestEnvironment();
+    env.fireDomReady();
+    const lock = env.context.window.pdfLinguaUploadLock;
+
+    env.context.window.pdfLinguaUpload.setSelectedFile({
+      name: 'tab_switch_doc.pdf',
+      type: 'application/pdf',
+      size: 4096,
+    });
+
+    let statusSyncCalls = 0;
+    env.context.fetch = async (url, opts) => {
+      if (url.endsWith('/jobs') && opts && opts.method === 'POST') {
+        return {
+          ok: true,
+          status: 202,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            success: true,
+            data: { job_id: 'job-tab-hide-1', status: 'PENDING', progress_percentage: 10 },
+          }),
+        };
+      }
+      if (url.includes('/jobs/job-tab-hide-1')) {
+        statusSyncCalls++;
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            success: true,
+            data: {
+              job_id: 'job-tab-hide-1',
+              status: 'PROCESSING',
+              progress_percentage: 72,
+              current_step: 3,
+              message: 'Đang dịch trang 4/5...',
+            },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    };
+
+    await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+    assert.strictEqual(MockEventSource.instances.length, 1);
+    const firstEs = MockEventSource.instances[0];
+    assert.strictEqual(lock.isLockedBy('single'), true);
+
+    // 1. Hide tab -> must NOT cancel, close SSE, poll, or release lock
+    env.fireVisibilityChange('hidden');
+    await new Promise(r => setImmediate(r));
+    assert.strictEqual(statusSyncCalls, 0, 'Hiding tab must not trigger status sync or cancel');
+    assert.strictEqual(firstEs.closed, false, 'Hiding tab must not close active SSE');
+    assert.strictEqual(lock.isLockedBy('single'), true, 'Single lock must stay active while tab is hidden');
+
+    // 2. Simulate browser silently closing SSE while tab was hidden
+    firstEs.closed = true;
+    firstEs.readyState = 2;
+
+    // 3. Return to tab -> immediately resyncs latest progress and reconnects SSE
+    env.fireVisibilityChange('visible');
+    await new Promise(r => setImmediate(r));
+
+    assert.strictEqual(statusSyncCalls, 1, 'Returning to tab must immediately query latest job status');
+    assert.strictEqual(env.elements['progressBarFill'].style.width, '72%');
+    assert.strictEqual(env.elements['bgJobPercent'].textContent, '72%');
+    assert.strictEqual(env.elements['progressDesc'].textContent, 'Đang dịch trang 4/5...');
+    assert.strictEqual(MockEventSource.instances.length, 2, 'Must reconnect SSE when previous stream died while hidden');
+    assert.strictEqual(MockEventSource.instances[1].closed, false);
+    assert.strictEqual(lock.isLockedBy('single'), true);
+  });
+
+  await test('PDFL-156 Regression: Returning to tab after job COMPLETED while hidden immediately finalizes workspace and unlocks', async () => {
+    const env = createTestEnvironment();
+    env.fireDomReady();
+    const lock = env.context.window.pdfLinguaUploadLock;
+
+    env.context.window.pdfLinguaUpload.setSelectedFile({
+      name: 'finished_while_hidden.pdf',
+      type: 'application/pdf',
+      size: 2048,
+    });
+
+    env.context.fetch = async (url, opts) => {
+      if (url.endsWith('/jobs') && opts && opts.method === 'POST') {
+        return {
+          ok: true,
+          status: 202,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            success: true,
+            data: { job_id: 'job-hidden-done-2', guest_token: 'gtok-hidden-2', status: 'PENDING' },
+          }),
+        };
+      }
+      if (url.includes('/jobs/job-hidden-done-2')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            success: true,
+            data: {
+              job_id: 'job-hidden-done-2',
+              status: 'COMPLETED',
+              progress_percentage: 100,
+              current_step: 4,
+              filename: 'finished_while_hidden.pdf',
+              result: {
+                filename: 'finished_while_hidden.pdf',
+                original_text: 'Hidden original',
+                translated_text: 'Bản dịch hoàn tất khi ẩn tab',
+              },
+            },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    };
+
+    await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+    assert.strictEqual(env.storage.getItem('pdfl_guest_token_job-hidden-done-2'), 'gtok-hidden-2');
+
+    // Hide tab, then return when backend already completed the job
+    env.fireVisibilityChange('hidden');
+    env.fireVisibilityChange('visible');
+    await new Promise(r => setImmediate(r));
+
+    assert.strictEqual(lock.isLocked(), false, 'Lock must be released when completed job is synced on tab return');
+    assert.strictEqual(env.elements['processingModal'].style.display, 'none');
+    assert.strictEqual(env.elements['bgJobWidget'].style.display, 'none');
+    assert.strictEqual(env.storage.getItem('pdfl_active_job_id'), null);
+    assert.strictEqual(env.storage.getItem('pdfl_guest_token_job-hidden-done-2'), null, 'Guest token must be cleaned up on completion');
+    assert.strictEqual(env.context.window.pdfLinguaWorkspace.getCurrentDocData().translated_text, 'Bản dịch hoàn tất khi ẩn tab');
+  });
+
+  await test('PDFL-156 Regression: Guest job persists guest_token and recovers live progress & lock across full F5 reload', async () => {
+    const sharedStorage = new MockStorage();
+
+    // Tab session 1: Guest starts processing and receives job_id + guest_token
+    const env1 = createTestEnvironment({ storage: sharedStorage });
+    env1.fireDomReady();
+    env1.context.window.pdfLinguaUpload.setSelectedFile({
+      name: 'guest_reload.pdf',
+      type: 'application/pdf',
+      size: 3072,
+    });
+    env1.context.fetch = async (url, opts) => {
+      if (url.endsWith('/jobs') && opts && opts.method === 'POST') {
+        return {
+          ok: true,
+          status: 202,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            success: true,
+            data: {
+              job_id: 'job-guest-reload-99',
+              guest_token: 'secret-guest-token-99',
+              status: 'PENDING',
+            },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    };
+
+    await env1.context.window.pdfLinguaWorkspace.handleProcessPdf();
+    assert.strictEqual(sharedStorage.getItem('pdfl_active_job_id'), 'job-guest-reload-99');
+    assert.strictEqual(
+      sharedStorage.getItem('pdfl_guest_token_job-guest-reload-99'),
+      'secret-guest-token-99',
+      'handleProcessPdf must persist guest_token to sessionStorage for SSE, polling, cancel, and reload recovery'
+    );
+    assert(
+      MockEventSource.instances[0].url.includes('guest_token=secret-guest-token-99'),
+      'Initial SSE URL must include guest_token query param'
+    );
+
+    // Minimize before reload to also verify minimized state persistence
+    env1.elements['btnMinimizeProgress'].click();
+    assert.strictEqual(sharedStorage.getItem('pdfl_bg_minimized'), 'true');
+
+    // Tab session 2: Simulate full F5 page reload with shared sessionStorage
+    const env2 = createTestEnvironment({ storage: sharedStorage });
+    let capturedRecoverUrl = '';
+    let capturedRecoverHeader = '';
+    env2.context.fetch = async (url, opts) => {
+      if (url.includes('/jobs/job-guest-reload-99')) {
+        capturedRecoverUrl = url;
+        capturedRecoverHeader = (opts && opts.headers && opts.headers['X-Guest-Token']) || '';
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            success: true,
+            data: {
+              job_id: 'job-guest-reload-99',
+              status: 'PROCESSING',
+              filename: 'guest_reload.pdf',
+              progress_percentage: 64,
+              current_step: 3,
+              message: 'Đang dịch tài liệu khách...',
+            },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    };
+
+    // Fire DOMContentLoaded -> initWorkspace() automatically invokes recoverActiveJob()
+    env2.fireDomReady();
+    await new Promise(r => setImmediate(r));
+
+    assert(capturedRecoverUrl.includes('guest_token=secret-guest-token-99'), 'Reload recovery GET must send guest_token query');
+    assert.strictEqual(capturedRecoverHeader, 'secret-guest-token-99', 'Reload recovery GET must send X-Guest-Token header');
+    assert.strictEqual(env2.context.window.pdfLinguaUploadLock.isLockedBy('single'), true, 'Single lock must be restored after reload');
+    assert.strictEqual(env2.elements['bgJobWidget'].style.display, 'flex', 'Minimized floating widget must be restored after reload');
+    assert.strictEqual(env2.elements['bgJobPercent'].textContent, '64%');
+    assert.strictEqual(MockEventSource.instances.length, 1);
+    assert(
+      MockEventSource.instances[0].url.includes('guest_token=secret-guest-token-99'),
+      'Recovered SSE stream must include guest_token'
+    );
+
+    // Complete job after reload -> cleans up guest token and releases lock
+    MockEventSource.instances[0].emitMessage({
+      job_id: 'job-guest-reload-99',
+      status: 'COMPLETED',
+      progress_percentage: 100,
+      current_step: 4,
+      result: { filename: 'guest_reload.pdf', translated_text: 'Khôi phục thành công' },
+    });
+    assert.strictEqual(env2.context.window.pdfLinguaUploadLock.isLocked(), false);
+    assert.strictEqual(sharedStorage.getItem('pdfl_active_job_id'), null);
+    assert.strictEqual(sharedStorage.getItem('pdfl_guest_token_job-guest-reload-99'), null);
   });
 
   console.log('\n================================================================');

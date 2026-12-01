@@ -43,6 +43,17 @@
       } else {
         this.bindUI();
       }
+
+      if (typeof document.addEventListener === 'function') {
+        document.addEventListener('visibilitychange', () => {
+          const isVisible = (typeof document.visibilityState === 'string')
+            ? document.visibilityState === 'visible'
+            : (document.hidden === false);
+          if (isVisible && this.isProcessing && !this.isCancelled) {
+            this.syncActiveJobsOnVisible();
+          }
+        });
+      }
     }
 
     bindUI() {
@@ -439,45 +450,78 @@
       }
     }
 
+    async pollJobStatusOnce(item, jobId) {
+      if (!this.isProcessing || this.isCancelled || !item || item.status !== 'processing') {
+        return;
+      }
+      try {
+        const authHeaders = this.getAuthHeaders();
+        if (item.guest_token) {
+          authHeaders['X-Guest-Token'] = item.guest_token;
+        }
+        const query = item.guest_token ? `?guest_token=${encodeURIComponent(item.guest_token)}` : '';
+        const response = await fetch(`${BATCH_API_BASE_URL}/process/jobs/${jobId}${query}`, {
+          headers: authHeaders,
+        });
+        if (!response.ok) return;
+
+        const json = await response.json();
+        if (!json || !json.data) return;
+        if (!this.isProcessing || this.isCancelled || item.status !== 'processing') return;
+
+        const data = json.data;
+        const pct = Math.min(100, Math.max(0, Math.round(data.progress_percentage || 0)));
+        const msg = data.message || 'Đang xử lý...';
+
+        window.pdfLinguaBatchQueue.updateItem(item.id, {
+          progress: pct,
+          statusText: msg,
+        });
+        this.updateOverallProgress();
+
+        if (data.status === 'COMPLETED') {
+          this.cleanupStream(jobId);
+          this.cleanupPolling(jobId);
+          this.handleItemSuccess(item, data.result);
+        } else if (data.status === 'FAILED') {
+          this.cleanupStream(jobId);
+          this.cleanupPolling(jobId);
+          this.handleItemFailure(item, data.error || 'Xử lý thất bại.');
+        } else if (data.status === 'CANCELLED') {
+          this.cleanupStream(jobId);
+          this.cleanupPolling(jobId);
+          this.handleItemFailure(item, data.message || 'Tác vụ đã bị hủy.');
+        }
+      } catch (_err) { }
+    }
+
+    async syncActiveJobsOnVisible() {
+      if (!this.isProcessing || this.isCancelled) return;
+      const queue = (window.pdfLinguaBatchQueue && window.pdfLinguaBatchQueue.getQueue()) || [];
+      const activeItems = queue.filter((item) => item && item.status === 'processing' && item.job_id);
+      if (activeItems.length === 0) return;
+
+      await Promise.all(activeItems.map(async (item) => {
+        const jobId = item.job_id;
+        await this.pollJobStatusOnce(item, jobId);
+        if (!this.isProcessing || this.isCancelled || item.status !== 'processing') {
+          return;
+        }
+        const stream = this.activeStreams.get(jobId);
+        const hasLiveStream = Boolean(stream && !stream.closed && stream.readyState !== 2);
+        const hasPolling = this.pollingTimers.has(jobId);
+        if (!hasLiveStream && !hasPolling) {
+          this.cleanupStream(jobId);
+          this.listenToJobEvents(item, jobId);
+        }
+      }));
+    }
+
     startPolling(item, jobId) {
       if (this.pollingTimers.has(jobId)) return;
 
-      const timer = setInterval(async () => {
-        try {
-          const authHeaders = this.getAuthHeaders();
-          if (item.guest_token) {
-            authHeaders['X-Guest-Token'] = item.guest_token;
-          }
-          const query = item.guest_token ? `?guest_token=${encodeURIComponent(item.guest_token)}` : '';
-          const response = await fetch(`${BATCH_API_BASE_URL}/process/jobs/${jobId}${query}`, {
-            headers: authHeaders,
-          });
-          if (!response.ok) return;
-
-          const json = await response.json();
-          if (!json || !json.data) return;
-
-          const data = json.data;
-          const pct = Math.min(100, Math.max(0, Math.round(data.progress_percentage || 0)));
-          const msg = data.message || 'Đang xử lý...';
-
-          window.pdfLinguaBatchQueue.updateItem(item.id, {
-            progress: pct,
-            statusText: msg,
-          });
-          this.updateOverallProgress();
-
-          if (data.status === 'COMPLETED') {
-            this.cleanupPolling(jobId);
-            this.handleItemSuccess(item, data.result);
-          } else if (data.status === 'FAILED') {
-            this.cleanupPolling(jobId);
-            this.handleItemFailure(item, data.error || 'Xử lý thất bại.');
-          } else if (data.status === 'CANCELLED') {
-            this.cleanupPolling(jobId);
-            this.handleItemFailure(item, data.message || 'Tác vụ đã bị hủy.');
-          }
-        } catch (_err) { }
+      const timer = setInterval(() => {
+        this.pollJobStatusOnce(item, jobId);
       }, 1500);
 
       this.pollingTimers.set(jobId, timer);
@@ -513,6 +557,7 @@
     }
 
     handleItemSuccess(item, result) {
+      if (!item || item.status === 'completed' || item.status === 'failed') return;
       const completedText = (window.i18n && typeof window.i18n.t === 'function')
         ? window.i18n.t('batch_status_completed')
         : 'Hoàn thành';
@@ -551,6 +596,7 @@
     }
 
     handleItemFailure(item, errorMsg) {
+      if (!item || item.status === 'completed' || item.status === 'failed') return;
       item.status = 'failed';
       item.statusText = `Thất bại: ${errorMsg || 'Lỗi không xác định'}`;
 

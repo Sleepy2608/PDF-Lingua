@@ -202,6 +202,8 @@ function createTestEnvironment(customFetch) {
     CustomEvent: MockCustomEvent,
     document: {
       readyState: 'complete',
+      visibilityState: 'visible',
+      hidden: false,
       body: bodyEl,
       documentElement: htmlEl,
       getElementById(id) { return elements[id] || null; },
@@ -290,7 +292,20 @@ function createTestEnvironment(customFetch) {
     sandbox.window.pdfLinguaBatchOrchestrator.bindUI();
   }
 
-  return { ctx, elements, toasts, fakeEventSources, downloads };
+  return {
+    ctx,
+    elements,
+    toasts,
+    fakeEventSources,
+    downloads,
+    fireVisibilityChange(state) {
+      sandbox.document.visibilityState = state;
+      sandbox.document.hidden = state !== 'visible';
+      if (docListeners['visibilitychange']) {
+        docListeners['visibilitychange'].forEach(h => h({ type: 'visibilitychange' }));
+      }
+    },
+  };
 }
 
 // ============================================================================
@@ -866,6 +881,104 @@ runAsyncTest('8.6: Releasing batch lock NEVER drops an active single lock', asyn
   lock.releaseLock('single');
   assert.strictEqual(lock.isLocked(), false);
   assert.strictEqual(env.elements['btnAddMoreFiles'].disabled, false);
+});
+
+runAsyncTest('8.7: Hiding tab keeps batch running; returning to tab resyncs active batch jobs and reconnects dropped SSE', async () => {
+  let postCount = 0;
+  let pollCalls = [];
+  const customFetch = async (url, opts) => {
+    if (url.endsWith('/process/jobs') && opts && opts.method === 'POST') {
+      const assignedJobId = 'batch_vis_' + (++postCount);
+      return {
+        ok: true,
+        status: 202,
+        json: async () => ({
+          success: true,
+          data: { job_id: assignedJobId, status: 'PROCESSING' },
+        }),
+      };
+    }
+    if (url.includes('/process/jobs/batch_vis_1')) {
+      pollCalls.push('batch_vis_1');
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          data: {
+            job_id: 'batch_vis_1',
+            status: 'COMPLETED',
+            progress_percentage: 100,
+            message: 'Hoàn thành',
+            result: { filename: 'v1.pdf', translated_text: 'Done 1' },
+          },
+        }),
+      };
+    }
+    if (url.includes('/process/jobs/batch_vis_2')) {
+      pollCalls.push('batch_vis_2');
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          data: {
+            job_id: 'batch_vis_2',
+            status: 'PROCESSING',
+            progress_percentage: 65,
+            message: 'Đang dịch 65%',
+          },
+        }),
+      };
+    }
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+
+  const env = createTestEnvironment(customFetch);
+  const lock = env.ctx.window.pdfLinguaUploadLock;
+  const queue = env.ctx.window.pdfLinguaBatchQueue;
+  const orchestrator = env.ctx.window.pdfLinguaBatchOrchestrator;
+
+  queue.addFiles([
+    { name: 'v1.pdf', size: 100 },
+    { name: 'v2.pdf', size: 200 },
+  ]);
+
+  orchestrator.startBatch();
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(env.fakeEventSources.length, 2);
+  assert.strictEqual(lock.isLockedBy('batch'), true);
+
+  // 1. Hide tab -> no sync, streams stay open, lock stays active
+  env.fireVisibilityChange('hidden');
+  await new Promise(r => setTimeout(r, 15));
+  assert.strictEqual(pollCalls.length, 0);
+  assert.strictEqual(lock.isLockedBy('batch'), true);
+  assert.strictEqual(env.fakeEventSources[0].closed, false);
+  assert.strictEqual(env.fakeEventSources[1].closed, false);
+
+  // 2. Simulate stream 2 silently closing while hidden
+  env.fakeEventSources[1].closed = true;
+  env.fakeEventSources[1].readyState = 2;
+
+  // 3. Return to tab -> immediately resyncs both jobs; job 1 completes, job 2 updates to 65% and reconnects SSE
+  env.fireVisibilityChange('visible');
+  await new Promise(r => setTimeout(r, 30));
+
+  assert.ok(pollCalls.includes('batch_vis_1'), 'Must poll batch_vis_1 on tab return');
+  assert.ok(pollCalls.includes('batch_vis_2'), 'Must poll batch_vis_2 on tab return');
+  const items = queue.getQueue();
+  assert.strictEqual(items[0].status, 'completed');
+  assert.strictEqual(items[1].status, 'processing');
+  assert.strictEqual(items[1].progress, 65);
+  assert.strictEqual(env.fakeEventSources.length, 3, 'Must reconnect SSE for still-processing batch job whose stream closed');
+  assert.strictEqual(lock.isLockedBy('batch'), true);
+
+  // 4. Finish job 2 on reconnected stream -> releases batch lock cleanly
+  env.fakeEventSources[2].emit({ status: 'COMPLETED', progress_percentage: 100, result: { filename: 'v2.pdf', translated_text: 'Done 2' } });
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(orchestrator.isProcessing, false);
+  assert.strictEqual(lock.isLocked(), false);
 });
 
 // ============================================================================
