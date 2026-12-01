@@ -3572,4 +3572,59 @@
   background-color: #334155;
 }
 
+/* Workspace Preview Controls, Progress & Status Badges (Dark Mode) */
+[data-theme="dark"] .preview-toggle-btn,
+[data-theme="dark"] .preview-zoom-controls,
+[data-theme="dark"] .preview-page-input,
+[data-theme="dark"] .split-mobile-tab-bar {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .preview-btn:hover:not(:disabled),
+[data-theme="dark"] .btn-icon-close:hover {
+  background-color: #334155;
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .preview-page-input:focus {
+  border-color: #ef4444;
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .preview-subheading {
+  color: #94a3b8;
+  border-bottom-color: #334155;
+}
+
+[data-theme="dark"] .progress-bar-wrap {
+  background-color: #0f172a;
+}
+
+[data-theme="dark"] .copilot-msg-error,
+[data-theme="dark"] .page-bar-error {
+  background-color: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+}
+
+[data-theme="dark"] .page-status-badge.status-blank {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .page-status-badge.status-unsaved {
+  background-color: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #fcd34d;
+}
+
+[data-theme="dark"] .page-status-badge.status-error {
+  background-color: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+}
+
 

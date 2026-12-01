@@ -4561,4 +4561,107 @@ body.dark-mode #registerModal .modal-footer-text a {
   color: #94A3B8;
 }
 
+/* Welcome Legal Modal Contact Tab, Team Cards & Feedback Form (Dark Mode) */
+[data-theme="dark"] .legal-toc-chips .toc-chip {
+  background-color: #0F172A;
+  border-color: #334155;
+  color: #CBD5E1;
+}
+
+[data-theme="dark"] .legal-toc-chips .toc-chip:hover {
+  background-color: #334155;
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .legal-callout-box.info .callout-body,
+[data-theme="dark"] .legal-callout-box.success .callout-body {
+  color: #CBD5E1;
+}
+
+[data-theme="dark"] .legal-callout-box.info .callout-body strong {
+  color: #93C5FD;
+}
+
+[data-theme="dark"] .legal-callout-box.success .callout-body strong {
+  color: #6EE7B7;
+}
+
+[data-theme="dark"] .team-member-card {
+  background-color: #0F172A;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .member-avatar {
+  background: linear-gradient(135deg, rgba(229, 50, 45, 0.2) 0%, rgba(220, 38, 38, 0.12) 100%);
+  border-color: rgba(248, 113, 113, 0.4);
+  color: #FCA5A5;
+}
+
+[data-theme="dark"] .member-info strong {
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .member-role {
+  color: #FCA5A5;
+}
+
+[data-theme="dark"] .member-id {
+  color: #94A3B8;
+}
+
+[data-theme="dark"] .member-github-badge {
+  background-color: rgba(229, 50, 45, 0.14);
+  border-color: rgba(229, 50, 45, 0.35);
+  color: #FCA5A5;
+}
+
+[data-theme="dark"] .contact-channel-item {
+  background-color: #0F172A;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .contact-channel-item .channel-text {
+  color: #CBD5E1;
+}
+
+[data-theme="dark"] .contact-channel-item .channel-text strong {
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .contact-channel-item .btn-secondary {
+  background-color: #1E293B;
+  border-color: #475569;
+  color: #E2E8F0;
+}
+
+[data-theme="dark"] .contact-channel-item .btn-secondary:hover {
+  background-color: #334155;
+  border-color: #64748B;
+  color: #FFFFFF;
+}
+
+[data-theme="dark"] .feedback-form {
+  background-color: #0F172A;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .feedback-form .form-group label {
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .feedback-form .form-control {
+  background-color: #1E293B;
+  border-color: #334155;
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .feedback-form .form-control::placeholder {
+  color: #64748B;
+}
+
+[data-theme="dark"] .feedback-form .form-control:focus {
+  border-color: #EF4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
+}
+
 
