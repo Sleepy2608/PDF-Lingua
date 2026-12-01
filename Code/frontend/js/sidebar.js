@@ -1588,9 +1588,7 @@
           const resolvedSidebarSrc = (typeof window !== 'undefined' && window.pdfLinguaAuth && typeof window.pdfLinguaAuth.resolveAvatarUrl === 'function')
             ? window.pdfLinguaAuth.resolveAvatarUrl(currentUser.avatar_url)
             : ((currentUser.avatar_url && currentUser.avatar_url.startsWith('/')) ? `${API_BASE_URL}${currentUser.avatar_url}` : currentUser.avatar_url);
-          const safeSidebarSrc = escapeHtml(resolvedSidebarSrc);
-          const safeDisplayName = escapeHtml(displayName);
-          avatarEl.innerHTML = `<img src="${safeSidebarSrc}" alt="${safeDisplayName}" class="sidebar-avatar-img">`;
+          avatarEl.innerHTML = `<img src="${resolvedSidebarSrc}" alt="${displayName}" class="sidebar-avatar-img">`;
           const sImg = avatarEl.querySelector ? avatarEl.querySelector('img') : null;
           if (sImg) {
             const handleSidebarImgError = () => {
