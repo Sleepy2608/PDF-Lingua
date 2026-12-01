@@ -10,6 +10,7 @@ const ROLE_LIMITS = {
   guest: { maxFileSizeMb: 20, maxPages: 100, maxOcrPages: 100, label: 'Khách' },
   free: { maxFileSizeMb: 20, maxPages: 100, maxOcrPages: 100, label: 'Miễn phí' },
   pro: { maxFileSizeMb: 100, maxPages: 500, maxOcrPages: 500, label: 'Pro' },
+  ultra: { maxFileSizeMb: 300, maxPages: 1000, maxOcrPages: 1000, label: 'Ultra' },
   admin: { maxFileSizeMb: 100, maxPages: 500, maxOcrPages: 500, label: 'Quản trị viên' },
 };
 
@@ -134,8 +135,10 @@ function getCurrentUserLimits(user) {
     try {
       if (typeof window !== 'undefined' && window.pdfLinguaAuth && typeof window.pdfLinguaAuth.getStoredUser === 'function') {
         targetUser = window.pdfLinguaAuth.getStoredUser();
-      } else if (typeof localStorage !== 'undefined' && localStorage) {
-        const raw = localStorage.getItem('pdfl_user');
+      } else {
+        const raw =
+          (typeof localStorage !== 'undefined' && localStorage ? localStorage.getItem('pdfl_user') : null) ||
+          (typeof sessionStorage !== 'undefined' && sessionStorage ? sessionStorage.getItem('pdfl_user') : null);
         targetUser = raw ? JSON.parse(raw) : null;
       }
     } catch (e) {
@@ -156,6 +159,7 @@ function getCurrentUserLimits(user) {
     if (role === 'guest') label = window.i18n.t('role_guest');
     else if (role === 'free') label = window.i18n.t('role_free');
     else if (role === 'pro') label = window.i18n.t('role_pro');
+    else if (role === 'ultra') label = window.i18n.t('role_ultra');
     else if (role === 'admin') label = window.i18n.t('role_admin');
   }
   return {
@@ -177,11 +181,17 @@ function updateUploadLimitsUI(user) {
   const limits = getCurrentUserLimits(user);
 
   if (dropzoneLimitEl) {
-    const isEn = (typeof i18n !== 'undefined' && typeof i18n.getLanguage === 'function')
-      ? i18n.getLanguage() === 'en'
-      : false;
+    const isEn = (typeof window !== 'undefined' && window.i18n && typeof window.i18n.getLanguage === 'function')
+      ? window.i18n.getLanguage() === 'en'
+      : ((typeof i18n !== 'undefined' && typeof i18n.getLanguage === 'function')
+        ? i18n.getLanguage() === 'en'
+        : false);
 
-    if (limits.role === 'pro') {
+    if (limits.role === 'ultra') {
+      dropzoneLimitEl.innerHTML = isEn
+        ? '<span class="badge-role role-ultra" style="font-size: 0.6875rem; padding: 0.1rem 0.4rem; vertical-align: middle; margin-right: 4px;">ULTRA</span> Max <strong>300 MB</strong>, up to <strong>1,000 pages</strong> / file'
+        : '<span class="badge-role role-ultra" style="font-size: 0.6875rem; padding: 0.1rem 0.4rem; vertical-align: middle; margin-right: 4px;">ULTRA</span> Tệp tối đa <strong>300 MB</strong>, xử lý tối đa <strong>1.000 trang</strong> / tệp';
+    } else if (limits.role === 'pro') {
       dropzoneLimitEl.innerHTML = isEn
         ? '<span class="badge-role role-pro" style="font-size: 0.6875rem; padding: 0.1rem 0.4rem; vertical-align: middle; margin-right: 4px;">PRO</span> Max <strong>100 MB</strong>, up to <strong>500 pages</strong> / file'
         : '<span class="badge-role role-pro" style="font-size: 0.6875rem; padding: 0.1rem 0.4rem; vertical-align: middle; margin-right: 4px;">PRO</span> Tệp tối đa <strong>100 MB</strong>, xử lý tối đa <strong>500 trang</strong> / tệp';

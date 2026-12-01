@@ -831,14 +831,15 @@
           : (isUltraOrAdmin ? 300 : 100);
         const aiLimit = isUltraOrAdmin ? 50 : 15;
         const tierDisplayLabel = isUltraOrAdmin ? 'Ultra' : 'Pro';
+        const formattedMaxOcr = maxOcr.toLocaleString(isEn ? 'en-US' : 'vi-VN');
 
         renderQuotaUsageDashboard(qState, {
           current_role: effectiveRole,
           plan_name:
             activeSub.plan_name ||
             (isUltraOrAdmin
-              ? (currentCycle === 'yearly' ? 'Gói Ultra Hàng Năm' : 'Gói Ultra Hàng Tháng')
-              : (currentCycle === 'yearly' ? 'Gói Pro Hàng Năm' : 'Gói Pro Hàng Tháng')),
+              ? (currentCycle === 'yearly' ? t('pricing_ultra_name_yearly', 'Gói Ultra Hàng Năm') : t('pricing_ultra_name_monthly', 'Gói Ultra Hàng Tháng'))
+              : (currentCycle === 'yearly' ? t('pricing_pro_name_yearly', 'Gói Pro Hàng Năm') : t('pricing_pro_name_monthly', 'Gói Pro Hàng Tháng'))),
           plan_code:
             activeSub.plan_code ||
             (isUltraOrAdmin
@@ -849,17 +850,23 @@
           expires_at: activeSub.expires_at || null,
           ocr: {
             limit: maxOcr,
-            note: `Tối đa ${maxOcr} trang OCR / tài liệu theo gói ${tierDisplayLabel}`,
+            note: isEn
+              ? `Up to ${formattedMaxOcr} OCR pages / document (${tierDisplayLabel} plan)`
+              : `Tối đa ${formattedMaxOcr} trang OCR / tài liệu theo gói ${tierDisplayLabel}`,
           },
           file_size: {
             limit: maxFile,
             display_limit: `${maxFile} MB`,
             display_used: `${maxFile} MB`,
-            note: `Tối đa ${maxFile} MB / tệp theo gói ${tierDisplayLabel}`,
+            note: isEn
+              ? `Up to ${maxFile} MB / file (${tierDisplayLabel} plan)`
+              : `Tối đa ${maxFile} MB / tệp theo gói ${tierDisplayLabel}`,
           },
           ai_copilot: {
             limit: aiLimit,
-            note: `Hồi phục ${aiLimit} câu sau mỗi 24 giờ`,
+            note: isEn
+              ? `Resets ${aiLimit} queries every 24 hours`
+              : `Hồi phục ${aiLimit} câu sau mỗi 24 giờ`,
           },
         });
       } else {
@@ -884,27 +891,34 @@
           : (isUltraOrAdmin ? 300 : 100);
         const aiLimit = isUltraOrAdmin ? 50 : 15;
         const tierLabel = isUltraOrAdmin ? 'Ultra' : 'Pro';
+        const formattedMaxOcr = maxOcr.toLocaleString(isEn ? 'en-US' : 'vi-VN');
         renderQuotaUsageDashboard('pro', {
           current_role: effectiveRole,
           plan_name: isUltraOrAdmin
-            ? (currentCycle === 'yearly' ? 'Gói Ultra Hàng Năm' : 'Gói Ultra Hàng Tháng')
-            : (currentCycle === 'yearly' ? 'Gói Pro Hàng Năm' : 'Gói Pro Hàng Tháng'),
+            ? (currentCycle === 'yearly' ? t('pricing_ultra_name_yearly', 'Gói Ultra Hàng Năm') : t('pricing_ultra_name_monthly', 'Gói Ultra Hàng Tháng'))
+            : (currentCycle === 'yearly' ? t('pricing_pro_name_yearly', 'Gói Pro Hàng Năm') : t('pricing_pro_name_monthly', 'Gói Pro Hàng Tháng')),
           plan_code: isUltraOrAdmin
             ? (currentCycle === 'yearly' ? 'ultra_yearly' : 'ultra_monthly')
             : (currentCycle === 'yearly' ? 'pro_yearly' : 'pro_monthly'),
           ocr: {
             limit: maxOcr,
-            note: `Tối đa ${maxOcr} trang OCR / tài liệu theo gói ${tierLabel}`,
+            note: isEn
+              ? `Up to ${formattedMaxOcr} OCR pages / document (${tierLabel} plan)`
+              : `Tối đa ${formattedMaxOcr} trang OCR / tài liệu theo gói ${tierLabel}`,
           },
           file_size: {
             limit: maxFile,
             display_limit: `${maxFile} MB`,
             display_used: `${maxFile} MB`,
-            note: `Tối đa ${maxFile} MB / tệp theo gói ${tierLabel}`,
+            note: isEn
+              ? `Up to ${maxFile} MB / file (${tierLabel} plan)`
+              : `Tối đa ${maxFile} MB / tệp theo gói ${tierLabel}`,
           },
           ai_copilot: {
             limit: aiLimit,
-            note: `Hồi phục ${aiLimit} câu sau mỗi 24 giờ`,
+            note: isEn
+              ? `Resets ${aiLimit} queries every 24 hours`
+              : `Hồi phục ${aiLimit} câu sau mỗi 24 giờ`,
           },
         });
       }
@@ -1597,15 +1611,53 @@
 
   function renderCheckoutOrderSummary(planCode) {
     const { isUltra, isYearly, planObj } = resolveCheckoutPlanObj(planCode);
+    const tierCatalog = isUltra
+      ? ((catalogData && catalogData.ultra_tier) || DEFAULT_CATALOG.ultra_tier)
+      : ((catalogData && catalogData.pro_tier) || DEFAULT_CATALOG.pro_tier);
 
+    const modalTitleEl = document.getElementById('checkoutModalTitle');
+    const modalSubtitleEl = document.getElementById('checkoutModalSubtitle');
     const btnCycleMonthly = document.getElementById('btnCheckoutCycleMonthly');
     const btnCycleYearly = document.getElementById('btnCheckoutCycleYearly');
+    const cycleMonthlyPriceEl = document.getElementById('checkoutCycleMonthlyPrice');
+    const cycleYearlyPriceEl = document.getElementById('checkoutCycleYearlyPrice');
+    const cycleYearlyBadgeEl = document.getElementById('checkoutCycleYearlyBadge');
+    const unlockedLimitsEl = document.getElementById('checkoutUnlockedLimits');
     const planNameEl = document.getElementById('checkoutPlanName');
     const durationEl = document.getElementById('checkoutDurationDays');
     const expiryPreviewEl = document.getElementById('checkoutExpiryPreview');
     const savingsRowEl = document.getElementById('checkoutSavingsRow');
     const savingsAmountEl = document.getElementById('checkoutSavingsAmount');
     const totalAmountEl = document.getElementById('checkoutTotalAmount');
+
+    if (modalTitleEl) {
+      modalTitleEl.textContent = isUltra
+        ? t('checkout_modal_title_ultra', 'Nâng Cấp Tài Khoản Ultra VIP')
+        : t('checkout_modal_title', 'Nâng Cấp Tài Khoản Pro VIP');
+    }
+    if (modalSubtitleEl) {
+      modalSubtitleEl.textContent = isUltra
+        ? t('checkout_modal_subtitle_ultra', 'Mở khóa hạn mức 300 MB mỗi tệp, 1.000 trang OCR chuyên sâu và Trợ lý AI Copilot 50 câu / ngày.')
+        : t('checkout_modal_subtitle', 'Mở khóa hạn mức 100 MB mỗi tệp, 300 trang OCR chuyên sâu và Trợ lý AI Copilot 15 câu / ngày.');
+    }
+    if (cycleMonthlyPriceEl) {
+      const mPrice = (tierCatalog && tierCatalog.monthly && tierCatalog.monthly.price_display) || (isUltra ? '99.000đ' : '39.000đ');
+      cycleMonthlyPriceEl.textContent = mPrice;
+    }
+    if (cycleYearlyPriceEl) {
+      const yPrice = (tierCatalog && tierCatalog.yearly && tierCatalog.yearly.price_display) || (isUltra ? '900.000đ' : '350.000đ');
+      cycleYearlyPriceEl.textContent = yPrice;
+    }
+    if (cycleYearlyBadgeEl) {
+      cycleYearlyBadgeEl.textContent = isUltra
+        ? t('pricing_discount_badge_24', '-24%')
+        : t('pricing_discount_badge_25', '-25%');
+    }
+    if (unlockedLimitsEl) {
+      unlockedLimitsEl.textContent = isUltra
+        ? t('checkout_unlocked_limits_ultra', '300 MB / 1.000 trang')
+        : t('checkout_unlocked_limits_pro', '100 MB / 300 trang');
+    }
 
     if (btnCycleMonthly) {
       btnCycleMonthly.classList.toggle('active', !isYearly);
@@ -2138,10 +2190,29 @@
     renderUserSubscriptionState(upgradedUser, mySubscriptionData);
 
     // 3. Populate celebration receipt view
+    const successTitleEl = document.getElementById('checkoutSuccessTitle');
+    const successMsgEl = document.getElementById('checkoutSuccessMessage');
+    const doneBtnTextEl = document.getElementById('btnCheckoutDoneText');
     const receiptCodeEl = document.getElementById('checkoutSuccessTxCode');
     const receiptPlanEl = document.getElementById('checkoutSuccessPlanName');
     const receiptAmountEl = document.getElementById('checkoutSuccessAmount');
     const receiptExpEl = document.getElementById('checkoutSuccessExpiresAt');
+
+    if (successTitleEl) {
+      successTitleEl.textContent = resolvedProfile.isUltra
+        ? t('checkout_success_title_ultra', 'Chúc mừng! Bạn đã nâng cấp lên Gói Ultra VIP')
+        : t('checkout_success_title', 'Chúc mừng! Bạn đã nâng cấp lên Gói Pro VIP');
+    }
+    if (successMsgEl) {
+      successMsgEl.textContent = resolvedProfile.isUltra
+        ? t('checkout_success_desc_ultra', 'Tài khoản của bạn đã mở khóa toàn bộ đặc quyền xử lý PDF 300 MB, 1.000 trang OCR và Trợ lý AI Copilot 50 câu / ngày.')
+        : t('checkout_success_desc', 'Tài khoản của bạn đã mở khóa toàn bộ đặc quyền xử lý PDF 100 MB, 300 trang OCR và Trợ lý AI Copilot 15 câu / ngày.');
+    }
+    if (doneBtnTextEl) {
+      doneBtnTextEl.textContent = resolvedProfile.isUltra
+        ? t('checkout_btn_done_ultra', 'Bắt đầu sử dụng đặc quyền Ultra ngay')
+        : t('checkout_btn_done', 'Bắt đầu sử dụng đặc quyền Pro ngay');
+    }
 
     const defaultAmountVnd = isUltraPlan
       ? (isYearlyPlan ? 900000 : 99000)
@@ -2436,10 +2507,11 @@
     if (dropzoneLimitText) {
       dropzoneLimitText.addEventListener('click', (e) => {
         const user = getStoredUser();
-        const role =
+        const role = String(
           (mySubscriptionData && mySubscriptionData.current_role) ||
-          (user && user.role ? String(user.role).toLowerCase() : 'guest');
-        if (role === 'pro' || role === 'admin') return;
+          (user && user.role ? user.role : 'guest')
+        ).trim().toLowerCase();
+        if (role === 'pro' || role === 'ultra' || role === 'admin') return;
         if (e && typeof e.stopPropagation === 'function') {
           e.stopPropagation();
         }
@@ -2511,12 +2583,13 @@
 
   function openQuotaExceededModal(reasonMessage) {
     const user = getStoredUser();
-    const role =
+    const role = String(
       (mySubscriptionData && mySubscriptionData.current_role) ||
-      (user && user.role ? String(user.role).toLowerCase() : 'guest');
+      (user && user.role ? user.role : 'guest')
+    ).trim().toLowerCase();
 
     // Only show upsell modal for Guest / Free tier users
-    if (role === 'pro' || role === 'admin') return;
+    if (role === 'pro' || role === 'ultra' || role === 'admin') return;
 
     const modal = document.getElementById('quotaExceededModal');
     const reasonEl = document.getElementById('quotaExceededReason');
@@ -3761,10 +3834,18 @@
         }
 
         if (itemDescEl) {
-          itemDescEl.textContent =
-            tx.billing_cycle === 'yearly'
-              ? 'Đặc quyền Gói Pro Hàng Năm (100 MB / 500 trang OCR / AI Copilot)'
-              : 'Đặc quyền Gói Pro Hàng Tháng (100 MB / 500 trang OCR / AI Copilot)';
+          const isUltraTx = String(tx.plan_code || '').trim().toLowerCase().startsWith('ultra');
+          if (isUltraTx) {
+            itemDescEl.textContent =
+              tx.billing_cycle === 'yearly'
+                ? 'Đặc quyền Gói Ultra Hàng Năm (300 MB / 1.000 trang OCR / AI Copilot 50 câu/ngày)'
+                : 'Đặc quyền Gói Ultra Hàng Tháng (300 MB / 1.000 trang OCR / AI Copilot 50 câu/ngày)';
+          } else {
+            itemDescEl.textContent =
+              tx.billing_cycle === 'yearly'
+                ? 'Đặc quyền Gói Pro Hàng Năm (100 MB / 300 trang OCR / AI Copilot)'
+                : 'Đặc quyền Gói Pro Hàng Tháng (100 MB / 300 trang OCR / AI Copilot)';
+          }
         }
         if (itemSubEl) {
           itemSubEl.textContent = `Mã gói: ${tx.plan_code || 'pro'}`;
@@ -3864,10 +3945,14 @@
   function generateReceiptHtml(tx) {
     const displayDate = formatDisplayDate(tx.paid_at || tx.issued_at || tx.created_at);
     const cycleLabel = tx.billing_cycle === 'yearly' ? 'Theo năm (365 ngày)' : 'Theo tháng (30 ngày)';
-    const itemDesc =
-      tx.billing_cycle === 'yearly'
-        ? 'Đặc quyền Gói Pro Hàng Năm (100 MB / 500 trang OCR / AI Copilot)'
-        : 'Đặc quyền Gói Pro Hàng Tháng (100 MB / 500 trang OCR / AI Copilot)';
+    const isUltraTx = String(tx.plan_code || '').trim().toLowerCase().startsWith('ultra');
+    const itemDesc = isUltraTx
+      ? (tx.billing_cycle === 'yearly'
+          ? 'Đặc quyền Gói Ultra Hàng Năm (300 MB / 1.000 trang OCR / AI Copilot 50 câu/ngày)'
+          : 'Đặc quyền Gói Ultra Hàng Tháng (300 MB / 1.000 trang OCR / AI Copilot 50 câu/ngày)')
+      : (tx.billing_cycle === 'yearly'
+          ? 'Đặc quyền Gói Pro Hàng Năm (100 MB / 300 trang OCR / AI Copilot)'
+          : 'Đặc quyền Gói Pro Hàng Tháng (100 MB / 300 trang OCR / AI Copilot)');
     const methodDisplay =
       tx.payment_method === 'vietqr' ? 'VietQR Napas247' : (tx.payment_method || 'VietQR Napas247');
     const noteDisplay = tx.payment_note || 'Tự động đối soát hệ thống';
