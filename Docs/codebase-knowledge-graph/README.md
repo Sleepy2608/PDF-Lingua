@@ -7,9 +7,9 @@
 | **Dự án** | PDF-Lingua: Academic PDF Translation & AI Research Assistant |
 | **Hạng mục** | Kiến trúc Hệ thống & Sơ đồ Mạng Tri thức (Knowledge Graph) |
 | **Quy mô phân tích** | **230 tệp** toàn dự án (~399.243 từ) |
-| **Tổng số Nodes** | **4.063** thực thể (Code AST, Services, API Routers, Models, Test Suites, Documents, Workflows) |
-| **Tổng số Edges** | **9.412** liên kết phụ thuộc, lời gọi hàm, thẩm định quyền và kế thừa |
-| **Số cộng đồng (Communities)** | **244** phân hệ chức năng |
+| **Tổng số Nodes** | **5.041** thực thể (Code AST, Services, API Routers, Models, Test Suites, Documents, Workflows) |
+| **Tổng số Edges** | **11.673** liên kết phụ thuộc, lời gọi hàm, thẩm định quyền và kế thừa |
+| **Số cộng đồng (Communities)** | **238** phân hệ chức năng |
 | **Trạng thái** | Hoàn thành |
 
 ---
@@ -26,7 +26,7 @@ Thư mục này lưu trữ kết quả phân tích cấu trúc tổng thể củ
 Báo cáo phân tích kiến trúc chi tiết, bao gồm:
 - **God Nodes (Điểm tựa kiến trúc trung tâm):** Các abstraction cốt lõi điều phối hệ thống (`User`, `UserRole`, `StorageService`, `ActionType`, `ProcessingStatus`, `HistoryService`, `PDFService`,...).
 - **Surprising Connections:** Các mối liên kết tiềm ẩn và luồng phụ thuộc chéo giữa API Admin, Service, cơ sở dữ liệu và bộ kiểm thử.
-- **Community Breakdown:** Phân rã 244 phân hệ (Dịch thuật, OCR, AI Copilot, Thanh toán VietQR, Quản lý tài liệu, Hạn mức gói cước, Kiểm thử bảo mật IDOR,...).
+- **Community Breakdown:** Phân rã 238 phân hệ (Dịch thuật, OCR, AI Copilot, Thanh toán VietQR, Quản lý tài liệu, Hạn mức gói cước, Kiểm thử bảo mật IDOR,...).
 - **Suggested Architecture Questions:** Các câu hỏi chất vấn kiến trúc nhằm tối ưu hóa thiết kế hệ thống.
 
 ### 🌐 2. [interactive_codebase_graph.html](file:///C:/University%20Coding%20Project/PDF-Lingua/Docs/codebase-knowledge-graph/interactive_codebase_graph.html)
