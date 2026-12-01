@@ -435,6 +435,23 @@ runTest('Navigation auth buttons in welcome.html and index.html have synchronize
   assert.ok(welcomeCss.includes('#navBtnTrial') && welcomeCss.includes('--wl-radius-full'));
 });
 
+runTest('Contact modal team cards, channels, feedback form, admin, documents, and checkout modals define dark overrides', () => {
+  const compCss = fs.readFileSync(path.join(cssDir, 'components.css'), 'utf-8');
+  const welcomeCss = fs.readFileSync(path.join(cssDir, 'welcome.css'), 'utf-8');
+  const pricingCss = fs.readFileSync(path.join(cssDir, 'pricing.css'), 'utf-8');
+
+  for (const cssContent of [compCss, welcomeCss]) {
+    assert.ok(cssContent.includes('[data-theme="dark"] .team-member-card'));
+    assert.ok(cssContent.includes('[data-theme="dark"] .contact-channel-item'));
+    assert.ok(cssContent.includes('[data-theme="dark"] .feedback-form'));
+    assert.ok(cssContent.includes('[data-theme="dark"] .feedback-form .form-control'));
+  }
+  assert.ok(compCss.includes('[data-theme="dark"] .documents-card'));
+  assert.ok(compCss.includes('[data-theme="dark"] .admin-header-card'));
+  assert.ok(pricingCss.includes('[data-theme="dark"] .checkout-modal-card'));
+  assert.ok(pricingCss.includes('[data-theme="dark"] .invoice-modal-card'));
+});
+
 // -----------------------------------------------------------------------------
 // Test Section 7: HTML Preloaders, Buttons & Script Order
 // -----------------------------------------------------------------------------
