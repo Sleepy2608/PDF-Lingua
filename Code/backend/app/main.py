@@ -62,9 +62,6 @@ async def log_requests_middleware(request: Request, call_next):
 
     try:
         response = await call_next(request)
-        response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("X-Frame-Options", "DENY")
-        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         process_time_ms = (time.time() - start_time) * 1000
         logger.info(f"<-- {request.method} {request.url.path} {response.status_code} ({process_time_ms:.1f}ms)")
         return response
