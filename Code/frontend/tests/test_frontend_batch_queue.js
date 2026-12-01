@@ -49,6 +49,7 @@ async function runAsyncTest(name, fn) {
 const htmlPath = path.resolve(__dirname, '../index.html');
 const htmlContent = fs.readFileSync(htmlPath, 'utf8');
 const layoutCssCode = fs.readFileSync(path.resolve(__dirname, '../css/layout.css'), 'utf8');
+const appJsCode = fs.readFileSync(path.resolve(__dirname, '../js/app.js'), 'utf8');
 const uploadJsCode = fs.readFileSync(path.resolve(__dirname, '../js/upload.js'), 'utf8');
 const workspaceJsCode = fs.readFileSync(path.resolve(__dirname, '../js/workspace.js'), 'utf8');
 
@@ -186,6 +187,7 @@ function createUploadHarness(options = {}) {
   }
 
   const ids = [
+    'appShell',
     'dropzoneCard',
     'pdfFileInput',
     'btnSelectPdf',
@@ -216,6 +218,15 @@ function createUploadHarness(options = {}) {
     'toastContainer',
   ];
   ids.forEach((id) => makeEl(id));
+  const bodyEl = makeEl('body', 'body');
+  const htmlEl = makeEl('html', 'html');
+
+  let fileInputClickCount = 0;
+  const origFileInputClick = elements.pdfFileInput.click;
+  elements.pdfFileInput.click = () => {
+    fileInputClickCount++;
+    origFileInputClick();
+  };
 
   elements.radioPageModeAll.checked = true;
   elements.labelPageModeAll.classList.add('active');
@@ -225,9 +236,34 @@ function createUploadHarness(options = {}) {
   elements.chipFirst10Pages.setAttribute('data-range', '1-10');
 
   const chipsList = [elements.chipFirstPage, elements.chipFirst5Pages, elements.chipFirst10Pages];
+  const winListeners = {};
+  const docListeners = {};
+
+  class MockCustomEvent {
+    constructor(type, init) {
+      this.type = type;
+      this.detail = init && init.detail;
+    }
+  }
 
   const windowMock = {
-    addEventListener: () => {},
+    scrollY: 0,
+    pageYOffset: 0,
+    CustomEvent: MockCustomEvent,
+    addEventListener: (evt, fn) => {
+      winListeners[evt] = winListeners[evt] || [];
+      winListeners[evt].push(fn);
+    },
+    removeEventListener: (evt, fn) => {
+      if (!winListeners[evt]) return;
+      winListeners[evt] = winListeners[evt].filter((h) => h !== fn);
+    },
+    dispatchEvent: (evt) => {
+      const type = evt && evt.type;
+      if (type && winListeners[type]) {
+        winListeners[type].forEach((fn) => fn(evt));
+      }
+    },
     scrollTo: () => {},
     showToast: (msg, type) => {
       toastCalls.push({ msg, type });
@@ -246,6 +282,8 @@ function createUploadHarness(options = {}) {
       },
     },
     document: {
+      body: bodyEl,
+      documentElement: htmlEl,
       getElementById: (id) => elements[id] || null,
       querySelector: (sel) => {
         if (sel === '.dropzone-limit') return elements['dropzoneLimitText'];
@@ -255,7 +293,10 @@ function createUploadHarness(options = {}) {
         if (sel === '.quick-chip') return chipsList;
         return [];
       },
-      addEventListener: () => {},
+      addEventListener: (evt, fn) => {
+        docListeners[evt] = docListeners[evt] || [];
+        docListeners[evt].push(fn);
+      },
       createElement: (tag) => ({
         tagName: tag.toUpperCase(),
         className: '',
@@ -270,6 +311,7 @@ function createUploadHarness(options = {}) {
   const sandbox = {
     window: windowMock,
     document: windowMock.document,
+    CustomEvent: MockCustomEvent,
     showToast: windowMock.showToast,
     console: { log: () => {}, warn: () => {}, error: () => {} },
     setTimeout: (fn) => fn(),
@@ -279,6 +321,7 @@ function createUploadHarness(options = {}) {
   };
 
   vm.createContext(sandbox);
+  vm.runInContext(appJsCode, sandbox);
 
   if (options.withRealPageSelection) {
     vm.runInContext(workspaceJsCode, sandbox);
@@ -301,6 +344,7 @@ function createUploadHarness(options = {}) {
     classes,
     toastCalls,
     getResetPageCalls: () => resetPageSelectionCalls,
+    getFileInputClickCount: () => fileInputClickCount,
   };
 }
 
@@ -732,6 +776,123 @@ runTest('8.5: End-to-end DOM: Custom range for file A is preserved when non-sele
     'block',
     'Custom page range wrap must remain visible'
   );
+});
+
+// ============================================================================
+// SUITE 9: PDFL-156 Subtask 3 - Upload & Queue Mutation Guards While Locked
+// ============================================================================
+console.log('\n[Suite 9] PDFL-156 Subtask 3: Upload & Queue Mutation Guards');
+
+runTest('9.1: Single lock blocks adding, removing, clearing, selecting, drag-drop, and resetting files', () => {
+  const { sandbox, elements, getFileInputClickCount } = createUploadHarness();
+  const queueMgr = sandbox.window.pdfLinguaBatchQueue;
+  const uploadMgr = sandbox.window.pdfLinguaUpload;
+  const lock = sandbox.window.pdfLinguaUploadLock;
+
+  const f1 = { name: 'locked_file.pdf', size: 1024 * 200, type: 'application/pdf' };
+  const f2 = { name: 'extra.pdf', size: 1024 * 300, type: 'application/pdf' };
+  queueMgr.addFiles([f1]);
+  assert.strictEqual(queueMgr.getQueueCount(), 1);
+  const existingId = queueMgr.getQueue()[0].id;
+
+  // Acquire single lock
+  lock.acquireLock('single', { jobId: 'job-s-lock' });
+
+  // Controls synced to locked state
+  assert.strictEqual(elements.btnSelectPdf.disabled, true);
+  assert.strictEqual(elements.btnAddMoreFiles.disabled, true);
+  assert.strictEqual(elements.btnClearBatchQueue.disabled, true);
+  assert.strictEqual(elements.btnRemoveFile.disabled, true);
+  assert.strictEqual(elements.dropzoneCard.classList.contains('is-upload-locked'), true);
+
+  // Block programmatic add/remove/clear/reset/setSelectedFile
+  const addRes = queueMgr.addFiles([f2]);
+  assert.strictEqual(addRes.added, 0);
+  assert.strictEqual(addRes.blocked, true);
+  assert.strictEqual(queueMgr.getQueueCount(), 1);
+
+  assert.strictEqual(queueMgr.removeFile(existingId), false);
+  assert.strictEqual(queueMgr.getQueueCount(), 1);
+
+  assert.strictEqual(queueMgr.clearQueue(), false);
+  assert.strictEqual(queueMgr.getQueueCount(), 1);
+
+  assert.strictEqual(uploadMgr.resetFileSelection(), false);
+  assert.strictEqual(uploadMgr.getSelectedFile().name, 'locked_file.pdf');
+
+  assert.strictEqual(uploadMgr.setSelectedFile(f2), false);
+  assert.strictEqual(uploadMgr.getSelectedFile().name, 'locked_file.pdf');
+
+  // Block DOM interactions (select, add more, clear, remove, dropzone click, file input change, dragover/drop)
+  elements.btnSelectPdf.click();
+  elements.btnAddMoreFiles.click();
+  elements.dropzoneCard.click();
+  assert.strictEqual(getFileInputClickCount(), 0, 'File picker must NOT open while locked');
+
+  elements.btnClearBatchQueue.click();
+  elements.btnRemoveFile.click();
+  assert.strictEqual(queueMgr.getQueueCount(), 1);
+
+  elements.pdfFileInput.value = 'C:\\fakepath\\extra.pdf';
+  elements.pdfFileInput.dispatchEvent({ type: 'change', target: { files: [f2] } });
+  assert.strictEqual(queueMgr.getQueueCount(), 1);
+  assert.strictEqual(elements.pdfFileInput.value, '');
+
+  elements.dropzoneCard.dispatchEvent({ type: 'dragover', preventDefault: () => {}, stopPropagation: () => {} });
+  assert.strictEqual(elements.dropzoneCard.classList.contains('dragover'), false, 'dragover highlight must stay off while locked');
+
+  elements.dropzoneCard.dispatchEvent({
+    type: 'drop',
+    dataTransfer: { files: [f2] },
+    preventDefault: () => {},
+    stopPropagation: () => {},
+  });
+  assert.strictEqual(queueMgr.getQueueCount(), 1, 'drop must not mutate queue while locked');
+
+  // Release single lock -> operations work again
+  lock.releaseLock('single');
+  assert.strictEqual(elements.btnSelectPdf.disabled, false);
+  assert.strictEqual(elements.btnAddMoreFiles.disabled, false);
+  assert.strictEqual(elements.dropzoneCard.classList.contains('is-upload-locked'), false);
+
+  const afterUnlock = queueMgr.addFiles([f2]);
+  assert.strictEqual(afterUnlock.added, 1);
+  assert.strictEqual(queueMgr.getQueueCount(), 2);
+});
+
+runTest('9.2: Batch lock blocks queue mutations and auth-limit auto-reset, while still allowing progress updateItem', () => {
+  const { sandbox, elements } = createUploadHarness();
+  const queueMgr = sandbox.window.pdfLinguaBatchQueue;
+  const uploadMgr = sandbox.window.pdfLinguaUpload;
+  const lock = sandbox.window.pdfLinguaUploadLock;
+
+  // Simulate Pro user adding a 50MB file
+  sandbox.window.pdfLinguaAuth.getStoredUser = () => ({ id: 2, email: 'pro@example.com', role: 'pro' });
+  const bigFile = { name: 'big_pro.pdf', size: 50 * 1024 * 1024, type: 'application/pdf' };
+  const added = queueMgr.addFiles([bigFile]);
+  assert.strictEqual(added.added, 1);
+  const itemId = queueMgr.getQueue()[0].id;
+
+  // Acquire batch lock
+  lock.acquireLock('batch', { totalFiles: 1 });
+
+  // Auth limit downgrade during processing must NOT auto-deselect active queue
+  uploadMgr.updateUploadLimitsUI({ id: 0, role: 'guest' });
+  assert.strictEqual(queueMgr.getQueueCount(), 1, 'Active batch queue must NOT be wiped on auth change while locked');
+
+  // Progress updates via updateItem must still work while locked
+  queueMgr.updateItem(itemId, { status: 'processing', statusText: 'Đang dịch...', progress: 50 });
+  assert.strictEqual(queueMgr.getItem(itemId).progress, 50);
+
+  // Removing or clearing remains blocked
+  assert.strictEqual(queueMgr.removeFile(itemId), false);
+  assert.strictEqual(queueMgr.clearQueue(), false);
+  assert.strictEqual(elements.btnClearBatchQueue.disabled, true);
+
+  // Release batch lock -> clear works again
+  lock.releaseLock('batch');
+  assert.strictEqual(queueMgr.clearQueue(), true);
+  assert.strictEqual(queueMgr.getQueueCount(), 0);
 });
 
 // ============================================================================

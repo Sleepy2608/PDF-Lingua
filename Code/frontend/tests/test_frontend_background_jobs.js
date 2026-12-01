@@ -16,6 +16,7 @@ const path = require('path');
 const assert = require('assert');
 const vm = require('vm');
 
+const appSource = fs.readFileSync(path.resolve(__dirname, '../js/app.js'), 'utf8');
 const uploadSource = fs.readFileSync(path.resolve(__dirname, '../js/upload.js'), 'utf8');
 const workspaceSource = fs.readFileSync(path.resolve(__dirname, '../js/workspace.js'), 'utf8');
 const authSource = fs.readFileSync(path.resolve(__dirname, '../js/auth.js'), 'utf8');
@@ -138,9 +139,10 @@ class MockEventSource {
 }
 MockEventSource.instances = [];
 
-function createTestEnvironment() {
+function createTestEnvironment(options = {}) {
   const elements = {};
   const elementIds = [
+    'appShell',
     'btnProcessPdf', 'btnRetranslate', 'targetLangSelect', 'btnCopyOriginal', 'btnCopyTranslated',
     'btnDownloadMenu', 'downloadDropdown', 'btnDownloadTxt', 'btnDownloadPdf', 'btnNewFile',
     'btnRemoveFile', 'paneOriginal', 'paneTranslated', 'heroSection', 'workspaceSection',
@@ -154,10 +156,14 @@ function createTestEnvironment() {
     'historySection', 'documentsSection', 'adminSection', 'pricingSection',
     'sideNavHistory', 'sideNavDocuments', 'sideNavTranslate', 'sideNavHome',
     'docNameDisplay', 'docPagesDisplay', 'docSizeDisplay', 'docTypeDisplay',
+    'radioPageModeAll', 'radioPageModeCustom', 'inputPageRange',
   ];
   elementIds.forEach(id => { elements[id] = new Element(id); });
 
-  const storage = new MockStorage();
+  const bodyEl = new Element('body');
+  const htmlEl = new Element('html');
+
+  const storage = (options && options.storage) ? options.storage : new MockStorage();
   const listeners = {};
   MockEventSource.instances = [];
 
@@ -170,6 +176,7 @@ function createTestEnvironment() {
 
   const context = {
     console,
+    AbortController: typeof AbortController !== 'undefined' ? AbortController : undefined,
     CustomEvent: CustomEventClass,
     setTimeout: (fn) => { fn(); return 1; },
     clearTimeout: () => {},
@@ -177,6 +184,10 @@ function createTestEnvironment() {
     clearInterval: () => {},
     EventSource: MockEventSource,
     document: {
+      body: bodyEl,
+      documentElement: htmlEl,
+      visibilityState: 'visible',
+      hidden: false,
       getElementById: (id) => elements[id] || null,
       querySelector: (sel) => null,
       querySelectorAll: () => [],
@@ -187,6 +198,8 @@ function createTestEnvironment() {
       createElement: (tag) => new Element(tag),
     },
     window: {
+      scrollY: 0,
+      pageYOffset: 0,
       scrollTo: () => {},
       location: { protocol: 'http:', port: '8000', hostname: 'localhost' },
       addEventListener: (event, handler) => {
@@ -223,6 +236,7 @@ function createTestEnvironment() {
   context.window.CustomEvent = CustomEventClass;
 
   vm.createContext(context);
+  vm.runInContext(appSource, context);
   vm.runInContext(authSource, context);
   vm.runInContext(uploadSource, context);
   vm.runInContext(workspaceSource, context);
@@ -239,6 +253,13 @@ function createTestEnvironment() {
     fireKeyDown: (key) => {
       if (listeners['keydown']) {
         listeners['keydown'].forEach(h => h({ key }));
+      }
+    },
+    fireVisibilityChange: (state) => {
+      context.document.visibilityState = state;
+      context.document.hidden = state !== 'visible';
+      if (listeners['visibilitychange']) {
+        listeners['visibilitychange'].forEach(h => h({ type: 'visibilitychange' }));
       }
     },
   };
@@ -1170,6 +1191,818 @@ async function runAllTests() {
     actionBtn.click();
     assert.strictEqual(env.elements['workspaceSection'].style.display, 'block');
     assert.strictEqual(env.elements['paneTranslated'].innerText, 'Văn bản đã khôi phục sau F5');
+  });
+
+  // =========================================================================
+  // PDFL-156 Subtask 2: Single-file Upload Page Lock Manager Integration Tests
+  // =========================================================================
+
+  await test('PDFL-156.2: Validation failures do NOT acquire single upload lock', async () => {
+    const env = createTestEnvironment();
+    env.fireDomReady();
+    const lock = env.context.window.pdfLinguaUploadLock;
+
+    // 1. No file selected
+    await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+    assert.strictEqual(lock.isLocked(), false);
+
+    // 2. Oversized file (> 20MB for guest)
+    env.context.window.pdfLinguaUpload.setSelectedFile({
+      name: 'huge.pdf',
+      type: 'application/pdf',
+      size: 25 * 1024 * 1024,
+    });
+    await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+    assert.strictEqual(lock.isLocked(), false);
+
+    // 3. Invalid custom page range
+    env.context.window.pdfLinguaUpload.setSelectedFile({
+      name: 'valid.pdf',
+      type: 'application/pdf',
+      size: 1024,
+    });
+    env.elements['radioPageModeCustom'].checked = true;
+    env.elements['inputPageRange'].value = 'abc';
+    await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+    assert.strictEqual(lock.isLocked(), false);
+  });
+
+  await test('PDFL-156.2: Staged lock - before job_id modal cannot be minimized/closed; after job_id minimize works while single lock remains', async () => {
+    const env = createTestEnvironment();
+    env.fireDomReady();
+    const lock = env.context.window.pdfLinguaUploadLock;
+
+    env.context.window.pdfLinguaUpload.setSelectedFile({
+      name: 'staged_lock.pdf',
+      type: 'application/pdf',
+      size: 4096,
+    });
+
+    let resolveUpload;
+    let fetchCalls = 0;
+    env.context.fetch = () => {
+      fetchCalls++;
+      return new Promise((resolve) => {
+        resolveUpload = resolve;
+      });
+    };
+
+    // Start upload (in-flight, no job_id yet)
+    const uploadPromise = env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+
+    // Immediately locked with source 'single'
+    assert.strictEqual(lock.isLocked(), true);
+    assert.strictEqual(lock.isLockedBy('single'), true);
+    assert.strictEqual(lock.getLockState().locks.single.meta.phase, 'uploading');
+    assert.strictEqual(env.elements['processingModal'].style.display, 'flex');
+    assert.strictEqual(env.elements['btnMinimizeProgress'].disabled, true);
+    assert.strictEqual(env.elements['btnCloseProgressModal'].disabled, true);
+    assert.strictEqual(env.elements['btnCancelJob'].disabled, false);
+
+    // Attempts to close/minimize modal before job_id MUST be blocked
+    env.elements['btnMinimizeProgress'].click();
+    env.elements['btnCloseProgressModal'].click();
+    env.elements['processingModal'].trigger('click', { target: env.elements['processingModal'] });
+    env.fireKeyDown('Escape');
+    assert.strictEqual(env.elements['processingModal'].style.display, 'flex', 'Modal must remain visible before job_id');
+    assert.strictEqual(env.elements['bgJobWidget'].style.display, 'none', 'Mini-widget must NOT appear before job_id');
+
+    // Guard against destructive operations while active
+    const resetRes = env.context.window.pdfLinguaWorkspace.resetToUpload();
+    assert.strictEqual(resetRes, false, 'resetToUpload must be blocked while upload is in-flight');
+    await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+    assert.strictEqual(fetchCalls, 1, 'Overlapping handleProcessPdf call must be ignored');
+
+    // Now resolve POST /jobs with job_id
+    resolveUpload({
+      ok: true,
+      status: 202,
+      headers: { get: () => 'application/json' },
+      json: async () => ({
+        success: true,
+        data: { job_id: 'job-staged-1', status: 'PENDING' },
+      }),
+    });
+    await uploadPromise;
+
+    // After job_id received: lock stays active, minimize buttons re-enabled
+    assert.strictEqual(lock.isLockedBy('single'), true);
+    assert.strictEqual(lock.getLockState().locks.single.meta.phase, 'processing');
+    assert.strictEqual(lock.getLockState().locks.single.meta.jobId, 'job-staged-1');
+    assert.strictEqual(env.elements['btnMinimizeProgress'].disabled, false);
+    assert.strictEqual(env.elements['btnCloseProgressModal'].disabled, false);
+
+    // Minimize now works as PDFL-71.2 expects, while single lock remains held
+    env.elements['btnMinimizeProgress'].click();
+    assert.strictEqual(env.elements['processingModal'].style.display, 'none');
+    assert.strictEqual(env.elements['bgJobWidget'].style.display, 'flex');
+    assert.strictEqual(lock.isLockedBy('single'), true, 'Single lock must stay active while minimized in background');
+
+    // resetToUpload still blocked while job is active in background
+    assert.strictEqual(env.context.window.pdfLinguaWorkspace.resetToUpload(), false);
+
+    // Finish job via SSE COMPLETED -> unlocks single
+    MockEventSource.instances[0].emitMessage({
+      job_id: 'job-staged-1',
+      status: 'COMPLETED',
+      progress_percentage: 100,
+      current_step: 4,
+      result: { filename: 'staged_lock.pdf', translated_text: 'Hoàn tất' },
+    });
+    assert.strictEqual(lock.isLocked(), false, 'Single lock must be released on COMPLETED');
+  });
+
+  await test('PDFL-156.2: Releases single lock on HTTP 400, 401, 413, 500 and network failure', async () => {
+    const errorScenarios = [
+      { label: 'HTTP 400', fetchImpl: async () => ({ ok: false, status: 400, json: async () => ({ detail: 'Bad pages' }) }) },
+      { label: 'HTTP 401', fetchImpl: async () => ({ ok: false, status: 401, json: async () => ({ detail: 'Unauthorized' }) }) },
+      { label: 'HTTP 413', fetchImpl: async () => ({ ok: false, status: 413, json: async () => ({ message: 'Too large' }) }) },
+      { label: 'HTTP 500', fetchImpl: async () => ({ ok: false, status: 500, json: async () => ({ detail: 'Server error' }) }) },
+      { label: 'Network error', fetchImpl: async () => { throw new Error('Failed to fetch'); } },
+    ];
+
+    for (const scenario of errorScenarios) {
+      const env = createTestEnvironment();
+      env.fireDomReady();
+      const lock = env.context.window.pdfLinguaUploadLock;
+
+      env.context.window.pdfLinguaUpload.setSelectedFile({
+        name: 'err_test.pdf',
+        type: 'application/pdf',
+        size: 1024,
+      });
+      env.context.fetch = scenario.fetchImpl;
+
+      await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+
+      assert.strictEqual(lock.isLocked(), false, `Single lock must be released on ${scenario.label}`);
+      assert.strictEqual(env.elements['btnProcessPdf'].disabled, false, `btnProcessPdf must re-enable on ${scenario.label}`);
+      assert.strictEqual(env.elements['btnMinimizeProgress'].disabled, false, `Minimize btn must reset on ${scenario.label}`);
+    }
+  });
+
+  await test('PDFL-156.2: Releases single lock on direct sync result, SSE FAILED, SSE CANCELLED, and polling 404', async () => {
+    // 1. Direct sync result (no job_id)
+    {
+      const env = createTestEnvironment();
+      env.fireDomReady();
+      const lock = env.context.window.pdfLinguaUploadLock;
+      env.context.window.pdfLinguaUpload.setSelectedFile({ name: 'sync.pdf', type: 'application/pdf', size: 1024 });
+      env.context.fetch = async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          data: { filename: 'sync.pdf', original_text: 'Hi', translated_text: 'Chào' },
+        }),
+      });
+      await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+      assert.strictEqual(lock.isLocked(), false, 'Direct sync response must release single lock');
+    }
+
+    // 2. SSE FAILED
+    {
+      const env = createTestEnvironment();
+      env.fireDomReady();
+      const lock = env.context.window.pdfLinguaUploadLock;
+      env.context.window.pdfLinguaUpload.setSelectedFile({ name: 'fail.pdf', type: 'application/pdf', size: 1024 });
+      env.context.fetch = async () => ({
+        ok: true,
+        status: 202,
+        json: async () => ({ success: true, data: { job_id: 'job-fail-lock', status: 'PENDING' } }),
+      });
+      await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+      assert.strictEqual(lock.isLockedBy('single'), true);
+      MockEventSource.instances[0].emitMessage({ job_id: 'job-fail-lock', status: 'FAILED', error: 'Boom' });
+      assert.strictEqual(lock.isLocked(), false, 'SSE FAILED must release single lock');
+    }
+
+    // 3. SSE CANCELLED
+    {
+      const env = createTestEnvironment();
+      env.fireDomReady();
+      const lock = env.context.window.pdfLinguaUploadLock;
+      env.context.window.pdfLinguaUpload.setSelectedFile({ name: 'cancel.pdf', type: 'application/pdf', size: 1024 });
+      env.context.fetch = async () => ({
+        ok: true,
+        status: 202,
+        json: async () => ({ success: true, data: { job_id: 'job-cancel-lock', status: 'PENDING' } }),
+      });
+      await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+      assert.strictEqual(lock.isLockedBy('single'), true);
+      MockEventSource.instances[0].emitMessage({ job_id: 'job-cancel-lock', status: 'CANCELLED', message: 'Cancelled' });
+      assert.strictEqual(lock.isLocked(), false, 'SSE CANCELLED must release single lock');
+    }
+
+    // 4. Polling fallback 404
+    {
+      const env = createTestEnvironment();
+      env.fireDomReady();
+      const lock = env.context.window.pdfLinguaUploadLock;
+      env.context.window.pdfLinguaUpload.setSelectedFile({ name: 'poll404.pdf', type: 'application/pdf', size: 1024 });
+      env.context.fetch = async (url) => {
+        if (url.endsWith('/jobs')) {
+          return {
+            ok: true,
+            status: 202,
+            json: async () => ({ success: true, data: { job_id: 'job-poll-404', status: 'PENDING' } }),
+          };
+        }
+        return { ok: false, status: 404, json: async () => ({ detail: 'Not found' }) };
+      };
+      await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+      assert.strictEqual(lock.isLockedBy('single'), true);
+      MockEventSource.instances[0].emitError(new Error('drop'));
+      await new Promise(r => setImmediate(r));
+      assert.strictEqual(lock.isLocked(), false, 'Polling 404 must release single lock');
+      assert.strictEqual(env.elements['btnProcessPdf'].disabled, false);
+    }
+  });
+
+  await test('PDFL-156.2: Cancel button works during upload (pre-job_id) and active job; failed cancel keeps lock active', async () => {
+    // 1. Cancel during pre-job_id upload (AbortController abort)
+    {
+      const env = createTestEnvironment();
+      env.fireDomReady();
+      const lock = env.context.window.pdfLinguaUploadLock;
+      env.context.window.pdfLinguaUpload.setSelectedFile({ name: 'abort_me.pdf', type: 'application/pdf', size: 1024 });
+
+      env.context.fetch = (_url, opts) => new Promise((_resolve, reject) => {
+        if (opts && opts.signal) {
+          opts.signal.addEventListener('abort', () => {
+            const abortErr = new Error('Aborted');
+            abortErr.name = 'AbortError';
+            reject(abortErr);
+          });
+        }
+      });
+
+      const uploadPromise = env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+      assert.strictEqual(lock.isLockedBy('single'), true);
+
+      // Click cancel while upload is still in flight
+      env.elements['btnCancelJob'].click();
+      await uploadPromise;
+
+      assert.strictEqual(lock.isLocked(), false, 'Aborting pre-job_id upload must release single lock');
+      assert.strictEqual(env.elements['processingModal'].style.display, 'none');
+      assert.strictEqual(env.elements['btnProcessPdf'].disabled, false);
+    }
+
+    // 2. Cancel failure (HTTP 500 & network error) must NOT release lock; subsequent cancel success DOES release lock
+    {
+      const env = createTestEnvironment();
+      env.fireDomReady();
+      const lock = env.context.window.pdfLinguaUploadLock;
+      env.context.window.pdfLinguaUpload.setSelectedFile({ name: 'cancel_retry.pdf', type: 'application/pdf', size: 1024 });
+
+      let cancelAttempt = 0;
+      env.context.fetch = async (url, opts) => {
+        if (url.endsWith('/jobs') && opts && opts.body) {
+          return {
+            ok: true,
+            status: 202,
+            json: async () => ({ success: true, data: { job_id: 'job-cancel-retry', status: 'PENDING' } }),
+          };
+        }
+        if (url.includes('/jobs/job-cancel-retry/cancel')) {
+          cancelAttempt++;
+          if (cancelAttempt === 1) {
+            return { ok: false, status: 500, json: async () => ({ detail: 'Temporary error' }) };
+          }
+          if (cancelAttempt === 2) {
+            throw new Error('Network error');
+          }
+          return { ok: true, status: 200, json: async () => ({ success: true, message: 'Đã hủy.' }) };
+        }
+        return { ok: true, status: 200, json: async () => ({}) };
+      };
+
+      await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+      assert.strictEqual(lock.isLockedBy('single'), true);
+
+      // Attempt 1: HTTP 500 -> lock MUST remain active
+      await env.context.window.pdfLinguaWorkspace.cancelActiveJob();
+      assert.strictEqual(lock.isLockedBy('single'), true, 'Failed cancel (500) must NOT release single lock');
+      assert.strictEqual(env.elements['btnCancelJob'].disabled, false);
+
+      // Attempt 2: Network error -> lock MUST remain active
+      await env.context.window.pdfLinguaWorkspace.cancelActiveJob();
+      assert.strictEqual(lock.isLockedBy('single'), true, 'Failed cancel (network) must NOT release single lock');
+      assert.strictEqual(env.elements['btnCancelJob'].disabled, false);
+
+      // Attempt 3: Success -> lock MUST be released
+      await env.context.window.pdfLinguaWorkspace.cancelActiveJob();
+      assert.strictEqual(lock.isLocked(), false, 'Successful cancel must release single lock');
+    }
+  });
+
+  await test('PDFL-156.2: recoverActiveJob acquires single lock for PENDING/PROCESSING and unlocks for terminal statuses', async () => {
+    // PENDING -> acquires single lock
+    {
+      const env = createTestEnvironment();
+      env.fireDomReady();
+      const lock = env.context.window.pdfLinguaUploadLock;
+      env.context.fetch = async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          data: { job_id: 'job-rec-pending', status: 'PENDING', filename: 'rec.pdf', progress_percentage: 20 },
+        }),
+      });
+      await env.context.window.pdfLinguaWorkspace.recoverActiveJob('job-rec-pending');
+      assert.strictEqual(lock.isLockedBy('single'), true, 'Recovered PENDING job must hold single lock');
+      assert.strictEqual(env.elements['btnMinimizeProgress'].disabled, false, 'Recovered job with job_id allows minimize');
+    }
+
+    // PROCESSING -> acquires single lock, then COMPLETED releases it
+    {
+      const env = createTestEnvironment();
+      env.fireDomReady();
+      const lock = env.context.window.pdfLinguaUploadLock;
+      env.context.fetch = async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          data: { job_id: 'job-rec-proc', status: 'PROCESSING', filename: 'rec2.pdf', progress_percentage: 45 },
+        }),
+      });
+      await env.context.window.pdfLinguaWorkspace.recoverActiveJob('job-rec-proc');
+      assert.strictEqual(lock.isLockedBy('single'), true, 'Recovered PROCESSING job must hold single lock');
+
+      MockEventSource.instances[0].emitMessage({
+        job_id: 'job-rec-proc',
+        status: 'COMPLETED',
+        progress_percentage: 100,
+        result: { filename: 'rec2.pdf', translated_text: 'Xong' },
+      });
+      assert.strictEqual(lock.isLocked(), false, 'Completed recovered job must release single lock');
+    }
+
+    // COMPLETED / FAILED / CANCELLED / 404 on recovery -> must NOT stay locked
+    for (const status of ['COMPLETED', 'FAILED', 'CANCELLED', '404']) {
+      const env = createTestEnvironment();
+      env.fireDomReady();
+      const lock = env.context.window.pdfLinguaUploadLock;
+      env.context.fetch = async () => {
+        if (status === '404') return { ok: false, status: 404, json: async () => ({}) };
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            data: { job_id: 'job-rec-term', status, result: { filename: 'x.pdf', translated_text: 'ok' } },
+          }),
+        };
+      };
+      await env.context.window.pdfLinguaWorkspace.recoverActiveJob('job-rec-term');
+      assert.strictEqual(lock.isLocked(), false, `Recovery with ${status} must leave single unlocked`);
+    }
+  });
+
+  await test('PDFL-156.2: Releasing single lock NEVER drops an active batch lock', async () => {
+    const env = createTestEnvironment();
+    env.fireDomReady();
+    const lock = env.context.window.pdfLinguaUploadLock;
+
+    env.context.window.pdfLinguaUpload.setSelectedFile({
+      name: 'coexist.pdf',
+      type: 'application/pdf',
+      size: 2048,
+    });
+
+    // Pre-acquire batch lock
+    lock.acquireLock('batch', { totalFiles: 3 });
+    assert.strictEqual(lock.isLockedBy('batch'), true);
+    env.context.fetch = async () => ({
+      ok: true,
+      status: 202,
+      json: async () => ({
+        success: true,
+        data: { job_id: 'job-coexist', status: 'PENDING' },
+      }),
+    });
+
+    await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+    assert.strictEqual(lock.isLockedBy('single'), true);
+    assert.strictEqual(lock.isLockedBy('batch'), true);
+
+    // Finish single job -> single released, batch MUST remain locked!
+    MockEventSource.instances[0].emitMessage({
+      job_id: 'job-coexist',
+      status: 'COMPLETED',
+      progress_percentage: 100,
+      result: { filename: 'coexist.pdf', translated_text: 'Done' },
+    });
+
+    assert.strictEqual(lock.isLockedBy('single'), false, 'Single lock must be released');
+    assert.strictEqual(lock.isLockedBy('batch'), true, 'Batch lock must remain intact');
+    assert.strictEqual(lock.isLocked(), true, 'Overall lock must stay true while batch lock is active');
+
+    // Also test HTTP error branch does not touch batch lock
+    env.context.fetch = async () => ({ ok: false, status: 500, json: async () => ({ detail: 'Err' }) });
+    await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+    assert.strictEqual(lock.isLockedBy('single'), false);
+    assert.strictEqual(lock.isLockedBy('batch'), true, 'Single HTTP error must NOT release batch lock');
+    assert.strictEqual(lock.isLocked(), true);
+  });
+
+  await test('PDFL-156 Regression: Ready file -> clicking #btnProcessPdf launches processing, blocks navigation while locked, and unlocks on completion', async () => {
+    const env = createTestEnvironment();
+    env.fireDomReady();
+    const lock = env.context.window.pdfLinguaUploadLock;
+    const navGuard = env.context.window.pdfLinguaUploadNavGuard;
+    const queue = env.context.window.pdfLinguaBatchQueue;
+
+    // 1. Add PDF file via upload queue -> status "ready" / "Sẵn sàng"
+    const res = queue.addFiles([{ name: 'ready_doc.pdf', type: 'application/pdf', size: 4096 }]);
+    assert.strictEqual(res.added, 1);
+    assert.strictEqual(queue.getQueue()[0].status, 'ready');
+    assert.strictEqual(queue.getQueue()[0].statusText, 'Sẵn sàng');
+    assert.strictEqual(lock.isLocked(), false);
+
+    let postJobsCalled = 0;
+    env.context.fetch = async (url) => {
+      if (url.endsWith('/jobs')) {
+        postJobsCalled++;
+        return {
+          ok: true,
+          status: 202,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            success: true,
+            data: { job_id: 'job-btn-click-1', status: 'PENDING' },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    };
+
+    // 2. Click actual #btnProcessPdf button
+    env.elements['btnProcessPdf'].click();
+    await new Promise(r => setImmediate(r));
+
+    assert.strictEqual(postJobsCalled, 1, 'Clicking #btnProcessPdf must dispatch POST /jobs');
+    assert.strictEqual(MockEventSource.instances.length, 1, 'SSE stream must start after clicking #btnProcessPdf');
+    assert.strictEqual(lock.isLockedBy('single'), true, 'Single lock must be active while processing');
+    assert.strictEqual(navGuard.guardNavigation(), true, 'Navigation must be blocked while lock is active');
+
+    // 3. Complete job -> lock released & navigation unblocked
+    MockEventSource.instances[0].emitMessage({
+      job_id: 'job-btn-click-1',
+      status: 'COMPLETED',
+      progress_percentage: 100,
+      current_step: 4,
+      result: { filename: 'ready_doc.pdf', original_text: 'Hello', translated_text: 'Xin chào' },
+    });
+
+    assert.strictEqual(lock.isLocked(), false, 'Lock must be released after COMPLETED');
+    assert.strictEqual(navGuard.guardNavigation(), false, 'Navigation must work again once unlocked');
+  });
+
+  await test('PDFL-156 Regression: resetToUpload blocks with single toast when locked (single or batch) and resets normally when unlocked', async () => {
+    const env = createTestEnvironment();
+    env.fireDomReady();
+    const lock = env.context.window.pdfLinguaUploadLock;
+    const navGuard = env.context.window.pdfLinguaUploadNavGuard;
+
+    // Prepare workspace with rendered document
+    env.context.window.pdfLinguaWorkspace.renderWorkspace({
+      filename: 'existing.pdf',
+      original_text: 'Orig text',
+      translated_text: 'Trans text',
+    });
+    assert.strictEqual(env.elements['workspaceSection'].style.display, 'block');
+    assert.strictEqual(env.elements['heroSection'].style.display, 'none');
+
+    // 1. While batch lock is active -> resetToUpload MUST block and emit only 1 toast (no double-toast)
+    env.elements['toastContainer'].children = [];
+    navGuard.resetToastCooldown();
+    lock.acquireLock('batch', { totalFiles: 2 });
+
+    const blockedByBatch = env.context.window.pdfLinguaWorkspace.resetToUpload();
+    assert.strictEqual(blockedByBatch, false, 'resetToUpload must return false while batch lock is active');
+    assert.strictEqual(env.elements['workspaceSection'].style.display, 'block', 'Workspace must NOT reset while locked');
+    assert.ok(env.context.window.pdfLinguaWorkspace.getCurrentDocData(), 'currentDocData must NOT be cleared while locked');
+    assert.strictEqual(env.elements['toastContainer'].children.length, 1, 'Must emit exactly 1 warning toast (no double showToast)');
+
+    // 2. Release batch lock -> resetToUpload MUST perform normal reset
+    lock.releaseLock('batch');
+    let removeBtnClicked = false;
+    env.elements['btnRemoveFile'].addEventListener('click', () => {
+      removeBtnClicked = true;
+    });
+
+    env.context.window.pdfLinguaWorkspace.resetToUpload();
+
+    assert.strictEqual(env.context.window.pdfLinguaWorkspace.getCurrentDocData(), null, 'currentDocData must be cleared on normal reset');
+    assert.strictEqual(env.elements['workspaceSection'].style.display, 'none', 'workspaceSection must be hidden on normal reset');
+    assert.strictEqual(env.elements['heroSection'].style.display, 'block', 'heroSection must be shown on normal reset');
+    assert.strictEqual(removeBtnClicked, true, 'btnRemoveFile must be clicked on normal reset');
+  });
+
+  await test('PDFL-156 UI: Background notice toast sits below #bgJobWidget without overlap and resets when dismissed', async () => {
+    const styleCss = fs.readFileSync(path.resolve(__dirname, '../css/style.css'), 'utf8');
+    const workspaceCss = fs.readFileSync(path.resolve(__dirname, '../css/workspace.css'), 'utf8');
+
+    assert.ok(
+      styleCss.includes('bottom: calc(24px + var(--bg-widget-toast-offset, 0px))'),
+      'style.css must offset .bg-job-widget above active toast stack on desktop'
+    );
+    assert.ok(
+      styleCss.includes('bottom: calc(16px + var(--bg-widget-toast-offset, 0px))'),
+      'style.css must offset .bg-job-widget above active toast stack on mobile'
+    );
+    assert.ok(
+      workspaceCss.includes('align-items: flex-end') && workspaceCss.includes('.toast.has-action'),
+      'workspace.css must configure responsive toast container alignment and mobile width'
+    );
+
+    const env = createTestEnvironment();
+    // Defer setTimeout so we can inspect active toast state before auto-dismiss
+    const pendingTimers = [];
+    env.context.setTimeout = (fn) => {
+      pendingTimers.push(fn);
+      return pendingTimers.length;
+    };
+    env.fireDomReady();
+
+    env.elements['toastContainer'].offsetHeight = 52;
+    env.context.window.pdfLinguaUpload.setSelectedFile({
+      name: 'layout_check.pdf',
+      type: 'application/pdf',
+      size: 2048,
+    });
+    env.context.fetch = async () => ({
+      ok: true,
+      status: 202,
+      headers: { get: () => 'application/json' },
+      json: async () => ({ success: true, data: { job_id: 'job-toast-offset-1', status: 'PENDING' } }),
+    });
+
+    await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+
+    // Minimize modal -> shows #bgJobWidget AND shows background notice toast below it
+    env.context.window.pdfLinguaWorkspace.minimizeProgressModal();
+
+    assert.strictEqual(env.elements['bgJobWidget'].style.display, 'flex');
+    assert.strictEqual(env.elements['bgJobWidget'].classList.contains('has-toast-below'), true);
+    assert.strictEqual(
+      env.elements['bgJobWidget'].style['--bg-widget-toast-offset'],
+      '64px',
+      'Widget must lift by toastContainer height (52px) + 12px gap'
+    );
+
+    // Flush outer + inner toast dismiss timers -> widget returns to normal bottom offset
+    while (pendingTimers.length > 0) {
+      const fn = pendingTimers.shift();
+      fn();
+    }
+
+    assert.strictEqual(env.elements['bgJobWidget'].classList.contains('has-toast-below'), false);
+    assert.strictEqual(env.elements['bgJobWidget'].style['--bg-widget-toast-offset'], undefined);
+  });
+
+  await test('PDFL-156 Regression: Hiding tab keeps job alive; returning to tab immediately resyncs progress and reconnects dropped SSE', async () => {
+    const env = createTestEnvironment();
+    env.fireDomReady();
+    const lock = env.context.window.pdfLinguaUploadLock;
+
+    env.context.window.pdfLinguaUpload.setSelectedFile({
+      name: 'tab_switch_doc.pdf',
+      type: 'application/pdf',
+      size: 4096,
+    });
+
+    let statusSyncCalls = 0;
+    env.context.fetch = async (url, opts) => {
+      if (url.endsWith('/jobs') && opts && opts.method === 'POST') {
+        return {
+          ok: true,
+          status: 202,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            success: true,
+            data: { job_id: 'job-tab-hide-1', status: 'PENDING', progress_percentage: 10 },
+          }),
+        };
+      }
+      if (url.includes('/jobs/job-tab-hide-1')) {
+        statusSyncCalls++;
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            success: true,
+            data: {
+              job_id: 'job-tab-hide-1',
+              status: 'PROCESSING',
+              progress_percentage: 72,
+              current_step: 3,
+              message: 'Đang dịch trang 4/5...',
+            },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    };
+
+    await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+    assert.strictEqual(MockEventSource.instances.length, 1);
+    const firstEs = MockEventSource.instances[0];
+    assert.strictEqual(lock.isLockedBy('single'), true);
+
+    // 1. Hide tab -> must NOT cancel, close SSE, poll, or release lock
+    env.fireVisibilityChange('hidden');
+    await new Promise(r => setImmediate(r));
+    assert.strictEqual(statusSyncCalls, 0, 'Hiding tab must not trigger status sync or cancel');
+    assert.strictEqual(firstEs.closed, false, 'Hiding tab must not close active SSE');
+    assert.strictEqual(lock.isLockedBy('single'), true, 'Single lock must stay active while tab is hidden');
+
+    // 2. Simulate browser silently closing SSE while tab was hidden
+    firstEs.closed = true;
+    firstEs.readyState = 2;
+
+    // 3. Return to tab -> immediately resyncs latest progress and reconnects SSE
+    env.fireVisibilityChange('visible');
+    await new Promise(r => setImmediate(r));
+
+    assert.strictEqual(statusSyncCalls, 1, 'Returning to tab must immediately query latest job status');
+    assert.strictEqual(env.elements['progressBarFill'].style.width, '72%');
+    assert.strictEqual(env.elements['bgJobPercent'].textContent, '72%');
+    assert.strictEqual(env.elements['progressDesc'].textContent, 'Đang dịch trang 4/5...');
+    assert.strictEqual(MockEventSource.instances.length, 2, 'Must reconnect SSE when previous stream died while hidden');
+    assert.strictEqual(MockEventSource.instances[1].closed, false);
+    assert.strictEqual(lock.isLockedBy('single'), true);
+  });
+
+  await test('PDFL-156 Regression: Returning to tab after job COMPLETED while hidden immediately finalizes workspace and unlocks', async () => {
+    const env = createTestEnvironment();
+    env.fireDomReady();
+    const lock = env.context.window.pdfLinguaUploadLock;
+
+    env.context.window.pdfLinguaUpload.setSelectedFile({
+      name: 'finished_while_hidden.pdf',
+      type: 'application/pdf',
+      size: 2048,
+    });
+
+    env.context.fetch = async (url, opts) => {
+      if (url.endsWith('/jobs') && opts && opts.method === 'POST') {
+        return {
+          ok: true,
+          status: 202,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            success: true,
+            data: { job_id: 'job-hidden-done-2', guest_token: 'gtok-hidden-2', status: 'PENDING' },
+          }),
+        };
+      }
+      if (url.includes('/jobs/job-hidden-done-2')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            success: true,
+            data: {
+              job_id: 'job-hidden-done-2',
+              status: 'COMPLETED',
+              progress_percentage: 100,
+              current_step: 4,
+              filename: 'finished_while_hidden.pdf',
+              result: {
+                filename: 'finished_while_hidden.pdf',
+                original_text: 'Hidden original',
+                translated_text: 'Bản dịch hoàn tất khi ẩn tab',
+              },
+            },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    };
+
+    await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+    assert.strictEqual(env.storage.getItem('pdfl_guest_token_job-hidden-done-2'), 'gtok-hidden-2');
+
+    // Hide tab, then return when backend already completed the job
+    env.fireVisibilityChange('hidden');
+    env.fireVisibilityChange('visible');
+    await new Promise(r => setImmediate(r));
+
+    assert.strictEqual(lock.isLocked(), false, 'Lock must be released when completed job is synced on tab return');
+    assert.strictEqual(env.elements['processingModal'].style.display, 'none');
+    assert.strictEqual(env.elements['bgJobWidget'].style.display, 'none');
+    assert.strictEqual(env.storage.getItem('pdfl_active_job_id'), null);
+    assert.strictEqual(env.storage.getItem('pdfl_guest_token_job-hidden-done-2'), null, 'Guest token must be cleaned up on completion');
+    assert.strictEqual(env.context.window.pdfLinguaWorkspace.getCurrentDocData().translated_text, 'Bản dịch hoàn tất khi ẩn tab');
+  });
+
+  await test('PDFL-156 Regression: Guest job persists guest_token and recovers live progress & lock across full F5 reload', async () => {
+    const sharedStorage = new MockStorage();
+
+    // Tab session 1: Guest starts processing and receives job_id + guest_token
+    const env1 = createTestEnvironment({ storage: sharedStorage });
+    env1.fireDomReady();
+    env1.context.window.pdfLinguaUpload.setSelectedFile({
+      name: 'guest_reload.pdf',
+      type: 'application/pdf',
+      size: 3072,
+    });
+    env1.context.fetch = async (url, opts) => {
+      if (url.endsWith('/jobs') && opts && opts.method === 'POST') {
+        return {
+          ok: true,
+          status: 202,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            success: true,
+            data: {
+              job_id: 'job-guest-reload-99',
+              guest_token: 'secret-guest-token-99',
+              status: 'PENDING',
+            },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    };
+
+    await env1.context.window.pdfLinguaWorkspace.handleProcessPdf();
+    assert.strictEqual(sharedStorage.getItem('pdfl_active_job_id'), 'job-guest-reload-99');
+    assert.strictEqual(
+      sharedStorage.getItem('pdfl_guest_token_job-guest-reload-99'),
+      'secret-guest-token-99',
+      'handleProcessPdf must persist guest_token to sessionStorage for SSE, polling, cancel, and reload recovery'
+    );
+    assert(
+      MockEventSource.instances[0].url.includes('guest_token=secret-guest-token-99'),
+      'Initial SSE URL must include guest_token query param'
+    );
+
+    // Minimize before reload to also verify minimized state persistence
+    env1.elements['btnMinimizeProgress'].click();
+    assert.strictEqual(sharedStorage.getItem('pdfl_bg_minimized'), 'true');
+
+    // Tab session 2: Simulate full F5 page reload with shared sessionStorage
+    const env2 = createTestEnvironment({ storage: sharedStorage });
+    let capturedRecoverUrl = '';
+    let capturedRecoverHeader = '';
+    env2.context.fetch = async (url, opts) => {
+      if (url.includes('/jobs/job-guest-reload-99')) {
+        capturedRecoverUrl = url;
+        capturedRecoverHeader = (opts && opts.headers && opts.headers['X-Guest-Token']) || '';
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            success: true,
+            data: {
+              job_id: 'job-guest-reload-99',
+              status: 'PROCESSING',
+              filename: 'guest_reload.pdf',
+              progress_percentage: 64,
+              current_step: 3,
+              message: 'Đang dịch tài liệu khách...',
+            },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    };
+
+    // Fire DOMContentLoaded -> initWorkspace() automatically invokes recoverActiveJob()
+    env2.fireDomReady();
+    await new Promise(r => setImmediate(r));
+
+    assert(capturedRecoverUrl.includes('guest_token=secret-guest-token-99'), 'Reload recovery GET must send guest_token query');
+    assert.strictEqual(capturedRecoverHeader, 'secret-guest-token-99', 'Reload recovery GET must send X-Guest-Token header');
+    assert.strictEqual(env2.context.window.pdfLinguaUploadLock.isLockedBy('single'), true, 'Single lock must be restored after reload');
+    assert.strictEqual(env2.elements['bgJobWidget'].style.display, 'flex', 'Minimized floating widget must be restored after reload');
+    assert.strictEqual(env2.elements['bgJobPercent'].textContent, '64%');
+    assert.strictEqual(MockEventSource.instances.length, 1);
+    assert(
+      MockEventSource.instances[0].url.includes('guest_token=secret-guest-token-99'),
+      'Recovered SSE stream must include guest_token'
+    );
+
+    // Complete job after reload -> cleans up guest token and releases lock
+    MockEventSource.instances[0].emitMessage({
+      job_id: 'job-guest-reload-99',
+      status: 'COMPLETED',
+      progress_percentage: 100,
+      current_step: 4,
+      result: { filename: 'guest_reload.pdf', translated_text: 'Khôi phục thành công' },
+    });
+    assert.strictEqual(env2.context.window.pdfLinguaUploadLock.isLocked(), false);
+    assert.strictEqual(sharedStorage.getItem('pdfl_active_job_id'), null);
+    assert.strictEqual(sharedStorage.getItem('pdfl_guest_token_job-guest-reload-99'), null);
   });
 
   console.log('\n================================================================');

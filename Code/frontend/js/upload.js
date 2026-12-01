@@ -33,15 +33,81 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+function isUploadPageLocked() {
+  if (
+    typeof window !== 'undefined' &&
+    window.pdfLinguaUploadLock &&
+    typeof window.pdfLinguaUploadLock.isLocked === 'function' &&
+    window.pdfLinguaUploadLock.isLocked()
+  ) {
+    return true;
+  }
+  if (
+    typeof window !== 'undefined' &&
+    window.pdfLinguaBatchOrchestrator &&
+    window.pdfLinguaBatchOrchestrator.isProcessing
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function notifyUploadLocked() {
+  const msg = (typeof window !== 'undefined' && window.i18n && typeof window.i18n.t === 'function')
+    ? window.i18n.t('upload_lock_queue_blocked')
+    : 'Hàng đợi đang được xử lý. Không thể thay đổi tệp lúc này.';
+  if (typeof showToast === 'function') {
+    showToast(msg, 'warning');
+  }
+}
+
+function syncUploadLockControls() {
+  if (typeof document === 'undefined' || !document) return;
+  const locked = isUploadPageLocked();
+  const controlIds = [
+    'btnSelectPdf',
+    'btnRemoveFile',
+    'btnAddMoreFiles',
+    'btnClearBatchQueue',
+    'pdfFileInput',
+  ];
+  controlIds.forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = locked;
+  });
+
+  const dropzone = document.getElementById('dropzoneCard');
+  if (dropzone && dropzone.classList) {
+    if (locked) dropzone.classList.add('is-upload-locked');
+    else dropzone.classList.remove('is-upload-locked');
+  }
+
+  if (typeof document.querySelectorAll === 'function') {
+    const removeButtons = document.querySelectorAll('.btn-queue-remove');
+    if (removeButtons && typeof removeButtons.forEach === 'function') {
+      removeButtons.forEach((btn) => {
+        btn.disabled = locked;
+      });
+    }
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   initDropzone();
   updateUploadLimitsUI();
+  syncUploadLockControls();
 });
 
-// Listen to custom auth change events fired by auth.js or workspace.js
+// Listen to custom auth & upload lock change events
 if (typeof window !== 'undefined') {
   window.addEventListener('pdfl:auth-change', (e) => {
     updateUploadLimitsUI(e && e.detail ? e.detail.user : null);
+  });
+  window.addEventListener('pdfl:upload-lock-change', () => {
+    syncUploadLockControls();
+    if (typeof renderBatchQueueUI === 'function') {
+      renderBatchQueueUI();
+    }
   });
   if (typeof document !== 'undefined') {
     document.addEventListener('languageChanged', () => {
@@ -136,17 +202,20 @@ function updateUploadLimitsUI(user) {
   }
 
   // If a file was selected or queue contains files exceeding new role limits (e.g. user logged out from Pro)
-  const oversizedItem = batchQueue.find(item => item.size > limits.maxFileSizeBytes);
-  if (oversizedItem || (selectedFile && selectedFile.size > limits.maxFileSizeBytes)) {
-    const prevSize = formatFileSize(oversizedItem ? oversizedItem.size : selectedFile.size);
-    resetFileSelection();
-    const msg = (window.i18n && typeof window.i18n.t === 'function')
-      ? window.i18n.t('upload_file_deselected_toast', { size: prevSize, max: limits.maxFileSizeMb })
-      : `Tệp đã chọn (${prevSize}) vượt quá giới hạn ${limits.maxFileSizeMb}MB của tài khoản hiện tại nên đã được hủy chọn.`;
-    if (typeof showToast === 'function') {
-      showToast(msg, 'info');
-    } else if (typeof alert === 'function') {
-      alert(msg);
+  // Do not reset or drop files while an upload/batch lock is active.
+  if (!isUploadPageLocked()) {
+    const oversizedItem = batchQueue.find(item => item.size > limits.maxFileSizeBytes);
+    if (oversizedItem || (selectedFile && selectedFile.size > limits.maxFileSizeBytes)) {
+      const prevSize = formatFileSize(oversizedItem ? oversizedItem.size : selectedFile.size);
+      resetFileSelection();
+      const msg = (window.i18n && typeof window.i18n.t === 'function')
+        ? window.i18n.t('upload_file_deselected_toast', { size: prevSize, max: limits.maxFileSizeMb })
+        : `Tệp đã chọn (${prevSize}) vượt quá giới hạn ${limits.maxFileSizeMb}MB của tài khoản hiện tại nên đã được hủy chọn.`;
+      if (typeof showToast === 'function') {
+        showToast(msg, 'info');
+      } else if (typeof alert === 'function') {
+        alert(msg);
+      }
     }
   }
 }
@@ -239,11 +308,7 @@ function initDropzone() {
     if (card) card.style.display = 'block';
 
     let html = '';
-    const isBatchActive = Boolean(
-      typeof window !== 'undefined' &&
-      window.pdfLinguaBatchOrchestrator &&
-      window.pdfLinguaBatchOrchestrator.isProcessing
-    );
+    const isBatchActive = isUploadPageLocked();
 
     batchQueue.forEach((item, index) => {
       const formattedSize = formatFileSize(item.size);
@@ -294,6 +359,10 @@ function initDropzone() {
   };
 
   addFilesToBatchQueue = function (fileList) {
+    if (isUploadPageLocked()) {
+      notifyUploadLocked();
+      return { added: 0, skipped: 0, errors: [], blocked: true };
+    }
     if (!fileList) return { added: 0, skipped: 0, errors: [] };
     const files = Array.isArray(fileList) ? fileList : Array.from(fileList);
     if (files.length === 0) return { added: 0, skipped: 0, errors: [] };
@@ -361,6 +430,10 @@ function initDropzone() {
   };
 
   removeFileFromBatchQueue = function (idOrIdx) {
+    if (isUploadPageLocked()) {
+      notifyUploadLocked();
+      return false;
+    }
     let index = -1;
     if (typeof idOrIdx === 'number') {
       index = idOrIdx;
@@ -395,10 +468,18 @@ function initDropzone() {
   };
 
   clearBatchQueue = function () {
-    resetFileSelection();
+    if (isUploadPageLocked()) {
+      notifyUploadLocked();
+      return false;
+    }
+    return resetFileSelection();
   };
 
   resetFileSelection = function () {
+    if (isUploadPageLocked()) {
+      notifyUploadLocked();
+      return false;
+    }
     batchQueue = [];
     selectedFile = null;
     if (fileInput) fileInput.value = '';
@@ -412,16 +493,25 @@ function initDropzone() {
     if (typeof window !== 'undefined' && window.pdfLinguaPageSelection && typeof window.pdfLinguaPageSelection.resetPageSelection === 'function') {
       window.pdfLinguaPageSelection.resetPageSelection();
     }
+    return true;
   };
 
   if (!dropzone || !fileInput) return;
 
   btnSelectPdf.addEventListener('click', (e) => {
     e.stopPropagation();
+    if (isUploadPageLocked()) {
+      notifyUploadLocked();
+      return;
+    }
     fileInput.click();
   });
 
   dropzone.addEventListener('click', () => {
+    if (isUploadPageLocked()) {
+      notifyUploadLocked();
+      return;
+    }
     if (!selectedFile && batchQueue.length === 0) {
       fileInput.click();
     }
@@ -430,6 +520,10 @@ function initDropzone() {
   if (btnAddMoreFiles) {
     btnAddMoreFiles.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (isUploadPageLocked()) {
+        notifyUploadLocked();
+        return;
+      }
       fileInput.click();
     });
   }
@@ -437,11 +531,20 @@ function initDropzone() {
   if (btnClearBatchQueue) {
     btnClearBatchQueue.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (isUploadPageLocked()) {
+        notifyUploadLocked();
+        return;
+      }
       clearBatchQueue();
     });
   }
 
   fileInput.addEventListener('change', (e) => {
+    if (isUploadPageLocked()) {
+      fileInput.value = '';
+      notifyUploadLocked();
+      return;
+    }
     if (e.target.files && e.target.files.length > 0) {
       addFilesToBatchQueue(e.target.files);
       fileInput.value = '';
@@ -452,6 +555,10 @@ function initDropzone() {
     dropzone.addEventListener(eventName, (e) => {
       e.preventDefault();
       e.stopPropagation();
+      if (isUploadPageLocked()) {
+        dropzone.classList.remove('dragover');
+        return;
+      }
       dropzone.classList.add('dragover');
     });
   });
@@ -465,6 +572,10 @@ function initDropzone() {
   });
 
   dropzone.addEventListener('drop', (e) => {
+    if (isUploadPageLocked()) {
+      notifyUploadLocked();
+      return;
+    }
     const dt = e.dataTransfer;
     if (dt && dt.files && dt.files.length > 0) {
       addFilesToBatchQueue(dt.files);
@@ -474,6 +585,10 @@ function initDropzone() {
   if (btnRemoveFile) {
     btnRemoveFile.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (isUploadPageLocked()) {
+        notifyUploadLocked();
+        return;
+      }
       resetFileSelection();
     });
   }
@@ -523,6 +638,10 @@ if (typeof window !== 'undefined') {
     resetFileSelection: () => resetFileSelection(),
     getSelectedFile: () => selectedFile,
     setSelectedFile: (f) => {
+      if (isUploadPageLocked()) {
+        notifyUploadLocked();
+        return false;
+      }
       selectedFile = f;
       if (f && batchQueue.length === 0) {
         batchQueue = [{
@@ -537,6 +656,7 @@ if (typeof window !== 'undefined') {
         }];
         renderBatchQueueUI();
       }
+      return true;
     },
     getBatchQueue: () => [...batchQueue],
     addFilesToQueue: (files) => addFilesToBatchQueue(files),

@@ -61,6 +61,35 @@
     );
   }
 
+  function isUploadPageLocked() {
+    return Boolean(
+      typeof window !== 'undefined' &&
+      window.pdfLinguaUploadLock &&
+      typeof window.pdfLinguaUploadLock.isLocked === 'function' &&
+      window.pdfLinguaUploadLock.isLocked()
+    );
+  }
+
+  function blockIfUploadLocked() {
+    if (
+      typeof window !== 'undefined' &&
+      window.pdfLinguaUploadNavGuard &&
+      typeof window.pdfLinguaUploadNavGuard.guardNavigation === 'function'
+    ) {
+      return window.pdfLinguaUploadNavGuard.guardNavigation();
+    }
+    if (isUploadPageLocked()) {
+      if (typeof showToast === 'function') {
+        showToast(
+          t('upload_lock_nav_blocked', 'Đang tải lên và xử lý tài liệu. Vui lòng chờ hoàn tất trước khi rời khỏi trang.'),
+          'warning'
+        );
+      }
+      return true;
+    }
+    return false;
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     initSidebar();
   });
@@ -201,6 +230,11 @@
     const sidebarEmptyDocsState = document.getElementById('sidebarEmptyDocsState');
     if (sidebarEmptyDocsState) {
       sidebarEmptyDocsState.addEventListener('click', (e) => {
+        if (blockIfUploadLocked()) {
+          if (e && typeof e.preventDefault === 'function') e.preventDefault();
+          if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+          return;
+        }
         const token = getStoredAuthToken();
         let currentUser = null;
         try {
@@ -354,6 +388,7 @@
   }
 
   function triggerPdfUpload() {
+    if (blockIfUploadLocked()) return false;
     const adminSection = document.getElementById('adminSection');
     const pricingSection = document.getElementById('pricingSection');
     const documentsSection = document.getElementById('documentsSection');
@@ -415,6 +450,7 @@
   }
 
   function openDocumentsView() {
+    if (blockIfUploadLocked()) return false;
     // If processing modal is open when switching views, auto-minimize to floating mini-widget
     const processingModal = document.getElementById('processingModal');
     if (processingModal && (processingModal.style.display === 'flex' || processingModal.style.display === 'block')) {
@@ -468,6 +504,7 @@
   }
 
   function openHistoryView() {
+    if (blockIfUploadLocked()) return false;
     // If processing modal is open when switching views, auto-minimize to floating mini-widget
     const processingModal = document.getElementById('processingModal');
     if (processingModal && (processingModal.style.display === 'flex' || processingModal.style.display === 'block')) {
@@ -521,6 +558,7 @@
   }
 
   function navigateToHome() {
+    if (blockIfUploadLocked()) return false;
     try {
       sessionStorage.removeItem(ACTIVE_VIEW_KEY);
     } catch (_err) { }
@@ -548,6 +586,7 @@
   }
 
   function closeDocumentsView() {
+    if (blockIfUploadLocked()) return false;
     const sideNavHome = document.getElementById('sideNavHome');
     const sideNavTranslate = document.getElementById('sideNavTranslate');
     const heroSection = document.getElementById('heroSection');
@@ -603,6 +642,7 @@
    * Open AI Copilot Chat drawer and switch active view to Workspace
    */
   function openAiCopilotView() {
+    if (blockIfUploadLocked()) return false;
     const user = getStoredUser();
     const token = getStoredAuthToken();
 
@@ -706,6 +746,7 @@
    * Open AI Summarization card and switch active view to Workspace
    */
   function openAiSummarizeView() {
+    if (blockIfUploadLocked()) return false;
     const user = getStoredUser();
     const token = getStoredAuthToken();
 
@@ -816,6 +857,7 @@
   }
 
   function handleProfileClick() {
+    if (blockIfUploadLocked()) return false;
     const btnOpenAccountModal = document.getElementById('btnOpenAccountModal');
     const btnLogin = document.getElementById('btnLogin');
 
@@ -946,6 +988,7 @@
     if (sideNavTranslate) {
       sideNavTranslate.addEventListener('click', (e) => {
         e.preventDefault();
+        if (blockIfUploadLocked()) return;
         const hasActiveDoc = window.pdfLinguaWorkspace
           && typeof window.pdfLinguaWorkspace.getCurrentDocData === 'function'
           && Boolean(window.pdfLinguaWorkspace.getCurrentDocData());
@@ -1208,6 +1251,7 @@
   }
 
   function navigateToPricingSubView(subTab) {
+    if (blockIfUploadLocked()) return false;
     const targetTab = (subTab === 'history' || subTab === 'quota') ? subTab : 'plans';
     const sideNavPricing = document.getElementById('sideNavPricing');
     if (sideNavPricing) setActiveNavItem(sideNavPricing);
@@ -1292,6 +1336,7 @@
   function enforceAdminUrlRouteGuard() {
     try {
       if (typeof window === 'undefined' || !window.location) return;
+      if (isUploadPageLocked()) return;
       const hash = (window.location.hash || '').toLowerCase();
       if (
         hash === '#admin' ||
@@ -1323,6 +1368,7 @@
   }
 
   function navigateToAdminSubView(subTab) {
+    if (blockIfUploadLocked()) return false;
     const user = getStoredUser();
     if (user && user.role !== 'admin') {
       const adminSection = document.getElementById('adminSection');
@@ -2113,6 +2159,7 @@
    * Nạp lại tệp PDF đã lưu (tài liệu bị hủy/thất bại) vào vùng chọn tệp để người dùng xử lý lại.
    */
   async function reprocessStoredDocument(doc, token, buttonEl) {
+    if (blockIfUploadLocked()) return false;
     if (!doc || !doc.id) return false;
     const authToken = token || getStoredAuthToken();
     if (!authToken) {
@@ -2740,6 +2787,7 @@
    * Prevents stale metadata display and out-of-order response overwriting
    */
   async function openDocumentDetailModal(docOrId) {
+    if (blockIfUploadLocked()) return null;
     const modalEl = document.getElementById('documentDetailModal');
     if (!modalEl) return null;
 
@@ -2924,11 +2972,13 @@
     if (downloadBtn) {
       downloadBtn.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (blockIfUploadLocked()) return;
         downloadDocumentFile(doc.id, doc.original_filename, token);
       });
     }
 
     li.addEventListener('click', () => {
+      if (blockIfUploadLocked()) return;
       downloadDocumentFile(doc.id, doc.original_filename, token);
     });
 
@@ -3448,6 +3498,7 @@
        * Reopen stored processing result and display in Workspace
        */
       async function reopenHistoryResult(historyId, buttonEl) {
+        if (blockIfUploadLocked()) return;
         if (!historyId) return;
 
         if (buttonEl && buttonEl.disabled) return;

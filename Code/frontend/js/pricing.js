@@ -2152,6 +2152,22 @@
   }
 
   function openPricingView(initialCycle, targetTab) {
+    if (
+      typeof window !== 'undefined' &&
+      window.pdfLinguaUploadNavGuard &&
+      typeof window.pdfLinguaUploadNavGuard.guardNavigation === 'function' &&
+      window.pdfLinguaUploadNavGuard.guardNavigation()
+    ) {
+      return;
+    }
+    if (
+      typeof window !== 'undefined' &&
+      window.pdfLinguaUploadLock &&
+      typeof window.pdfLinguaUploadLock.isLocked === 'function' &&
+      window.pdfLinguaUploadLock.isLocked()
+    ) {
+      return;
+    }
     if (initialCycle === 'monthly' || initialCycle === 'yearly') {
       setBillingCycle(initialCycle);
     }

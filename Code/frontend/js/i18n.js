@@ -1385,6 +1385,9 @@
             "upload_remove_queue_aria": "Xóa tệp khỏi hàng đợi",
             "upload_status_ready": "Sẵn sàng",
             "upload_file_deselected_toast": "Tệp đã chọn ({size}) vượt quá giới hạn {max}MB của tài khoản hiện tại nên đã được hủy chọn.",
+            "upload_lock_nav_blocked": "Đang tải lên và xử lý tài liệu. Vui lòng chờ hoàn tất trước khi rời khỏi trang.",
+            "upload_lock_queue_blocked": "Hàng đợi đang được xử lý. Không thể thay đổi tệp lúc này.",
+            "upload_lock_leave_confirm": "Tài liệu đang được tải lên và xử lý. Nếu rời khỏi trang lúc này, tiến trình có thể bị gián đoạn.",
 
             // Dynamic Strings: Sidebar
             "toast_login_required_documents": "Vui lòng đăng nhập để sử dụng tính năng Tài liệu.",
@@ -2970,6 +2973,9 @@
             "upload_remove_queue_aria": "Remove file from queue",
             "upload_status_ready": "Ready",
             "upload_file_deselected_toast": "Selected file ({size}) exceeds current account limit of {max}MB and was deselected.",
+            "upload_lock_nav_blocked": "Document upload and processing are in progress. Please wait until completion before leaving this page.",
+            "upload_lock_queue_blocked": "The queue is currently processing. Files cannot be modified right now.",
+            "upload_lock_leave_confirm": "Your document is currently uploading and processing. Leaving this page now may interrupt the process.",
 
             // Dynamic Strings: Sidebar
             "toast_login_required_documents": "Please sign in to access Documents.",
