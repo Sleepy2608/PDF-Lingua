@@ -564,6 +564,60 @@ class PDFService:
         except Exception:
             return page.extract_text() or ""
 
+    @staticmethod
+    def is_corrupted_text_layer(
+        text: str,
+        threshold_chars: int = 30,
+        unreliable_ratio_threshold: float = 0.3,
+    ) -> bool:
+        """
+        Phát hiện text layer PDF bị hỏng font/ToUnicode CMap (ví dụ: ký tự thay thế
+        \\ufffd, Private Use Area, chuỗi (cid:...) hoặc mật độ ký hiệu rác # . / ? - quá cao)
+        nhưng không lọc nhầm bảng số liệu, công thức hay URL hợp lệ.
+        """
+        if not text:
+            return True
+
+        non_ws = [c for c in text if not c.isspace()]
+        if not non_ws:
+            return True
+
+        # 1. Phát hiện lỗi thiếu bảng ToUnicode dạng (cid:123)
+        cid_matches = re.findall(r"\(cid:\d+\)", text)
+        if cid_matches:
+            cid_char_count = sum(len(m) for m in cid_matches)
+            if len(cid_matches) >= 8 or (len(cid_matches) >= 3 and cid_char_count / len(non_ws) >= 0.15):
+                return True
+
+        # 2. Phát hiện ký tự thay thế, ký tự điều khiển và Private Use Area (font nhúng lỗi)
+        unreliable_chars = sum(
+            1
+            for c in non_ws
+            if (
+                c in ("\ufffd", "?")
+                or (ord(c) < 32 and c not in ("\n", "\t", "\r"))
+                or (0xE000 <= ord(c) <= 0xF8FF)
+                or (0xF0000 <= ord(c) <= 0xFFFFD)
+            )
+        )
+        if unreliable_chars / len(non_ws) > unreliable_ratio_threshold:
+            return True
+
+        # 3. Phát hiện chuỗi dày đặc ký hiệu dấu câu (# . / ? - ...) do lỗi mã hóa font
+        # Lưu ý: bảng số liệu hợp lệ có tỷ lệ chữ số (isalnum) cao nên không bị đánh dấu nhầm
+        if len(non_ws) >= threshold_chars:
+            alnum_chars = sum(1 for c in non_ws if c.isalnum())
+            letter_chars = sum(1 for c in non_ws if c.isalpha())
+            symbol_chars = len(non_ws) - alnum_chars
+            if (
+                symbol_chars / len(non_ws) > 0.55
+                and alnum_chars / len(non_ws) < 0.45
+                and letter_chars / len(non_ws) < 0.25
+            ):
+                return True
+
+        return False
+
     def classify_page(
         self,
         page_or_text: Any,
@@ -573,7 +627,7 @@ class PDFService:
         """
         Phân loại loại trang:
         - 'digital': nếu có text layer rõ ràng, độ dài text >= threshold_chars
-          và tỷ lệ ký tự không đọc được (replacement / control chars) thấp.
+          và không bị lỗi font/encoding (replacement, PUA, cid, mật độ ký hiệu rác).
         - 'scanned': nếu không có text layer hoặc text quá ít / không đáng tin cậy.
         """
         if isinstance(page_or_text, str):
@@ -590,9 +644,11 @@ class PDFService:
         if len(text) < threshold_chars:
             return "scanned"
 
-        # Kiểm tra tính đáng tin cậy: nếu chứa quá nhiều ký tự vô nghĩa / unicode replacement
-        unreliable_chars = sum(1 for c in text if c in ("\ufffd", "?") or (ord(c) < 32 and c not in ("\n", "\t", "\r")))
-        if unreliable_chars / len(text) > unreliable_ratio_threshold:
+        if self.is_corrupted_text_layer(
+            text,
+            threshold_chars=threshold_chars,
+            unreliable_ratio_threshold=unreliable_ratio_threshold,
+        ):
             return "scanned"
 
         return "digital"

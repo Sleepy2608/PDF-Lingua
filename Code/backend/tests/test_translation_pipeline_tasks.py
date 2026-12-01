@@ -429,3 +429,110 @@ def test_pdfl_154_translate_text_reports_completed_partial_and_failed_status():
         res_failed = service.translate_text(two_paras, target_lang="vi", max_chars=40)
     assert res_failed["status"] == "failed"
     assert res_failed["failed_chunk_count"] == 2
+
+
+# ==============================================================================
+# PDFL-154 Subtask 3: Corrupted Symbol Output Guard & Capped Post-Processing
+# ==============================================================================
+
+
+def test_pdfl_154_corrupted_symbol_output_triggers_fallback_to_next_tier():
+    """Verify symbol-only garbage output from GTX is rejected and falls back cleanly."""
+    service = TranslationService(max_retries=0, chunk_delay_seconds=0)
+    source_prose = "This is an English reading document about building small daily habits."
+
+    # Tier 1 returns random symbols -> must reject and use Tier 2 valid translation
+    with (
+        patch.object(service, "_translate_google_gtx", return_value=("# . / ? - # / . - ?", "en")),
+        patch("app.services.translation_service.GoogleTranslator") as mock_gt,
+    ):
+        mock_inst = MagicMock()
+        mock_inst.translate.return_value = "Đây là tài liệu đọc tiếng Anh về việc xây dựng thói quen nhỏ hằng ngày."
+        mock_gt.return_value = mock_inst
+
+        translated, engine = service.translate_chunk(source_prose, target_lang="vi", source_lang="en")
+
+    assert engine == "google_web"
+    assert translated == "Đây là tài liệu đọc tiếng Anh về việc xây dựng thói quen nhỏ hằng ngày."
+
+    # All tiers return random symbols -> must fall back to original text (fallback_raw), never return symbols
+    with (
+        patch.object(service, "_translate_google_gtx", return_value=("# . / ? - # / . - ?", "en")),
+        patch("app.services.translation_service.GoogleTranslator") as mock_gt,
+        patch("app.services.translation_service.MyMemoryTranslator") as mock_mm,
+    ):
+        gt_inst = MagicMock()
+        gt_inst.translate.return_value = "??? --- /// ### ..."
+        mock_gt.return_value = gt_inst
+
+        mm_inst = MagicMock()
+        mm_inst.translate.return_value = "#./?- #./?- #./?-"
+        mock_mm.return_value = mm_inst
+
+        translated_all_bad, engine_all_bad = service.translate_chunk(source_prose, target_lang="vi", source_lang="en")
+
+    assert engine_all_bad == "fallback_raw"
+    assert translated_all_bad == source_prose
+
+
+def test_pdfl_154_valid_symbols_numbers_urls_and_cjk_translations_not_falsely_rejected():
+    """Verify valid CJK translations, prices, URLs, and short formulas pass sanity checks."""
+    service = TranslationService(max_retries=0, chunk_delay_seconds=0)
+
+    # English -> Chinese valid translation
+    assert (
+        service._is_corrupted_translation_output(
+            "The power of small habits leads to meaningful progress.",
+            "小习惯的力量带来有意义的进步。",
+        )
+        is False
+    )
+    # English with price & URL -> Vietnamese
+    assert (
+        service._is_corrupted_translation_output(
+            "Visit https://example.com/price?id=12 for $100.50 (20% off).",
+            "Truy cập https://example.com/price?id=12 với giá $100.50 (giảm 20%).",
+        )
+        is False
+    )
+    # Short formula / numbers
+    assert service._is_corrupted_translation_output("C = 200,000 / 50%", "C = 200,000 / 50%") is False
+    # Corrupted output with replacement chars
+    assert (
+        service._is_corrupted_translation_output(
+            "A normal paragraph in English.",
+            "\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd",
+        )
+        is True
+    )
+
+
+def test_pdfl_154_latin_postprocess_caps_extra_gtx_calls_and_ignores_symbol_replacements():
+    """Verify LATIN_LANGS post-processing caps extra GTX calls and rejects symbol-only replacements."""
+    service = TranslationService(max_retries=0, chunk_delay_seconds=0)
+    # 14 distinct Chinese tokens remaining in a Vietnamese translation
+    cjk_tokens = [f"词{chr(0x4E00 + i)}" for i in range(14)]
+    initial_translated = "Bản dịch tiếng Việt gồm: " + " ".join(cjk_tokens)
+
+    extra_calls = []
+
+    def fake_gtx(text, target_lang="vi", source_lang="auto"):
+        if text == "English source paragraph with foreign words.":
+            return initial_translated, "en"
+        extra_calls.append(text)
+        # First foreign token returns corrupted symbols (must be ignored); others return valid word
+        if len(extra_calls) == 1:
+            return "###---", "zh-CN"
+        return f"tu_{len(extra_calls)}", "zh-CN"
+
+    with patch.object(service, "_translate_google_gtx", side_effect=fake_gtx):
+        translated, engine = service.translate_chunk(
+            "English source paragraph with foreign words.",
+            target_lang="vi",
+            source_lang="en",
+        )
+
+    assert engine == "google"
+    assert len(extra_calls) == service.MAX_FOREIGN_POSTPROCESS_CALLS
+    assert "###---" not in translated
+    assert "tu_2" in translated

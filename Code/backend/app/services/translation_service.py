@@ -20,6 +20,7 @@ class TranslationService:
     DEFAULT_MAX_RETRIES = 2
     DEFAULT_RETRY_BACKOFF_SECONDS = 0.4
     DEFAULT_CHUNK_DELAY_SECONDS = 0.2
+    MAX_FOREIGN_POSTPROCESS_CALLS = 10
 
     MYMEMORY_LANG_MAP = {
         "en": "en-US",
@@ -361,6 +362,53 @@ class TranslationService:
         upper = text.strip().upper()
         return any(marker in upper for marker in cls.MYMEMORY_ERROR_MARKERS)
 
+    @classmethod
+    def _is_corrupted_translation_output(cls, source_text: str, translated_text: str | None) -> bool:
+        """
+        Kiểm tra hậu kiểm phát hiện bản dịch bất thường (ví dụ đầu vào là văn bản ngôn ngữ
+        tự nhiên nhưng kết quả dịch trả về toàn ký hiệu dấu câu như # . / ? - hoặc ký tự
+        lỗi encoding). Không từ chối các đầu vào ngắn, số liệu, công thức hay URL hợp lệ.
+        """
+        if not translated_text or not str(translated_text).strip():
+            return True
+
+        out_non_ws = [c for c in str(translated_text) if not c.isspace()]
+        if not out_non_ws:
+            return True
+
+        out_unreliable = sum(
+            1
+            for c in out_non_ws
+            if (
+                c == "\ufffd"
+                or (ord(c) < 32 and c not in ("\n", "\t", "\r"))
+                or (0xE000 <= ord(c) <= 0xF8FF)
+                or (0xF0000 <= ord(c) <= 0xFFFFD)
+            )
+        )
+        if out_unreliable / len(out_non_ws) >= 0.25:
+            return True
+
+        src_non_ws = [c for c in (source_text or "") if not c.isspace()]
+        if len(src_non_ws) < 12:
+            return False
+
+        src_letter_ratio = sum(1 for c in src_non_ws if c.isalpha()) / len(src_non_ws)
+        if src_letter_ratio < 0.4:
+            return False
+
+        out_alnum = sum(1 for c in out_non_ws if c.isalnum())
+        out_letters = sum(1 for c in out_non_ws if c.isalpha())
+        out_symbols = len(out_non_ws) - out_alnum
+
+        if out_letters == 0:
+            return True
+
+        if len(out_non_ws) >= 8 and (out_symbols / len(out_non_ws)) >= 0.65 and (out_letters / len(out_non_ws)) <= 0.20:
+            return True
+
+        return False
+
     def _translate_google_gtx(self, chunk: str, target_lang: str, source_lang: str = "auto") -> tuple[str, str]:
         norm_target = self.normalize_lang_code(target_lang, provider="google")
         norm_source = self.normalize_lang_code(source_lang, provider="google", is_source=True)
@@ -411,6 +459,8 @@ class TranslationService:
                 raise ValueError("MyMemory returned empty translation.")
             if self._is_provider_error_response(str(sub_res)):
                 raise ValueError(f"MyMemory returned error response: {str(sub_res)[:120]}")
+            if self._is_corrupted_translation_output(sub_text, str(sub_res)):
+                raise ValueError("MyMemory returned corrupted symbol-heavy output.")
             translated_pieces.append((str(sub_res), sep_before))
 
         return self._join_translated_pieces(translated_pieces)
@@ -432,23 +482,38 @@ class TranslationService:
         engine = "none"
 
         try:
-            translated, _detected = self._execute_with_retry(
+            candidate, _detected = self._execute_with_retry(
                 lambda: self._translate_google_gtx(chunk, target_lang=norm_target, source_lang=norm_source),
                 provider_label="Google GTX",
             )
-            if translated and translated.strip():
-                engine = "google"
+            if candidate and candidate.strip():
+                if self._is_provider_error_response(candidate) or self._is_corrupted_translation_output(chunk, candidate):
+                    logger.warning(
+                        "[Translation] Google GTX returned corrupted symbol-heavy output. Trying GoogleTranslator fallback."
+                    )
+                else:
+                    translated = candidate
+                    engine = "google"
         except Exception as e:
             logger.warning(f"[Translation] Google GTX endpoint failed: {e}. Trying GoogleTranslator fallback.")
 
         if not translated or not translated.strip():
             try:
-                translated = self._execute_with_retry(
+                candidate = self._execute_with_retry(
                     lambda: GoogleTranslator(source=norm_source, target=norm_target).translate(chunk),
                     provider_label="GoogleTranslator",
                 )
-                if translated and translated.strip():
-                    engine = "google_web"
+                if candidate and str(candidate).strip():
+                    candidate_str = str(candidate)
+                    if self._is_provider_error_response(candidate_str) or self._is_corrupted_translation_output(
+                        chunk, candidate_str
+                    ):
+                        logger.warning(
+                            "[Translation] GoogleTranslator returned corrupted symbol-heavy output. Trying MyMemory fallback."
+                        )
+                    else:
+                        translated = candidate_str
+                        engine = "google_web"
             except Exception as e:
                 logger.warning(f"[Translation] GoogleTranslator failed: {e}. Trying MyMemory fallback.")
 
@@ -465,22 +530,34 @@ class TranslationService:
                 mm_source = self.normalize_lang_code(detected, provider="mymemory", is_source=True)
                 mm_target = self.normalize_lang_code(norm_target, provider="mymemory")
 
-                translated = self._translate_mymemory(chunk, mm_source=mm_source, mm_target=mm_target)
-                if translated and translated.strip():
-                    engine = "mymemory"
+                candidate = self._translate_mymemory(chunk, mm_source=mm_source, mm_target=mm_target)
+                if candidate and candidate.strip():
+                    if self._is_corrupted_translation_output(chunk, candidate):
+                        logger.warning("[Translation] MyMemory returned corrupted symbol-heavy output.")
+                    else:
+                        translated = candidate
+                        engine = "mymemory"
             except Exception as e:
                 logger.error(f"[Translation] MyMemory fallback failed: {e}")
 
         if not translated or not translated.strip():
             return chunk, "fallback_raw"
 
-        # Post-process foreign scripts if target is Latin-based
+        # Post-process foreign scripts if target is Latin-based (capped to prevent 429 storms)
         if norm_target in self.LATIN_LANGS:
-            foreign_matches = set(re.findall(self.NON_LATIN_SCRIPTS, translated))
-            for f_word in foreign_matches:
+            unique_foreign = list(dict.fromkeys(re.findall(self.NON_LATIN_SCRIPTS, translated)))
+            unique_foreign.sort(key=len, reverse=True)
+            for f_word in unique_foreign[: self.MAX_FOREIGN_POSTPROCESS_CALLS]:
                 try:
                     f_trans, _ = self._translate_google_gtx(f_word, target_lang=norm_target, source_lang="auto")
-                    if f_trans and f_trans.strip() and f_trans.strip() != f_word:
+                    if (
+                        f_trans
+                        and f_trans.strip()
+                        and f_trans.strip() != f_word
+                        and any(c.isalnum() for c in f_trans)
+                        and not self._is_provider_error_response(f_trans)
+                        and not self._is_corrupted_translation_output(f_word, f_trans)
+                    ):
                         translated = translated.replace(f_word, f_trans.strip())
                 except Exception:
                     pass
