@@ -55,7 +55,7 @@
     </script>
 
     <link rel="stylesheet" href="css/style.css">
-    <link rel="stylesheet" href="css/components.css">
+    <link rel="stylesheet" href="css/components.css?v=2.1.0">
     <link rel="stylesheet" href="css/layout.css">
     <link rel="stylesheet" href="css/workspace.css">
     <link rel="stylesheet" href="css/sidebar.css">
@@ -4780,10 +4780,12 @@
                             <span class="account-detail-value" id="accountDetailEmail">---</span>
                         </div>
                         <div class="account-detail-item">
-                            <span class="account-detail-label" data-i18n="account_role_label">Gói tài khoản (Vai
-                                trò)</span>
+                            <span class="account-detail-label" data-i18n="account_role_label">Gói hiện tại</span>
                             <span class="account-detail-value account-role-upgrade-row">
-                                <span class="badge-role" id="accountDetailRole">---</span>
+                                <span class="account-role-pill" id="accountDetailRolePill">
+                                    <span class="badge-role" id="accountDetailRole">---</span>
+                                    <span class="account-role-icon" id="accountDetailRoleIcon" style="display: none;" aria-hidden="true"></span>
+                                </span>
                                 <button type="button" class="btn-account-upgrade-pro" id="btnAccountUpgradePro"
                                     style="display: none;">
                                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -4948,11 +4950,6 @@
                         </form>
                     </div>
                 </div>
-            </div>
-
-            <div class="account-modal-footer">
-                <button type="button" class="btn btn-secondary btn-block" id="btnCloseAccountModalBtn"
-                    data-i18n="common_close">Đóng</button>
             </div>
         </div>
     </div>
@@ -6224,7 +6221,7 @@
     <script src="js/app.js"></script>
     <script src="js/upload.js"></script>
     <script src="js/batch_processor.js"></script>
-    <script src="js/auth.js?v=2.0.0"></script>
+    <script src="js/auth.js?v=2.1.0"></script>
     <!-- PDF.js Library CDN & Canvas Preview Module -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script src="js/pdf_preview.js?v=1.0.0"></script>

@@ -924,7 +924,7 @@ body.dark-mode #registerModal .modal-footer-text a {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background-color: var(--color-primary-indigo, #4F46E5);
+  background-color: var(--color-pdf-coral-dark, #E5322D);
   color: #FFFFFF;
   border: 2px solid var(--bg-page, #FFFFFF);
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
@@ -935,13 +935,13 @@ body.dark-mode #registerModal .modal-footer-text a {
 }
 
 .account-avatar-camera-btn:hover {
-  background-color: var(--color-primary-indigo-dark, #4338CA);
+  background-color: #DC2626;
   transform: scale(1.1);
-  box-shadow: 0 4px 10px rgba(79, 70, 229, 0.35);
+  box-shadow: 0 4px 10px rgba(229, 50, 45, 0.35);
 }
 
 .account-avatar-camera-btn:focus-visible {
-  outline: 2px solid var(--color-primary-indigo, #4F46E5);
+  outline: 2px solid var(--color-pdf-coral-dark, #E5322D);
   outline-offset: 2px;
 }
 
@@ -976,14 +976,14 @@ body.dark-mode #registerModal .modal-footer-text a {
 }
 
 .btn-avatar-action:focus-visible {
-  outline: 2px solid var(--color-primary-indigo, #4F46E5);
+  outline: 2px solid var(--color-pdf-coral-dark, #E5322D);
   outline-offset: 1px;
 }
 
 .btn-avatar-action.btn-avatar-upload:hover {
-  color: var(--color-primary-indigo, #4F46E5);
-  border-color: #C7D2FE;
-  background-color: #EEF2FF;
+  color: #DC2626;
+  border-color: #FECACA;
+  background-color: #FEF2F2;
 }
 
 .btn-avatar-action.btn-avatar-delete:hover {
@@ -1218,12 +1218,12 @@ body.dark-mode #registerModal .modal-footer-text a {
 
 .btn-crop-zoom:hover {
   background-color: var(--bg-subtle, #F8FAFC);
-  color: var(--color-primary-indigo, #4F46E5);
+  color: var(--color-pdf-coral-dark, #E5322D);
   border-color: #CBD5E1;
 }
 
 .btn-crop-zoom:focus-visible {
-  outline: 2px solid var(--color-primary-indigo, #4F46E5);
+  outline: 2px solid var(--color-pdf-coral-dark, #E5322D);
   outline-offset: 1px;
 }
 
@@ -1231,7 +1231,7 @@ body.dark-mode #registerModal .modal-footer-text a {
   flex: 1;
   max-width: 220px;
   height: 6px;
-  accent-color: var(--color-primary-indigo, #4F46E5);
+  accent-color: var(--color-pdf-coral-dark, #E5322D);
   cursor: pointer;
 }
 
@@ -1353,7 +1353,7 @@ body.dark-mode #registerModal .modal-footer-text a {
 .btn-edit-toggle {
   background: none;
   border: none;
-  color: var(--color-primary-indigo);
+  color: var(--color-pdf-coral-dark, #E5322D);
   font-size: 0.8125rem;
   font-weight: 600;
   cursor: pointer;
@@ -1366,8 +1366,8 @@ body.dark-mode #registerModal .modal-footer-text a {
 }
 
 .btn-edit-toggle:hover {
-  background-color: #EEF2FF;
-  color: var(--color-primary-indigo-dark);
+  background-color: #FEF2F2;
+  color: #DC2626;
 }
 
 .account-edit-form {
@@ -1421,10 +1421,130 @@ body.dark-mode #registerModal .modal-footer-text a {
   border-color: #FCD34D;
 }
 
+.badge-role.role-ultra {
+  background: linear-gradient(135deg, #EFF6FF, #DBEAFE);
+  color: #1D4ED8;
+  border-color: #93C5FD;
+}
+
 .badge-role.role-admin {
   background-color: #FFF1F0;
   color: #C9201C;
   border-color: #FFCDD2;
+}
+
+.account-role-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.65rem;
+  border-radius: var(--radius-pill, 9999px);
+  border: 1px solid #E2E8F0;
+  background-color: #F1F5F9;
+  color: #475569;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.account-role-pill .badge-role {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.account-role-pill.role-pill-free {
+  background-color: #F1F5F9;
+  color: #475569;
+  border-color: #E2E8F0;
+}
+
+.account-role-pill.role-pill-pro {
+  background: linear-gradient(135deg, #FEF3C7, #FDE68A);
+  color: #B45309;
+  border-color: #FCD34D;
+}
+
+.account-role-pill.role-pill-ultra {
+  background: linear-gradient(135deg, #EFF6FF, #DBEAFE);
+  color: #1D4ED8;
+  border-color: #93C5FD;
+}
+
+.account-role-pill.role-pill-admin {
+  background-color: #FFF1F0;
+  color: #C9201C;
+  border-color: #FFCDD2;
+}
+
+.account-role-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.account-role-icon.role-icon-pro {
+  color: #D97706;
+}
+
+.account-role-icon.role-icon-ultra {
+  color: #2563EB;
+}
+
+.account-role-icon.role-icon-admin {
+  color: #C9201C;
+}
+
+[data-theme="dark"] .btn-edit-toggle:hover {
+  background-color: rgba(229, 50, 45, 0.14);
+  color: #FCA5A5;
+}
+
+[data-theme="dark"] .btn-avatar-action.btn-avatar-upload:hover {
+  background-color: rgba(229, 50, 45, 0.14);
+  border-color: rgba(248, 113, 113, 0.4);
+  color: #FCA5A5;
+}
+
+[data-theme="dark"] .badge-role.role-free,
+[data-theme="dark"] .account-role-pill.role-pill-free {
+  background-color: #1E293B;
+  color: #CBD5E1;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .badge-role.role-pro,
+[data-theme="dark"] .account-role-pill.role-pill-pro {
+  background: rgba(245, 158, 11, 0.2);
+  color: #FDE68A;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+[data-theme="dark"] .badge-role.role-ultra,
+[data-theme="dark"] .account-role-pill.role-pill-ultra {
+  background: rgba(37, 99, 235, 0.2);
+  color: #BFDBFE;
+  border-color: rgba(59, 130, 246, 0.45);
+}
+
+[data-theme="dark"] .account-role-pill.role-pill-admin {
+  background: rgba(229, 50, 45, 0.18);
+  color: #FCA5A5;
+  border-color: rgba(229, 50, 45, 0.45);
+}
+
+[data-theme="dark"] .account-role-icon.role-icon-pro {
+  color: #FBBF24;
+}
+
+[data-theme="dark"] .account-role-icon.role-icon-ultra {
+  background-color: rgba(37, 99, 235, 0.2);
+  color: #60A5FA;
+  border-color: rgba(59, 130, 246, 0.45);
 }
 
 .badge-status {
