@@ -99,8 +99,8 @@ Hệ thống được rà soát toàn diện theo 6 khía cạnh của khung đ�
      - Tệp rỗng 0-byte bị từ chối ngay lập tức với mã lỗi HTTP 400 rõ ràng.
      - Kiểm tra cờ bảo vệ `doc.is_encrypted`: Nếu tệp bị khóa mật khẩu bản quyền, hệ thống trả về thông báo lỗi thân thiện thay vì để chương trình bị crash lỗi máy chủ HTTP 500.
   5. **Kiểm soát dung lượng & RAM giải nén (Anti-Decompression Bomb)**:
-     - Áp đặt trần dung lượng cứng theo quyền tài khoản: Khách/Free tối đa 20MB, Pro tối đa 100MB.
-     - Áp đặt trần số trang xử lý: Khách/Free tối đa 100 trang, Pro tối đa 500 trang. Tệp vượt quá ngưỡng bị từ chối trước khi bộ nhớ đệm CPU phân bổ tài nguyên render ảnh.
+     - Áp đặt trần dung lượng cứng theo quyền tài khoản: Khách/Free tối đa 10MB, Pro tối đa 100MB, Ultra tối đa 300MB.
+     - Áp đặt trần số trang xử lý: Khách/Free tối đa 20 trang, Pro tối đa 300 trang, Ultra tối đa 1000 trang. Tệp vượt quá ngưỡng bị từ chối trước khi bộ nhớ đệm CPU phân bổ tài nguyên render ảnh.
 
 ---
 
@@ -132,6 +132,23 @@ Hệ thống được rà soát toàn diện theo 6 khía cạnh của khung đ�
      - So khớp số tiền chuyển khoản thực tế với giá niêm yết của hệ thống: Gói Tháng (49.000 VNĐ) hoặc Gói Năm (399.000 VNĐ). Nếu số tiền không đủ, giao dịch sẽ không được kích hoạt Pro.
   3. **Chống tấn công phát lại giao dịch (Idempotency & Replay Attack Defense)**:
      Mỗi mã giao dịch ngân hàng (`transaction_id`) sau khi xử lý thành công được ghi nhận trạng thái vào cơ sở dữ liệu. Nếu gateway gửi lại webhook trùng lặp, hệ thống nhận diện giao dịch đã hoàn tất và bỏ qua, ngăn chặn việc kích hoạt nhân đôi thời hạn sử dụng.
+
+---
+
+### 4.5. Chính Sách Lưu Trữ, Xóa và Bảo Vệ Dữ Liệu Người Dùng (Data Retention, Deletion & Protection Policy)
+- **Hiện thực mã nguồn**: [`Code/backend/app/core/config.py`](file:///c:/University%20Coding%20Project/PDF-Lingua/Code/backend/app/core/config.py), [`Code/backend/app/services/storage_service.py`](file:///c:/University%20Coding%20Project/PDF-Lingua/Code/backend/app/services/storage_service.py), [`Code/backend/app/api/history.py`](file:///c:/University%20Coding%20Project/PDF-Lingua/Code/backend/app/api/history.py).
+- **Quy tắc lưu trữ theo phân hạng tài khoản**:
+  - **Guest (Khách vãng lai)**: Chỉ xử lý tạm thời trong `temp_uploads/`, không lưu trữ lâu dài vào thư viện tài liệu hay lịch sử cá nhân.
+  - **Free**: Lưu tối đa `3` tài liệu, tổng dung lượng `50 MB`, thời hạn lưu trữ `7 ngày` (`STORAGE_RETENTION_DAYS_FREE=7`).
+  - **Pro**: Lưu tối đa `50` tài liệu, tổng dung lượng `2048 MB` (2 GB).
+  - **Ultra**: Tổng dung lượng lưu trữ lên tới `10240 MB` (10 GB).
+  - **Lịch sử xử lý (`ProcessingHistory`)**: Thời hạn lưu trữ mặc định `30 ngày` (`HISTORY_RETENTION_DAYS=30`), hỗ trợ dọn dẹp bản ghi quá hạn qua endpoint `POST /api/history/cleanup`.
+- **Cơ chế xóa dữ liệu & dọn dẹp vật lý**:
+  - Người dùng có quyền chủ động xóa tài liệu (`DELETE /api/documents/{id}`), xóa bản ghi lịch sử (`DELETE /api/history/{id}`) hoặc xóa ảnh đại diện (`DELETE /api/auth/me/avatar`) bất kỳ lúc nào.
+  - Khi xóa tài liệu hoặc xóa tài khoản (`ON DELETE CASCADE`), `StorageService` đồng thời xóa tệp vật lý trong `storage/documents/{user_id}/` và `storage/avatars/{user_id}/`, không để lại tệp mồ côi.
+- **Bảo vệ dữ liệu khi lưu trữ & truyền tải**:
+  - Mật khẩu băm một chiều bằng `bcrypt` (12 rounds salt), tuyệt đối không lưu văn bản thuần.
+  - Cô lập thư mục theo `user_id` kết hợp kiểm tra quyền sở hữu ở mọi endpoint và áp dụng các HTTP Security Headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`).
 
 ---
 
