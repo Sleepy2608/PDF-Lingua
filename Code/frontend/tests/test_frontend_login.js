@@ -987,9 +987,9 @@ async function test(name, fn) {
     assert.match(cssContent, /\.badge-status\.status-inactive[\s\S]*?border-color:\s*#FCA5A5;/);
     assert.match(cssContent, /\.badge-status\.status-inactive::before[\s\S]*?background-color:\s*#DC2626;/);
 
-    // #5: Fixed CSS variable --color-primary-indigo-dark and single .btn-sm definition
+    // #5: Fixed CSS variable --color-primary-dark and aligned .btn-edit-toggle:hover with PDF Red theme
     assert.strictEqual(cssContent.includes('--color-primary-dark'), false, 'Should not contain undefined --color-primary-dark');
-    assert.match(cssContent, /\.btn-edit-toggle:hover\s*\{[^}]*color:\s*var\(--color-primary-indigo-dark\);/s);
+    assert.match(cssContent, /\.btn-edit-toggle:hover\s*\{[^}]*color:\s*#DC2626;/s);
     const btnSmMatches = cssContent.match(/^\.btn-sm\s*\{/gm) || [];
     assert.strictEqual(btnSmMatches.length, 1, `Expected exactly 1 .btn-sm definition, found ${btnSmMatches.length}`);
   });
