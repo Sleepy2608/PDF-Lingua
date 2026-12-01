@@ -400,7 +400,7 @@ async function test(name, fn) {
     assert.strictEqual(e.accountFullNameDisplay.textContent, 'Trần Văn Profile');
     assert.strictEqual(e.accountDetailFullName.textContent, 'Trần Văn Profile');
     assert.strictEqual(e.accountDetailEmail.textContent, 'profile@example.com');
-    assert.strictEqual(e.accountDetailRole.textContent, 'Pro');
+    assert.strictEqual(e.accountDetailRole.textContent, 'Gói Pro VIP');
     assert.strictEqual(e.accountDetailRole.className, 'badge-role role-pro');
     assert.strictEqual(e.accountAvatarLarge.textContent, 'T');
     assert.strictEqual(e.accountDetailStatus.textContent, 'Hoạt động');
@@ -945,7 +945,7 @@ async function test(name, fn) {
       role: 'free',
       is_active: true,
     });
-    assert.strictEqual(e.accountDetailRole.textContent, 'Free');
+    assert.strictEqual(e.accountDetailRole.textContent, 'Gói Miễn phí');
     assert.strictEqual(e.accountDetailRole.className, 'badge-role role-free');
     assert.strictEqual(e.accountDetailStatus.textContent, 'Hoạt động');
     assert.strictEqual(e.accountDetailStatus.className, 'badge-status status-active');
