@@ -116,6 +116,12 @@ class TranslationService:
                 self.MYMEMORY_LANG_MAP.get(canonical.split("-")[0], "en-US" if is_source else "vi-VN"),
             )
 
+        if provider == "azure":
+            if canonical == "zh-CN":
+                return "zh-Hans"
+            if canonical == "zh-TW":
+                return "zh-Hant"
+
         return canonical
 
     def is_isolated_char_list(self, text: str) -> bool:
@@ -466,62 +472,210 @@ class TranslationService:
 
         return self._join_translated_pieces(translated_pieces)
 
-    def _resolve_llm_credentials(self) -> tuple[str, str, str] | None:
-        """Return (base_url, api_key, model) for the first configured LLM provider, or None."""
+    @staticmethod
+    def _split_api_keys(raw_value: str | None) -> list[str]:
         placeholder_keys = {"", "your-bai-api-key-here", "your-api-key", "changeme"}
-        gemini_key = (settings.GEMINI_API_KEY or "").strip()
-        bai_key = (settings.BAI_API_KEY or "").strip()
-        openai_key = (settings.OPENAI_API_KEY or "").strip()
+        if not raw_value:
+            return []
+        return [
+            k.strip()
+            for k in re.split(r"[,;]", str(raw_value))
+            if k.strip() and k.strip() not in placeholder_keys
+        ]
 
-        if gemini_key and gemini_key not in placeholder_keys:
-            base = (settings.GEMINI_BASE_URL or "https://generativelanguage.googleapis.com/v1beta/openai").rstrip("/")
-            return base, gemini_key, settings.GEMINI_MODEL or "gemini-2.0-flash"
-        if bai_key and bai_key not in placeholder_keys:
-            base = (settings.BAI_BASE_URL or "https://api.b.ai/v1").rstrip("/")
-            return base, bai_key, settings.BAI_MODEL_CHAT or "gpt-5-mini"
-        if openai_key and openai_key not in placeholder_keys:
-            return "https://api.openai.com/v1", openai_key, "gpt-4o-mini"
-        return None
+    def _translate_azure(self, chunk: str, target_lang: str, source_lang: str = "auto") -> str:
+        """Translate text via Microsoft Azure AI Translator (v3.0)."""
+        keys = self._split_api_keys(getattr(settings, "AZURE_TRANSLATOR_KEY", ""))
+        if not keys:
+            return ""
+
+        endpoint = (
+            getattr(settings, "AZURE_TRANSLATOR_ENDPOINT", "")
+            or "https://api.cognitive.microsofttranslator.com"
+        ).rstrip("/")
+        region = (getattr(settings, "AZURE_TRANSLATOR_REGION", "") or "").strip()
+        azure_target = self.normalize_lang_code(target_lang, provider="azure")
+        azure_source = self.normalize_lang_code(source_lang, provider="azure", is_source=True)
+
+        params = {"api-version": "3.0", "to": azure_target}
+        if azure_source and azure_source != "auto":
+            params["from"] = azure_source
+        url = f"{endpoint}/translate?{urllib.parse.urlencode(params)}"
+        body = json.dumps([{"text": chunk}]).encode("utf-8")
+
+        last_exc: Exception | None = None
+        for api_key in keys:
+            headers = {
+                "Content-Type": "application/json",
+                "Ocp-Apim-Subscription-Key": api_key,
+            }
+            if region:
+                headers["Ocp-Apim-Subscription-Region"] = region
+            req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=self.gtx_timeout) as resp:
+                    raw = resp.read().decode("utf-8", errors="replace")
+                data = json.loads(raw)
+                if isinstance(data, list) and data:
+                    translations = data[0].get("translations") or []
+                    if translations:
+                        text = str(translations[0].get("text") or "").strip()
+                        if text:
+                            return text
+            except urllib.error.HTTPError as exc:
+                err_body = exc.read().decode("utf-8", errors="replace")[:300]
+                logger.warning("[Translation] Azure Translator HTTP %s: %s", exc.code, err_body)
+                last_exc = exc
+            except Exception as exc:
+                last_exc = exc
+
+        if last_exc:
+            raise last_exc
+        return ""
+
+    def _translate_google_cloud(self, chunk: str, target_lang: str, source_lang: str = "auto") -> str:
+        """Translate text via Google Cloud Translation API (v2)."""
+        keys = self._split_api_keys(getattr(settings, "GOOGLE_TRANSLATE_API_KEY", ""))
+        if not keys:
+            return ""
+
+        payload: dict[str, Any] = {
+            "q": chunk,
+            "target": self.normalize_lang_code(target_lang, provider="google"),
+            "format": "text",
+        }
+        norm_source = self.normalize_lang_code(source_lang, provider="google", is_source=True)
+        if norm_source and norm_source != "auto":
+            payload["source"] = norm_source
+        body = json.dumps(payload).encode("utf-8")
+
+        last_exc: Exception | None = None
+        for api_key in keys:
+            url = f"https://translation.googleapis.com/language/translate/v2?key={urllib.parse.quote(api_key, safe='')}"
+            req = urllib.request.Request(
+                url,
+                data=body,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=self.gtx_timeout) as resp:
+                    raw = resp.read().decode("utf-8", errors="replace")
+                data = json.loads(raw)
+                translations = ((data.get("data") or {}).get("translations") or [])
+                if translations:
+                    text = str(translations[0].get("translatedText") or "").strip()
+                    if text:
+                        return text
+            except urllib.error.HTTPError as exc:
+                err_body = exc.read().decode("utf-8", errors="replace")[:300]
+                logger.warning("[Translation] Google Cloud Translate HTTP %s: %s", exc.code, err_body)
+                last_exc = exc
+            except Exception as exc:
+                last_exc = exc
+
+        if last_exc:
+            raise last_exc
+        return ""
+
+    def _build_llm_candidates(self) -> list[tuple[str, str, str]]:
+        """Build ordered (base_url, api_key, model) candidates prioritizing Gemini first."""
+        candidates: list[tuple[str, str, str]] = []
+
+        gemini_keys = self._split_api_keys(settings.GEMINI_API_KEY)
+        if gemini_keys:
+            gemini_base = (
+                settings.GEMINI_BASE_URL or "https://generativelanguage.googleapis.com/v1beta/openai"
+            ).rstrip("/")
+            gemini_models: list[str] = []
+            for m in (settings.GEMINI_MODEL, "gemini-2.5-flash", "gemini-2.0-flash"):
+                if m and m not in gemini_models:
+                    gemini_models.append(m)
+            for key in gemini_keys:
+                for model in gemini_models:
+                    candidates.append((gemini_base, key, model))
+
+        bai_keys = self._split_api_keys(settings.BAI_API_KEY)
+        if bai_keys:
+            bai_base = (settings.BAI_BASE_URL or "https://api.b.ai/v1").rstrip("/")
+            bai_model = settings.BAI_MODEL_CHAT or "gpt-5-mini"
+            for key in bai_keys:
+                candidates.append((bai_base, key, bai_model))
+
+        openai_keys = self._split_api_keys(settings.OPENAI_API_KEY)
+        for key in openai_keys:
+            candidates.append(("https://api.openai.com/v1", key, "gpt-4o-mini"))
+
+        return candidates
+
+    def _resolve_llm_credentials(self) -> tuple[str, str, str] | None:
+        """Return (base_url, api_key, model) for the first configured LLM candidate, or None."""
+        candidates = self._build_llm_candidates()
+        return candidates[0] if candidates else None
 
     def _translate_via_llm(self, chunk: str, target_lang: str, source_lang: str = "auto") -> str:
         """Authenticated LLM translation fallback immune to shared cloud IP blocks."""
-        creds = self._resolve_llm_credentials()
-        if not creds:
+        candidates = self._build_llm_candidates()
+        if not candidates:
             return ""
-        base_url, api_key, model = creds
-        endpoint = f"{base_url}/chat/completions"
+
         src_hint = f"from {source_lang} " if source_lang and source_lang != "auto" else ""
-        payload = {
-            "model": model,
-            "temperature": 0.1,
-            "messages": [
-                {
-                    "role": "system",
-                    "content": (
-                        f"You are a precise academic translator. Translate the user text {src_hint}to '{target_lang}'. "
-                        "Preserve line breaks, numbers, markdown, and structure. Output ONLY the translated text."
-                    ),
-                },
-                {"role": "user", "content": chunk},
-            ],
-        }
-        req = urllib.request.Request(
-            endpoint,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {api_key}",
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    f"You are a precise academic translator. Translate the user text {src_hint}to '{target_lang}'. "
+                    "Preserve line breaks, numbers, markdown, and structure. Output ONLY the translated text."
+                ),
             },
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-        data = json.loads(raw)
-        choices = data.get("choices") or []
-        if not choices:
-            return ""
-        content = (choices[0].get("message") or {}).get("content") or ""
-        return str(content).strip()
+            {"role": "user", "content": chunk},
+        ]
+
+        last_exc: Exception | None = None
+        for base_url, api_key, model in candidates:
+            endpoint = f"{base_url}/chat/completions"
+            payload: dict[str, Any] = {
+                "model": model,
+                "messages": messages,
+            }
+            if not any(tag in model.lower() for tag in ("gpt-5", "o1", "o3", "o4")):
+                payload["temperature"] = 0.1
+
+            req = urllib.request.Request(
+                endpoint,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {api_key}",
+                },
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    raw = resp.read().decode("utf-8", errors="replace")
+                data = json.loads(raw)
+                choices = data.get("choices") or []
+                if not choices:
+                    continue
+                content = (choices[0].get("message") or {}).get("content") or ""
+                text = str(content).strip()
+                if text:
+                    return text
+            except urllib.error.HTTPError as exc:
+                err_body = exc.read().decode("utf-8", errors="replace")[:300]
+                logger.warning(
+                    "[Translation] LLM fallback (%s) HTTP %s: %s",
+                    model,
+                    exc.code,
+                    err_body,
+                )
+                last_exc = exc
+            except Exception as exc:
+                last_exc = exc
+
+        if last_exc:
+            raise last_exc
+        return ""
 
     def translate_chunk(self, chunk: str, target_lang: str, source_lang: str = "auto") -> tuple[str, str]:
         if not chunk.strip():
@@ -597,6 +751,30 @@ class TranslationService:
                         engine = "mymemory"
             except Exception as e:
                 logger.error(f"[Translation] MyMemory fallback failed: {e}")
+
+        if not translated or not translated.strip():
+            try:
+                candidate = self._translate_azure(chunk, target_lang=norm_target, source_lang=norm_source)
+                if candidate and candidate.strip():
+                    if self._is_corrupted_translation_output(chunk, candidate):
+                        logger.warning("[Translation] Azure Translator returned corrupted symbol-heavy output.")
+                    else:
+                        translated = candidate
+                        engine = "azure"
+            except Exception as e:
+                logger.error(f"[Translation] Azure Translator fallback failed: {e}")
+
+        if not translated or not translated.strip():
+            try:
+                candidate = self._translate_google_cloud(chunk, target_lang=norm_target, source_lang=norm_source)
+                if candidate and candidate.strip():
+                    if self._is_corrupted_translation_output(chunk, candidate):
+                        logger.warning("[Translation] Google Cloud Translate returned corrupted symbol-heavy output.")
+                    else:
+                        translated = candidate
+                        engine = "google_cloud"
+            except Exception as e:
+                logger.error(f"[Translation] Google Cloud Translate fallback failed: {e}")
 
         if not translated or not translated.strip():
             try:

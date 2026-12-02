@@ -93,6 +93,12 @@ class Settings:
     # Translation
     TRANSLATION_ENGINE: str = os.getenv("TRANSLATION_ENGINE", "deep-translator")
     TRANSLATION_DEFAULT_TARGET: str = os.getenv("TRANSLATION_DEFAULT_TARGET", "vi")
+    AZURE_TRANSLATOR_KEY: str = os.getenv("AZURE_TRANSLATOR_KEY", "")
+    AZURE_TRANSLATOR_REGION: str = os.getenv("AZURE_TRANSLATOR_REGION", "southeastasia")
+    AZURE_TRANSLATOR_ENDPOINT: str = os.getenv(
+        "AZURE_TRANSLATOR_ENDPOINT", "https://api.cognitive.microsofttranslator.com"
+    )
+    GOOGLE_TRANSLATE_API_KEY: str = os.getenv("GOOGLE_TRANSLATE_API_KEY", "")
 
     # AI Services (B.AI Multi-model Gateway / OpenAI / Gemini)
     AI_PROVIDER: str = os.getenv("AI_PROVIDER", "b.ai")

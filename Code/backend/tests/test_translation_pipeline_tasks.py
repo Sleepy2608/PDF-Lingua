@@ -92,6 +92,100 @@ def test_cloud_ip_blocked_uses_authenticated_llm_fallback():
         mock_urlopen.assert_called_once()
 
 
+def test_cloud_ip_blocked_uses_azure_translator_f0_before_google_cloud_and_llm():
+    """When Google free tiers fail, Azure Translator F0 runs before Google Cloud and LLM."""
+    service = TranslationService()
+    mock_resp = MagicMock()
+    mock_resp.read.return_value = b'[{"translations": [{"text": "Van ban tu Azure.", "to": "vi"}]}]'
+    mock_resp.__enter__.return_value = mock_resp
+    mock_resp.__exit__.return_value = False
+
+    with (
+        patch.object(service, "_translate_google_gtx", side_effect=urllib.error.URLError("429 Too Many Requests")),
+        patch("app.services.translation_service.GoogleTranslator", side_effect=Exception("429 Too Many Requests")),
+        patch("app.services.translation_service.MyMemoryTranslator", side_effect=Exception("Quota exceeded")),
+        patch("app.services.translation_service.settings.AZURE_TRANSLATOR_KEY", "azure-test-key"),
+        patch("app.services.translation_service.settings.AZURE_TRANSLATOR_REGION", "southeastasia"),
+        patch("app.services.translation_service.settings.GOOGLE_TRANSLATE_API_KEY", "gcloud-test-key"),
+        patch("app.services.translation_service.settings.GEMINI_API_KEY", "gemini-test-key"),
+        patch("app.services.translation_service.urllib.request.urlopen", return_value=mock_resp) as mock_urlopen,
+    ):
+        translated, engine = service.translate_chunk("Important text.", target_lang="vi", source_lang="en")
+
+        assert translated == "Van ban tu Azure."
+        assert engine == "azure"
+        mock_urlopen.assert_called_once()
+        req = mock_urlopen.call_args.args[0]
+        assert "api.cognitive.microsofttranslator.com/translate" in req.full_url
+        assert req.headers.get("Ocp-apim-subscription-key") == "azure-test-key"
+        assert req.headers.get("Ocp-apim-subscription-region") == "southeastasia"
+
+
+def test_azure_unconfigured_falls_back_to_google_cloud_v2():
+    """When Google free tiers fail and Azure is unconfigured, Google Cloud v2 runs before LLM."""
+    service = TranslationService()
+    mock_resp = MagicMock()
+    mock_resp.read.return_value = b'{"data": {"translations": [{"translatedText": "Van ban tu Google Cloud."}]}}'
+    mock_resp.__enter__.return_value = mock_resp
+    mock_resp.__exit__.return_value = False
+
+    with (
+        patch.object(service, "_translate_google_gtx", side_effect=urllib.error.URLError("429 Too Many Requests")),
+        patch("app.services.translation_service.GoogleTranslator", side_effect=Exception("429 Too Many Requests")),
+        patch("app.services.translation_service.MyMemoryTranslator", side_effect=Exception("Quota exceeded")),
+        patch("app.services.translation_service.settings.AZURE_TRANSLATOR_KEY", ""),
+        patch("app.services.translation_service.settings.GOOGLE_TRANSLATE_API_KEY", "gcloud-test-key"),
+        patch("app.services.translation_service.settings.GEMINI_API_KEY", "gemini-test-key"),
+        patch("app.services.translation_service.urllib.request.urlopen", return_value=mock_resp) as mock_urlopen,
+    ):
+        translated, engine = service.translate_chunk("Important text.", target_lang="vi", source_lang="en")
+
+        assert translated == "Van ban tu Google Cloud."
+        assert engine == "google_cloud"
+        mock_urlopen.assert_called_once()
+        req = mock_urlopen.call_args.args[0]
+        assert "translation.googleapis.com/language/translate/v2?key=gcloud-test-key" in req.full_url
+
+
+def test_llm_fallback_splits_comma_keys_and_rotates_on_http_error():
+    """Verify comma-separated GEMINI_API_KEY values are split individually and rotated on HTTP 400."""
+    import io
+
+    service = TranslationService()
+    http_400 = urllib.error.HTTPError(
+        url="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        code=400,
+        msg="Bad Request",
+        hdrs=None,
+        fp=io.BytesIO(b'{"error": {"message": "Model not found"}}'),
+    )
+    mock_ok = MagicMock()
+    mock_ok.read.return_value = b'{"choices": [{"message": {"content": "Ban dich thanh cong."}}]}'
+    mock_ok.__enter__.return_value = mock_ok
+    mock_ok.__exit__.return_value = False
+
+    with (
+        patch.object(service, "_translate_google_gtx", side_effect=urllib.error.URLError("429 Too Many Requests")),
+        patch("app.services.translation_service.GoogleTranslator", side_effect=Exception("429 Too Many Requests")),
+        patch("app.services.translation_service.MyMemoryTranslator", side_effect=Exception("Quota exceeded")),
+        patch("app.services.translation_service.settings.AZURE_TRANSLATOR_KEY", ""),
+        patch("app.services.translation_service.settings.GOOGLE_TRANSLATE_API_KEY", ""),
+        patch("app.services.translation_service.settings.GEMINI_API_KEY", "key-one,key-two"),
+        patch("app.services.translation_service.urllib.request.urlopen", side_effect=[http_400, mock_ok]) as mock_urlopen,
+    ):
+        translated, engine = service.translate_chunk("Important text.", target_lang="vi", source_lang="en")
+
+        assert translated == "Ban dich thanh cong."
+        assert engine == "llm_fallback"
+        assert mock_urlopen.call_count == 2
+        first_auth = mock_urlopen.call_args_list[0].args[0].headers.get("Authorization")
+        second_auth = mock_urlopen.call_args_list[1].args[0].headers.get("Authorization")
+        assert "," not in first_auth
+        assert "," not in second_auth
+        assert first_auth == "Bearer key-one"
+        assert second_auth == "Bearer key-one"
+
+
 def test_pdfl_120_empty_chunk_handled_without_network():
     """Verify empty or whitespace-only chunks return cleanly without invoking remote APIs."""
     service = TranslationService()
