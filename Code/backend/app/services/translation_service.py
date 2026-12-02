@@ -137,6 +137,7 @@ class TranslationService:
         self._state_lock = threading.Lock()
         self._thread_local = threading.local()
         self._provider_cooldown_until: dict[str, float] = {}
+        self._dead_llm_hosts: dict[str, float] = {}
         self._dead_llm_models: dict[tuple[str, str], float] = {}
         self._dead_llm_keys: dict[tuple[str, str], float] = {}
         self._translation_cache: OrderedDict[tuple[str, str, str], tuple[str, str]] = OrderedDict()
@@ -186,8 +187,34 @@ class TranslationService:
     def reset_circuit_breakers(self) -> None:
         with self._state_lock:
             self._provider_cooldown_until.clear()
+            self._dead_llm_hosts.clear()
             self._dead_llm_models.clear()
             self._dead_llm_keys.clear()
+
+    def _is_llm_host_dead(self, base_url: str) -> bool:
+        if self.circuit_cooldown_seconds <= 0:
+            return False
+        now = time.monotonic()
+        with self._state_lock:
+            until = self._dead_llm_hosts.get(base_url, 0.0)
+            if until > now:
+                return True
+            self._dead_llm_hosts.pop(base_url, None)
+            return False
+
+    def _mark_llm_host_dead(self, base_url: str, duration: float | None = None) -> None:
+        ttl = self.circuit_cooldown_seconds if duration is None else max(0.0, float(duration))
+        if ttl <= 0:
+            return
+        with self._state_lock:
+            already_dead = self._dead_llm_hosts.get(base_url, 0.0) > time.monotonic()
+            self._dead_llm_hosts[base_url] = time.monotonic() + ttl
+        if not already_dead:
+            logger.warning(
+                "[Translation] LLM host '%s' geo-blocked or unavailable; cooling down for %.0fs.",
+                base_url,
+                ttl,
+            )
 
     def _is_llm_model_dead(self, base_url: str, model: str) -> bool:
         if self.circuit_cooldown_seconds <= 0:
@@ -228,7 +255,7 @@ class TranslationService:
     def _should_prefer_llm(self) -> bool:
         if not self._build_llm_candidates():
             return False
-        if self._resolve_primary_engine() == "llm":
+        if self._resolve_primary_engine() in ("llm", "groq"):
             return True
         return (
             self._is_circuit_open("google_gtx")
@@ -657,9 +684,8 @@ class TranslationService:
         ]
 
     def _build_llm_candidates(self) -> list[tuple[str, str, str]]:
-        """Build ordered (base_url, api_key, model) candidates prioritizing Gemini, then Groq."""
-        candidates: list[tuple[str, str, str]] = []
-
+        """Build ordered (base_url, api_key, model) candidates for Gemini, Groq, B.AI, and OpenAI."""
+        gemini_candidates: list[tuple[str, str, str]] = []
         gemini_keys = self._split_api_keys(settings.GEMINI_API_KEY)
         if gemini_keys:
             gemini_base = (
@@ -676,30 +702,43 @@ class TranslationService:
                     gemini_models.append(m)
             for key in gemini_keys:
                 for model in gemini_models:
-                    candidates.append((gemini_base, key, model))
+                    gemini_candidates.append((gemini_base, key, model))
 
+        groq_candidates: list[tuple[str, str, str]] = []
         groq_keys = self._split_api_keys(getattr(settings, "GROQ_API_KEY", ""))
         if groq_keys:
             groq_base = (
                 getattr(settings, "GROQ_BASE_URL", "https://api.groq.com/openai/v1")
                 or "https://api.groq.com/openai/v1"
             ).rstrip("/")
-            groq_model = getattr(settings, "GROQ_MODEL", "llama-3.3-70b-versatile") or "llama-3.3-70b-versatile"
+            groq_models: list[str] = []
+            for m in (
+                getattr(settings, "GROQ_MODEL", "openai/gpt-oss-20b"),
+                "openai/gpt-oss-20b",
+                "qwen/qwen3.8-27b",
+                "openai/gpt-oss-120b",
+            ):
+                if m and m not in groq_models:
+                    groq_models.append(m)
             for key in groq_keys:
-                candidates.append((groq_base, key, groq_model))
+                for model in groq_models:
+                    groq_candidates.append((groq_base, key, model))
 
+        other_candidates: list[tuple[str, str, str]] = []
         bai_keys = self._split_api_keys(settings.BAI_API_KEY)
         if bai_keys:
             bai_base = (settings.BAI_BASE_URL or "https://api.b.ai/v1").rstrip("/")
             bai_model = settings.BAI_MODEL_CHAT or "gpt-5-mini"
             for key in bai_keys:
-                candidates.append((bai_base, key, bai_model))
+                other_candidates.append((bai_base, key, bai_model))
 
         openai_keys = self._split_api_keys(settings.OPENAI_API_KEY)
         for key in openai_keys:
-            candidates.append(("https://api.openai.com/v1", key, "gpt-4o-mini"))
+            other_candidates.append(("https://api.openai.com/v1", key, "gpt-4o-mini"))
 
-        return candidates
+        if self._resolve_primary_engine() == "groq":
+            return groq_candidates + gemini_candidates + other_candidates
+        return gemini_candidates + groq_candidates + other_candidates
 
     def _resolve_llm_credentials(self) -> tuple[str, str, str] | None:
         """Return (base_url, api_key, model) for the first configured LLM candidate, or None."""
@@ -730,6 +769,8 @@ class TranslationService:
         last_exc: Exception | None = None
         not_found_models: set[tuple[str, str]] = set()
         for base_url, api_key, model in candidates:
+            if self._is_llm_host_dead(base_url):
+                continue
             if (base_url, model) in not_found_models or self._is_llm_model_dead(base_url, model):
                 continue
             if self._is_llm_key_dead(base_url, api_key):
@@ -746,6 +787,7 @@ class TranslationService:
             headers = {
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {api_key}",
+                "User-Agent": "PDF-Lingua/1.0",
             }
             if "generativelanguage.googleapis.com" in base_url:
                 headers["x-goog-api-key"] = api_key
@@ -764,7 +806,7 @@ class TranslationService:
                 if not choices:
                     continue
                 content = (choices[0].get("message") or {}).get("content") or ""
-                text = str(content).strip()
+                text = re.sub(r"<think>.*?</think>", "", str(content), flags=re.DOTALL).strip()
                 if text:
                     return text
             except urllib.error.HTTPError as exc:
@@ -775,7 +817,12 @@ class TranslationService:
                     exc.code,
                     err_body,
                 )
-                if exc.code == 404:
+                if exc.code == 400 and (
+                    "location is not supported" in err_body.lower()
+                    or "failed_precondition" in err_body.lower()
+                ):
+                    self._mark_llm_host_dead(base_url)
+                elif exc.code == 404:
                     not_found_models.add((base_url, model))
                     self._mark_llm_model_dead(base_url, model)
                 elif exc.code in (401, 403):
@@ -828,7 +875,7 @@ class TranslationService:
         engine = "none"
         llm_attempted = False
 
-        if self._resolve_primary_engine() == "llm" and self._build_llm_candidates():
+        if self._resolve_primary_engine() in ("llm", "groq") and self._build_llm_candidates():
             llm_attempted = True
             translated, engine = self._try_llm_tier(chunk, norm_target, norm_source)
 
