@@ -1829,7 +1829,7 @@
       let senderBadgeHtml = `<span class="fb-guest-badge">${guestLabel}</span>`;
       if (fb.user_id && fb.user_role) {
         const roleKey = String(fb.user_role).toLowerCase();
-        const safeRoleCls = ['free', 'pro', 'admin'].includes(roleKey) ? roleKey : 'free';
+        const safeRoleCls = ['free', 'pro', 'ultra', 'admin'].includes(roleKey) ? roleKey : 'free';
         senderBadgeHtml = `<span class="role-badge ${safeRoleCls}">${escapeHtml(getRoleDisplayLabel(safeRoleCls))}</span>`;
       }
 

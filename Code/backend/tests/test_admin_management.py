@@ -1205,3 +1205,203 @@ def test_end_to_end_contact_submission_to_admin_console_lifecycle(admin_test_env
     assert after_data["items"][0]["id"] == guest_fb_id
     assert after_data["items"][0]["has_admin_notes"] is True
 
+
+def test_admin_feedback_subscription_plan_consistency_for_ultra_pro_free_and_guest(admin_test_env):
+    """
+    Regression test for Admin Feedback subscription plan display:
+    - Active Ultra user submitting feedback appears as 'ultra' in list, detail, and status-update APIs,
+      consistent with GET /api/auth/me (Account Info modal).
+    - Stale persisted user.role ('free' / 'pro') with an active Ultra subscription resolves to 'ultra'
+      in Admin Feedback list & detail without mutating user permissions on read.
+    - Overdue/expired Ultra subscription resolves to 'free', consistent with Account Info modal.
+    - Free, Pro, Admin (without subscription records), and Guest retain their exact expected roles.
+    """
+    from datetime import timedelta
+
+    from app.core.security import create_access_token, hash_password
+    from app.models.feedback import Feedback, FeedbackStatus, FeedbackTopic
+    from app.models.subscription import Subscription, SubscriptionStatus, seed_pricing_plans
+    from app.models.user import User, UserRole
+
+    db_session = admin_test_env["session"]
+    admin_headers = {"Authorization": f"Bearer {admin_test_env['admin_token']}"}
+    free_user = admin_test_env["free"]
+    pro_user = admin_test_env["pro"]
+    admin_user = admin_test_env["admin"]
+
+    plans = {p.code: p for p in seed_pricing_plans(db_session)}
+    now = datetime.now(timezone.utc)
+
+    # 1. Active Ultra user (role=ultra + active ultra_yearly subscription)
+    ultra_user = User(
+        email="ultra_feedback_user@example.com",
+        hashed_password=hash_password("UltraPass123!"),
+        full_name="Người Dùng Ultra",
+        role=UserRole.ULTRA,
+        is_active=True,
+    )
+    # 2. Stale-role user (persisted role=free, but holds active ultra_monthly subscription)
+    stale_ultra_user = User(
+        email="stale_ultra_feedback@example.com",
+        hashed_password=hash_password("UltraPass123!"),
+        full_name="Stale Ultra User",
+        role=UserRole.FREE,
+        is_active=True,
+    )
+    # 3. Expired Ultra user (persisted role=ultra, subscription overdue)
+    expired_ultra_user = User(
+        email="expired_ultra_feedback@example.com",
+        hashed_password=hash_password("UltraPass123!"),
+        full_name="Expired Ultra User",
+        role=UserRole.ULTRA,
+        is_active=True,
+    )
+    db_session.add_all([ultra_user, stale_ultra_user, expired_ultra_user])
+    db_session.commit()
+    for u in (ultra_user, stale_ultra_user, expired_ultra_user):
+        db_session.refresh(u)
+
+    db_session.add_all([
+        Subscription(
+            user_id=ultra_user.id,
+            plan_id=plans["ultra_yearly"].id,
+            status=SubscriptionStatus.ACTIVE.value,
+            started_at=now - timedelta(days=5),
+            expires_at=now + timedelta(days=360),
+            auto_renew=True,
+        ),
+        Subscription(
+            user_id=stale_ultra_user.id,
+            plan_id=plans["ultra_monthly"].id,
+            status=SubscriptionStatus.ACTIVE.value,
+            started_at=now - timedelta(days=1),
+            expires_at=now + timedelta(days=29),
+            auto_renew=True,
+        ),
+        Subscription(
+            user_id=expired_ultra_user.id,
+            plan_id=plans["ultra_monthly"].id,
+            status=SubscriptionStatus.ACTIVE.value,
+            started_at=now - timedelta(days=40),
+            expires_at=now - timedelta(days=2),
+            auto_renew=False,
+        ),
+    ])
+    db_session.commit()
+
+    # Ultra user submits feedback via public contact endpoint with Bearer token
+    ultra_headers = {"Authorization": f"Bearer {create_access_token(subject=ultra_user.id)}"}
+    res_me = client.get("/api/auth/me", headers=ultra_headers)
+    assert res_me.status_code == 200
+    assert res_me.json()["data"]["role"] == "ultra"
+
+    res_submit = client.post(
+        "/api/process/feedback",
+        json={
+            "name": "Người Dùng Ultra",
+            "email": "ultra_feedback_user@example.com",
+            "topic": "support",
+            "message": "Kiểm tra hiển thị nhãn gói Ultra trong danh sách phản hồi quản trị.",
+        },
+        headers=ultra_headers,
+    )
+    assert res_submit.status_code == 200
+    ultra_fb_id = res_submit.json()["data"]["id"]
+    assert res_submit.json()["data"]["user_id"] == ultra_user.id
+
+    # Seed additional feedbacks covering stale Ultra, expired Ultra, Pro, Free, Admin, and Guest
+    fb_stale = Feedback(
+        user_id=stale_ultra_user.id,
+        name="Stale Ultra User",
+        email=stale_ultra_user.email,
+        topic=FeedbackTopic.OTHER,
+        message="Phản hồi từ tài khoản có gói Ultra active nhưng role chưa đồng bộ.",
+        status=FeedbackStatus.PENDING,
+    )
+    fb_expired = Feedback(
+        user_id=expired_ultra_user.id,
+        name="Expired Ultra User",
+        email=expired_ultra_user.email,
+        topic=FeedbackTopic.OTHER,
+        message="Phản hồi từ tài khoản có gói Ultra đã hết hạn.",
+        status=FeedbackStatus.PENDING,
+    )
+    fb_pro = Feedback(
+        user_id=pro_user.id,
+        name="Trần Thị Pro",
+        email=pro_user.email,
+        topic=FeedbackTopic.FEATURE,
+        message="Phản hồi từ tài khoản Pro không có bản ghi subscription.",
+        status=FeedbackStatus.PENDING,
+    )
+    fb_free = Feedback(
+        user_id=free_user.id,
+        name="Nguyễn Văn Free",
+        email=free_user.email,
+        topic=FeedbackTopic.BUG,
+        message="Phản hồi từ tài khoản Free không có subscription.",
+        status=FeedbackStatus.PENDING,
+    )
+    fb_admin = Feedback(
+        user_id=admin_user.id,
+        name="Admin User",
+        email=admin_user.email,
+        topic=FeedbackTopic.OTHER,
+        message="Phản hồi từ tài khoản Quản trị viên.",
+        status=FeedbackStatus.PENDING,
+    )
+    fb_guest = Feedback(
+        user_id=None,
+        name="Khách Vãng Lai",
+        email="guest_plan_check@example.org",
+        topic=FeedbackTopic.SUPPORT,
+        message="Phản hồi từ khách chưa đăng nhập.",
+        status=FeedbackStatus.PENDING,
+    )
+    db_session.add_all([fb_stale, fb_expired, fb_pro, fb_free, fb_admin, fb_guest])
+    db_session.commit()
+    for fb in (fb_stale, fb_expired, fb_pro, fb_free, fb_admin, fb_guest):
+        db_session.refresh(fb)
+
+    # Admin lists all feedbacks and verifies every resolved role matches expected subscription tier
+    res_list = client.get("/api/admin/feedbacks?page=1&limit=20", headers=admin_headers)
+    assert res_list.status_code == 200
+    items_by_id = {item["id"]: item for item in res_list.json()["data"]["items"]}
+
+    expected_roles = {
+        ultra_fb_id: "ultra",
+        fb_stale.id: "ultra",
+        fb_expired.id: "free",
+        fb_pro.id: "pro",
+        fb_free.id: "free",
+        fb_admin.id: "admin",
+        fb_guest.id: None,
+    }
+    for fb_id, expected_role in expected_roles.items():
+        assert items_by_id[fb_id]["user_role"] == expected_role, (
+            f"List mismatch for feedback #{fb_id}: expected {expected_role!r}, got {items_by_id[fb_id]['user_role']!r}"
+        )
+
+    # Verify Admin read did NOT mutate persisted user.role in DB
+    db_session.refresh(stale_ultra_user)
+    assert stale_ultra_user.role == UserRole.FREE
+
+    # Verify Admin Feedback detail API is 100% consistent with list API for all cases
+    for fb_id, expected_role in expected_roles.items():
+        res_detail = client.get(f"/api/admin/feedbacks/{fb_id}", headers=admin_headers)
+        assert res_detail.status_code == 200
+        assert res_detail.json()["data"]["user_role"] == expected_role, (
+            f"Detail mismatch for feedback #{fb_id}: expected {expected_role!r}, "
+            f"got {res_detail.json()['data']['user_role']!r}"
+        )
+
+    # Verify PATCH status update response also preserves consistent user_role='ultra'
+    res_patch = client.patch(
+        f"/api/admin/feedbacks/{ultra_fb_id}/status",
+        json={"status": "in_progress", "admin_notes": "Đang hỗ trợ khách hàng Ultra."},
+        headers=admin_headers,
+    )
+    assert res_patch.status_code == 200
+    assert res_patch.json()["data"]["user_role"] == "ultra"
+
+
