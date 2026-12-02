@@ -7,8 +7,8 @@
 - **Tài liệu tham chiếu**:
   - Kế hoạch 8 Sprint chi tiết: [Sprint_Plan.md](./Sprint_Plan.md)
   - Product Backlog chi tiết: [PDF_Lingua_Jira_Backlog.md](./PDF_Lingua_Jira_Backlog.md)
-- **Thời gian thực hiện**: `13/10/2026 - 30/11/2026` (8 tuần / 8 Sprint)
-- **Ngày cập nhật lần cuối**: `28/11/2026` (Đồng bộ hóa 100% từ Tuần 1 đến Tuần 8 theo tiến độ thực tế Git commit, test suite và Jira Cloud)
+- **Thời gian thực hiện**: `13/10/2026 - 07/12/2026` (8 tuần / 8 Sprint)
+- **Ngày cập nhật lần cuối**: `03/12/2026` (Đồng bộ hóa 100% từ Tuần 1 đến Tuần 8 theo tiến độ thực tế Git commit, test suite và Jira Cloud)
 
 ---
 
@@ -36,7 +36,7 @@ Dự án được xây dựng và phát triển toàn diện bởi 2 thành viê
 - **Tuần 5 (Sprint 5: 10/11/2026 - 17/11/2026) - Lịch Sử Pro, Quản Trị Admin Nâng Cao, Hạn Mức Free/Pro, Mở Rộng, Thiết Kế Đồ Án, Avatar & Billing** (Hoàn thành: `17/11/2026` - 41 tasks / 111 SP): Lịch sử Pro, Admin Console nâng cao (tìm kiếm, lọc, thống kê, audit log), Batch ZIP, xuất DOCX, xem trước PDF inline, chọn trang cụ thể, nộp hồ sơ thiết kế đồ án (Kiến trúc, Use Case, Class Diagram), tính năng Avatar người dùng, Lịch sử hóa đơn thanh toán và quản lý hạn mức gói.
 - **Tuần 6 (Sprint 6: 17/11/2026 - 24/11/2026) - Tích Hợp AI: Tóm Tắt Văn Bản & Trợ Lý Hỏi Đáp Tài Liệu, Tính Năng Mở Rộng & Triển Khai** (Hoàn thành: `24/11/2026` - 37 tasks / 114 SP): Tích hợp LLM API an toàn qua biến môi trường, AI Tóm tắt văn bản (Map-Reduce cho tài liệu dài), Trợ lý AI hỏi đáp tài liệu theo ngữ cảnh (RAG QA Chatbot), anti-hallucination guardrails, giao diện chatbox, kiểm thử responsive, lưu bản dịch theo trang, thanh toán Pro, tiếng Anh đa ngôn ngữ, Welcome Dashboard và CI/CD workflow.
 - **Tuần 7 (Sprint 7: 23/11/2026 - 30/11/2026) - Nghiệm Thu Triển Khai Website, Theo Dõi Khách Truy Cập (Admin Visitors), Gói Ultra, Báo Cáo Đồ Án & Vá Lỗi** (Hoàn thành: `30/11/2026` - 26 tasks / 83 SP - 100% Done): Triển khai website chính thức, hoàn thiện báo cáo phân tích thiết kế, theo dõi khách truy cập (Visitors & Transition) trong Admin console, ra mắt gói Ultra, hỗ trợ Dark Mode và kiểm thử sau triển khai.
-- **Tuần 8 (Sprint 8: 01/12/2026 - 07/12/2026) - Kiểm Thử Toàn Diện (Unit, Integration, Security Matrix, Benchmark), Cấu Hình An Toàn & Demo Bảo Vệ** (46 tasks / 98 SP - 42 Done, 4 In Progress): Hoàn thành bộ test suite tự động kiểm thử chuyên sâu (Unit test Services, API test, OCR/Deskew/Orientation, Tiếng Việt có dấu, tài liệu dài, tải file lớn, benchmark hiệu năng, bảo mật), cấu hình an toàn production và chuẩn bị kịch bản demo bảo vệ đồ án.
+- **Tuần 8 (Sprint 8: 01/12/2026 - 07/12/2026) - Kiểm Thử Toàn Diện (Unit, Integration, Security Matrix, Benchmark), Cấu Hình An Toàn & Demo Bảo Vệ** (Hoàn thành: `03/12/2026` - 46 tasks / 98 SP - 100% Done): Hoàn thành bộ test suite tự động kiểm thử chuyên sâu (Unit test Services, API test, OCR/Deskew/Orientation, Tiếng Việt có dấu, tài liệu dài, tải file lớn, benchmark hiệu năng, bảo mật), nâng cấp fallback dịch thuật cloud (Azure F0, Google Cloud v2, Gemini LLM), sửa UI sidebar, cấu hình an toàn production và chuẩn bị kịch bản demo bảo vệ đồ án.
 
 ---
 
@@ -309,11 +309,11 @@ Dự án được xây dựng và phát triển toàn diện bởi 2 thành viê
 | `PDFL-280` | RBAC for UI/UX frontend and benefit update | EPIC 03 | Nguyễn Lê Huy Tâm | High | 3 | 20/11/2026 | `Code/` (20/11/2026) | **Done** |
 | `PDFL-281` | Simple CI/CD Workflow | EPIC 15 | Nguyễn Lê Huy Tâm | Medium | 3 | 20/11/2026 | `Code/` (20/11/2026) | **Done** |
 
-### 📅 TUẦN 7 (Sprint 7: 22/11/2026 - 29/11/2026)
-- **Trọng tâm**: Nghiệm Thu Triển Khai Website, Theo Dõi Khách Truy Cập (Admin Visitors), Báo Cáo Đồ Án & Vá Lỗi
-- **Ngày hoàn thành thực tế**: `28/11/2026`
-- **Thống kê khối lượng**: `31 Tasks` | `95 Story Points` (Nguyễn Lê Huy Tâm: 21 tasks - 65 SP | Huỳnh Đình Chấn: 10 tasks - 30 SP)
-- **Trạng thái**: 📋 Nghiệm thu đồ án (20 Done / 7 In Progress / 4 To Do)
+### 📅 TUẦN 7 (Sprint 7: 23/11/2026 - 30/11/2026)
+- **Trọng tâm**: Nghiệm Thu Triển Khai Website, Theo Dõi Khách Truy Cập (Admin Visitors), Gói Ultra, Báo Cáo Đồ Án & Vá Lỗi
+- **Ngày hoàn thành thực tế**: `30/11/2026`
+- **Thống kê khối lượng**: `26 Tasks` | `83 Story Points` (100% Done)
+- **Trạng thái**: ✅ Đã hoàn thành (26/26 Done - 100%)
 
 | Mã Task | Tên nhiệm vụ / User Story | Epic | Người thực hiện | Mức độ ưu tiên | Story Points | Ngày hoàn thành | File / Minh chứng thực tế | Trạng thái |
 | :--- | :--- | :---: | :--- | :---: | :---: | :---: | :--- | :---: |
@@ -338,7 +338,7 @@ Dự án được xây dựng và phát triển toàn diện bởi 2 thành viê
 | `PDFL-286` | Bulk-adding PDF files not translating after uploading successfully | EPIC 17 | Huỳnh Đình Chấn | Highest | 2 | 25/11/2026 | `Code/` (25/11/2026) | **Done** |
 | `PDFL-287` | Viết báo cáo tổng kết đồ án (Words) | EPIC 16 | Nguyễn Lê Huy Tâm | Medium | 3 | 24/11/2026 | `Code/` (24/11/2026) | **Done** |
 | `PDFL-288` | Triển khai trên website | EPIC 16 | Nguyễn Lê Huy Tâm | Highest | 5 | 24/11/2026 | Kiến trúc Decoupled Cloud (`Docs/installation-guide/cloud-deployment-guide.md`) | **Done** |
-| `PDFL-289` | Monetization strategy by using ads | EPIC 18 | Nguyễn Lê Huy Tâm | Medium | 5 | - | Kế hoạch thực hiện | `In Progress` |
+| `PDFL-289` | Monetization strategy by using ads | EPIC 18 | Nguyễn Lê Huy Tâm | Medium | 5 | 03/12/2026 | `Docs/monetization-strategy/02-advertising-and-sponsorship.md` | **Done** |
 | `PDFL-291` | Add an extra paid plan (pricing plans) with better benefits | EPIC 18 | Huỳnh Đình Chấn | Medium | 2 | - | Kế hoạch thực hiện | To Do |
 | `PDFL-292` | Pro plan adjustment | EPIC 13 | Huỳnh Đình Chấn | Medium | 2 | - | Kế hoạch thực hiện | To Do |
 | `PDFL-293` | Allowing admin to track visitors and transition | EPIC 14 | Nguyễn Lê Huy Tâm | Medium | 3 | 26/11/2026 | `Code/` (26/11/2026) | **Done** |
@@ -349,11 +349,11 @@ Dự án được xây dựng và phát triển toàn diện bởi 2 thành viê
 | `PDFL-298` | The webhook accepts a "pending" status and skips the amount check | EPIC 13 | Nguyễn Lê Huy Tâm | Medium | 2 | 27/11/2026 | `Code/` (27/11/2026) | **Done** |
 | `PDFL-299` | Fix secret key with a default fallback is exposed | EPIC 15 | Nguyễn Lê Huy Tâm | Medium | 2 | 27/11/2026 | `Code/` (27/11/2026) | **Done** |
 
-### 📅 TUẦN 8 (Sprint 8: 23/11/2026 - 30/11/2026)
+### 📅 TUẦN 8 (Sprint 8: 01/12/2026 - 07/12/2026)
 - **Trọng tâm**: Kiểm Thử Toàn Diện (Unit, Integration, Security Matrix, Benchmark) & Cấu Hình An Toàn Môi Trường Triển Khai
-- **Ngày hoàn thành thực tế**: `28/11/2026`
-- **Thống kê khối lượng**: `35 Tasks` | `99 Story Points` (Nguyễn Lê Huy Tâm: 18 tasks - 48 SP | Huỳnh Đình Chấn: 17 tasks - 51 SP)
-- **Trạng thái**: ✅ Đã hoàn thành (35/35 Done - 100%)
+- **Ngày hoàn thành thực tế**: `03/12/2026`
+- **Thống kê khối lượng**: `46 Tasks` | `98 Story Points` (46/46 Done - 100%)
+- **Trạng thái**: ✅ Đã hoàn thành (46/46 Done - 100%)
 
 | Mã Task | Tên nhiệm vụ / User Story | Epic | Người thực hiện | Mức độ ưu tiên | Story Points | Ngày hoàn thành | File / Minh chứng thực tế | Trạng thái |
 | :--- | :--- | :---: | :--- | :---: | :---: | :---: | :--- | :---: |

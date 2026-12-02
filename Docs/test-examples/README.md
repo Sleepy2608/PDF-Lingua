@@ -8,9 +8,9 @@
 | **Tên dự án (VN)** | Nền tảng Dịch thuật PDF Học thuật & Trợ lý Nghiên cứu AI |
 | **Loại tài liệu** | Test Artifacts & Edge Case Examples Directory |
 | **Viết tắt** | PDF-Lingua |
-| **Phiên bản tài liệu** | 1.2 |
+| **Phiên bản tài liệu** | 1.3 |
 | **Ngày tạo** | 20/10/2026 |
-| **Ngày chỉnh sửa lần cuối** | 20/11/2026 |
+| **Ngày chỉnh sửa lần cuối** | 03/12/2026 |
 | **Trạng thái** | Hoàn thành (Release) |
 
 ---
@@ -19,7 +19,7 @@ Thư mục này chứa tập hợp các tệp PDF mẫu dùng để kiểm thử
 
 ---
 
-## 1. Bảng Tổng Hợp 5 Tệp Kiểm Thử
+## 1. Bảng Tổng Hợp 6 Tệp Kiểm Thử
 
 | STT | Tên Tệp PDF | Mục Tiêu Kiểm Thử / Nhóm Edge Case | Định Dạng Văn Bản | Dung Lượng |
 | :---: | :--- | :--- | :--- | :---: |
@@ -28,6 +28,7 @@ Thư mục này chứa tập hợp các tệp PDF mẫu dùng để kiểm thử
 | **03** | [`test_pdfl2.pdf`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/test-examples/test_pdfl2.pdf) | **Ký hiệu kỹ thuật, URL, Email & Code/API**: Kiểm tra khả năng bảo toàn nguyên vẹn link web, địa chỉ email, biến môi trường `.env` và công thức toán học. | Link URL, Email, Mã code cấu hình, Công thức `E = mc²` | ~206 KB |
 | **04** | [`test_pdfl3.pdf`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/test-examples/test_pdfl3.pdf) | **Số liệu, tiền tệ, ngày tháng & Danh sách gạch đầu dòng**: Kiểm tra độ chính xác của các đơn vị tiền tệ (`VNĐ`, `$`, `€`, `¥`), phần trăm (`%`), ngày tháng và số La Mã. | Số La Mã (I, II, III), Bullet points (`•`, `-`), Tiền tệ đa quốc gia | ~356 KB |
 | **05** | [`test_pdfl4.pdf`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/test-examples/test_pdfl4.pdf) | **Hội thoại, trích dẫn trong ngoặc kép & Ký tự đặc biệt**: Kiểm tra khả năng dịch mượt mà câu hỏi/cảm thán và các kiểu dấu ngoặc (`"..."`, `«...»`, `「...」`, `¿... ?`). | Dấu ngoặc kép quốc tế, ký hiệu `@`, `#`, `[]`, `{}` | ~208 KB |
+| **06** | [`truyen_ngan_ve_chu_meo_nho_va_chiec_la_thu_roi_ben_cua_so_tai_lieu_kiem_thu_ten_file_sieu_dai_pdf_lingua.pdf`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/test-examples/truyen_ngan_ve_chu_meo_nho_va_chiec_la_thu_roi_ben_cua_so_tai_lieu_kiem_thu_ten_file_sieu_dai_pdf_lingua.pdf) | **Tên tệp siêu dài & Truyện ngắn tiếng Việt (~91 ký tự)**: Kiểm tra cắt gọn tên tệp (`text-overflow: ellipsis`) ở sidebar và kiểm thử luồng dịch cơ bản. | Tiếng Việt có dấu (1 đoạn ngắn) | ~16 KB |
 
 ---
 

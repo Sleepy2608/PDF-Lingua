@@ -25,7 +25,7 @@ Bảng dưới đây tổng hợp 18 Epic chính trong lộ trình phát triển
 | :---: | :--- | :--- | :--- | :---: |
 | 01 | **EPIC 01** | Phân tích yêu cầu và thiết kế hệ thống | Khảo sát người dùng, xây dựng Use Case, Activity Diagram, kiến trúc hệ thống và mô hình dữ liệu ERD. | **Done** |
 | 02 | **EPIC 02** | Khởi tạo dự án và môi trường phát triển | Thiết lập cấu trúc repo GitHub, môi trường Frontend/Backend, database, git convention và CI/CD cơ bản. | **Done** |
-| 03 | **EPIC 03** | Thiết kế giao diện Frontend | Xây dựng bộ UI/UX, responsive cho trang chủ, upload PDF, giao diện đọc, dịch thuật, AI chat và quản trị. | `In Progress` |
+| 03 | **EPIC 03** | Thiết kế giao diện Frontend | Xây dựng bộ UI/UX, responsive cho trang chủ, upload PDF, giao diện đọc, dịch thuật, AI chat và quản trị. | **Done** |
 | 04 | **EPIC 04** | Backend API và kiến trúc xử lý | Thiết kế module hóa kiến trúc FastAPI, chuẩn hóa request/response, CORS, logging và middleware xử lý lỗi. | **Done** |
 | 05 | **EPIC 05** | Tài khoản, xác thực và phân quyền | Quản lý đăng ký, đăng nhập, JWT authentication, phân quyền (Guest, User, Admin) và bảo mật dữ liệu. | **Done** |
 | 06 | **EPIC 06** | Tải lên và quản lý tài liệu PDF | Xây dựng API upload, kiểm tra tính hợp lệ/an toàn của PDF, lưu trữ file, quản lý dung lượng và xóa file tạm. | **Done** |
@@ -35,12 +35,12 @@ Bảng dưới đây tổng hợp 18 Epic chính trong lộ trình phát triển
 | 10 | **EPIC 10** | Trợ lý AI hỏi đáp tài liệu | Trò chuyện, giải đáp thắc mắc trực tiếp dựa trên ngữ cảnh nội dung của tài liệu (RAG/Document QA). | **Done** |
 | 11 | **EPIC 11** | Xuất và tải kết quả | Xuất văn bản trích xuất, kết quả dịch và tóm tắt ra các định dạng TXT, PDF, sao chép vào clipboard. | **Done** |
 | 12 | **EPIC 12** | Lịch sử xử lý tài liệu | Lưu trữ và hiển thị danh sách các tài liệu đã tải lên, bản dịch đã thực hiện để người dùng xem lại. | **Done** |
-| 13 | **EPIC 13** | Gói Free/Pro và hạn mức sử dụng | Phân chia hạn mức dung lượng (20MB vs 100MB), số trang, lượt gọi AI/OCR giữa gói Free và Pro. | `In Progress` |
-| 14 | **EPIC 14** | Quản trị hệ thống Admin | Dashboard quản trị người dùng, theo dõi trạng thái tài khoản, nâng cấp/hạ cấp gói Pro và ghi log quản trị. | `In Progress` |
-| 15 | **EPIC 15** | Kiểm thử, bảo mật và tối ưu | Viết Unit/Integration tests, kiểm thử an toàn file, SQL injection, XSS, rate limit và tối ưu hiệu năng. | `In Progress` |
-| 16 | **EPIC 16** | Triển khai, tài liệu và bàn giao | Triển khai Frontend & Backend lên server/cloud, viết tài liệu README, API docs và chuẩn bị demo. | `In Progress` |
-| 17 | **EPIC 17** | Tính năng mở rộng & Nâng cao trải nghiệm người dùng | Các tính năng giá trị gia tăng (xử lý file theo lô batch, tải DOCX, xem trước PDF, đa ngôn ngữ, avatar, billing,...). | `In Progress` |
-| 18 | **EPIC 18** | Các hình thức quảng cáo cho người dùng và kiếm tiền | Chiến lược kiếm tiền từ quảng cáo, tích hợp gói dịch vụ bổ sung, điều chỉnh gói Pro và tối ưu doanh thu. | `In Progress` |
+| 13 | **EPIC 13** | Gói Free/Pro và hạn mức sử dụng | Phân chia hạn mức dung lượng (20MB vs 100MB vs 300MB Ultra), số trang, lượt gọi AI/OCR giữa gói Free, Pro và Ultra. | **Done** |
+| 14 | **EPIC 14** | Quản trị hệ thống Admin | Dashboard quản trị người dùng, theo dõi trạng thái tài khoản, nâng cấp/hạ cấp gói Pro/Ultra và ghi log quản trị. | **Done** |
+| 15 | **EPIC 15** | Kiểm thử, bảo mật và tối ưu | Viết Unit/Integration tests, kiểm thử an toàn file, SQL injection, XSS, rate limit và tối ưu hiệu năng. | **Done** |
+| 16 | **EPIC 16** | Triển khai, tài liệu và bàn giao | Triển khai Frontend & Backend lên server/cloud, viết tài liệu README, API docs và chuẩn bị demo. | **Done** |
+| 17 | **EPIC 17** | Tính năng mở rộng & Nâng cao trải nghiệm người dùng | Các tính năng giá trị gia tăng (xử lý file theo lô batch, tải DOCX, xem trước PDF, đa ngôn ngữ, avatar, billing, Dark Mode...). | **Done** |
+| 18 | **EPIC 18** | Các hình thức quảng cáo cho người dùng và kiếm tiền | Chiến lược kiếm tiền từ quảng cáo, tích hợp gói dịch vụ bổ sung (Ultra), điều chỉnh gói Pro và tối ưu doanh thu. | **Done** |
 
 ---
 
@@ -450,6 +450,6 @@ Bảng dưới đây tổng hợp 18 Epic chính trong lộ trình phát triển
 
 | Mã Task | Tên nhiệm vụ / User Story | Story Points | Mức độ ưu tiên | Người thực hiện | Sprint | Ngày hoàn thành | Trạng thái |
 | :--- | :--- | :---: | :---: | :--- | :---: | :---: | :---: |
-| `PDFL-289` | Monetization strategy by using ads | 5 | Medium | Nguyễn Lê Huy Tâm | Sprint 7 | - | `In Progress` |
+| `PDFL-289` | Monetization strategy by using ads | 5 | Medium | Nguyễn Lê Huy Tâm | Sprint 8 | 03/12/2026 | **Done** |
 | `PDFL-291` | Add an extra paid plan (pricing plans) with better benefits | 2 | Medium | Huỳnh Đình Chấn | Sprint 7 | - | To Do |
 

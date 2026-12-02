@@ -9,17 +9,17 @@
 - **Tài liệu tham chiếu**:
   - Product Backlog chi tiết: [PDF_Lingua_Jira_Backlog.md](./PDF_Lingua_Jira_Backlog.md)
   - Bảng phân công nhiệm vụ chi tiết: [Assignment.md](./Assignment.md)
-- **Thời gian thực hiện toàn dự án**: `13/10/2026 - 30/11/2026` (8 Sprint liên tục)
-- **Ngày cập nhật lần cuối**: `01/12/2026` (Đồng bộ hóa 100% Sprint 1 đến Sprint 8 theo Jira Cloud và mã nguồn dự án)
+- **Thời gian thực hiện toàn dự án**: `13/10/2026 - 07/12/2026` (8 Sprint liên tục)
+- **Ngày cập nhật lần cuối**: `03/12/2026` (Đồng bộ hóa 100% Sprint 1 đến Sprint 8 theo Jira Cloud và mã nguồn dự án)
 - **Tiến độ tổng quan**:
   - **Sprint 1, 2, 3, 4, 5, 6, 7**: Đã hoàn thành 100% trọn vẹn (Kiến trúc, Auth, PDF/OCR, Dịch thuật, Xuất file, Lịch sử, Admin, Gói Free/Pro/Ultra, AI RAG, Avatar, Billing, CI/CD, Visitors Tracking và Triển khai website).
-  - **Sprint 8**: Hoàn thành 42/46 work items (87/98 SP Done), 4 items đang hoàn thiện (11 SP In Progress) cho nhóm kiểm thử toàn diện, sửa lỗi biên và chuẩn bị demo bảo vệ đồ án.
+  - **Sprint 8**: Đã hoàn thành **46/46 work items (98/98 SP - 100% Done)** cho kiểm thử toàn diện, sửa lỗi dịch thuật/UI, bổ sung fallback đa tầng (Azure F0, Google Cloud v2, Gemini LLM) và chuẩn bị demo bảo vệ đồ án.
 
 ---
 
 ## 📌 Chiến Lược Phân Bổ 8 Sprint (Roadmap Strategy)
 
-Hệ thống được phát triển theo mô hình Scrum/Agile với chu kỳ **1 tuần / 1 Sprint** trong tổng thời gian 8 tuần (13/10/2026 - 30/11/2026):
+Hệ thống được phát triển theo mô hình Scrum/Agile với chu kỳ **1 tuần / 1 Sprint** trong tổng thời gian 8 tuần (13/10/2026 - 07/12/2026):
 
 1. **Sprint 1 (13/10/2026 - 20/10/2026) - Phân Tích Yêu Cầu, Thiết Kế Hệ Thống & Khởi Tạo Khung Dự Án**:
    - **Ngày hoàn thành thực tế**: `20/10/2026`.
@@ -45,14 +45,14 @@ Hệ thống được phát triển theo mô hình Scrum/Agile với chu kỳ **
    - **Ngày hoàn thành thực tế**: `24/11/2026`.
    - **Khối lượng công việc**: 37 work items (37/37 Done) - Tổng `114` Story Points.
    - **Nội dung trọng tâm**: Tích hợp LLM API an toàn qua biến môi trường, AI Tóm tắt văn bản (Map-Reduce cho tài liệu dài), Trợ lý AI hỏi đáp tài liệu theo ngữ cảnh (RAG QA Chatbot), anti-hallucination guardrails, giao diện chatbox, kiểm thử responsive, lưu bản dịch theo trang, thanh toán Pro, tiếng Anh đa ngôn ngữ, Welcome Dashboard và CI/CD workflow.
-7. **Sprint 7 (22/11/2026 - 29/11/2026) - Nghiệm Thu Triển Khai Website, Theo Dõi Khách Truy Cập (Admin Visitors), Báo Cáo Đồ Án & Vá Lỗi**:
-   - **Ngày hoàn thành thực tế**: `28/11/2026`.
-   - **Khối lượng công việc**: 31 work items (20/31 Done) - Tổng `95` Story Points.
-   - **Nội dung trọng tâm**: Triển khai website chính thức, hoàn thiện báo cáo phân tích thiết kế, theo dõi khách truy cập (Visitors & Transition) trong Admin console, mở rộng chiến lược doanh thu quảng cáo/gói cước, vá các lỗi bảo mật quan trọng (JWT secret key fallback, Webhook verification, Admin transaction rejection, Bulk-adding translation).
-8. **Sprint 8 (23/11/2026 - 30/11/2026) - Kiểm Thử Toàn Diện (Unit, Integration, Security Matrix, Benchmark) & Cấu Hình An Toàn Môi Trường Triển Khai**:
-   - **Ngày hoàn thành thực tế**: `28/11/2026`.
-   - **Khối lượng công việc**: 35 work items (35/35 Done) - Tổng `99` Story Points.
-   - **Nội dung trọng tâm**: Hoàn thành bộ test suite tự động 36 files kiểm thử chuyên sâu: Unit test Services, API test, OCR/Deskew/Orientation test, Tiếng Việt có dấu, tài liệu dài, tải file lớn, benchmark hiệu năng, giải phóng bộ nhớ, và cấu hình an toàn production (SQLite WAL, CORS, HTTPS, OCR server, Storage).
+7. **Sprint 7 (23/11/2026 - 30/11/2026) - Nghiệm Thu Triển Khai Website, Theo Dõi Khách Truy Cập (Admin Visitors), Gói Ultra, Báo Cáo Đồ Án & Vá Lỗi**:
+   - **Ngày hoàn thành thực tế**: `30/11/2026`.
+   - **Khối lượng công việc**: 26 work items (26/26 Done) - Tổng `83` Story Points.
+   - **Nội dung trọng tâm**: Triển khai website chính thức, hoàn thiện báo cáo phân tích thiết kế, theo dõi khách truy cập (Visitors & Transition) trong Admin console, ra mắt gói Ultra, hỗ trợ Dark Mode, và vá các lỗi bảo mật quan trọng (JWT secret key fallback, Webhook verification, Admin transaction rejection, Bulk-adding translation).
+8. **Sprint 8 (01/12/2026 - 07/12/2026) - Kiểm Thử Toàn Diện (Unit, Integration, Security Matrix, Benchmark), Cấu Hình An Toàn & Demo Bảo Vệ**:
+   - **Ngày hoàn thành thực tế**: `03/12/2026`.
+   - **Khối lượng công việc**: 46 work items (46/46 Done) - Tổng `98` Story Points.
+   - **Nội dung trọng tâm**: Hoàn thành bộ test suite tự động kiểm thử chuyên sâu (Unit test Services, API test, OCR/Deskew/Orientation test, Tiếng Việt có dấu, tài liệu dài, tải file lớn, benchmark hiệu năng, giải phóng bộ nhớ), nâng cấp fallback dịch thuật cloud (Azure F0, Google Cloud v2, Gemini LLM), sửa UI sidebar và cấu hình an toàn production (SQLite WAL, CORS, HTTPS, OCR server, Storage).
 
 ---
 
@@ -67,7 +67,7 @@ Hệ thống được phát triển theo mô hình Scrum/Agile với chu kỳ **
 | **Sprint 5** | 10/11/2026 - 17/11/2026 | **17/11/2026** | Lịch Sử Pro, Quản Trị Admin Nâng Cao, Hạn Mức Free/Pro, Mở Rộng, Thiết Kế Đồ Án, Avatar & Billing | **EPIC 03, EPIC 04, EPIC 12, EPIC 13, EPIC 14, EPIC 16, EPIC 17** | 41 tasks | **111 SP** | ✅ Đã hoàn thành (100% Done) |
 | **Sprint 6** | 17/11/2026 - 24/11/2026 | **24/11/2026** | Tích Hợp AI: Tóm Tắt Văn Bản & Trợ Lý Hỏi Đáp Tài Liệu, Tính Năng Mở Rộng & Triển Khai | **EPIC 03, EPIC 09, EPIC 10, EPIC 11, EPIC 15, EPIC 16** | 37 tasks | **114 SP** | ✅ Đã hoàn thành (100% Done) |
 | **Sprint 7** | 23/11/2026 - 30/11/2026 | **30/11/2026** | Nghiệm Thu Triển Khai Website, Theo Dõi Khách Truy Cập (Admin Visitors), Gói Ultra, Báo Cáo Đồ Án & Vá Lỗi | **EPIC 13, EPIC 14, EPIC 15, EPIC 16, EPIC 17, EPIC 18** | 26 tasks | **83 SP** | ✅ Đã hoàn thành (26/26 Done - 100%) |
-| **Sprint 8** | 01/12/2026 - 07/12/2026 | **Đang thực hiện** | Kiểm Thử Toàn Diện (Unit, Integration, Security Matrix, Benchmark), Cấu Hình An Toàn & Demo Bảo Vệ | **EPIC 15, EPIC 16, EPIC 17, EPIC 18** | 46 tasks | **98 SP** | 🚀 Đang triển khai (42 Done / 4 In Progress) |
+| **Sprint 8** | 01/12/2026 - 07/12/2026 | **03/12/2026** | Kiểm Thử Toàn Diện (Unit, Integration, Security Matrix, Benchmark), Cấu Hình An Toàn & Demo Bảo Vệ | **EPIC 15, EPIC 16, EPIC 17, EPIC 18** | 46 tasks | **98 SP** | ✅ Đã hoàn thành (46/46 Done - 100%) |
 
 ---
 
@@ -347,11 +347,11 @@ Hệ thống được phát triển theo mô hình Scrum/Agile với chu kỳ **
 | `PDFL-281` | Simple CI/CD Workflow | EPIC 15 | 3 | Medium | Nguyễn Lê Huy Tâm | 20/11/2026 | **Done** |
 
 ### 🔹 Sprint 7: Nghiệm Thu Triển Khai Website, Theo Dõi Khách Truy Cập (Admin Visitors), Báo Cáo Đồ Án & Vá Lỗi
-- **Thời gian kế hoạch**: 22/11/2026 - 29/11/2026
-- **Ngày hoàn thành thực tế**: `28/11/2026`
-- **Mục tiêu**: Triển khai website chính thức, hoàn thiện báo cáo phân tích thiết kế, theo dõi khách truy cập (Visitors & Transition) trong Admin console, mở rộng chiến lược doanh thu quảng cáo/gói cước, vá các lỗi bảo mật quan trọng (JWT secret key fallback, Webhook verification, Admin transaction rejection, Bulk-adding translation).
-- **Khối lượng công việc**: `31 Work Items` | `95 Story Points` | **20/31 Hoàn thành**
-- **Trạng thái Jira**: 📋 Nghiệm thu đồ án (20 Done / 7 In Progress / 4 To Do)
+- **Thời gian kế hoạch**: 23/11/2026 - 30/11/2026
+- **Ngày hoàn thành thực tế**: `30/11/2026`
+- **Mục tiêu**: Triển khai website chính thức, hoàn thiện báo cáo phân tích thiết kế, theo dõi khách truy cập (Visitors & Transition) trong Admin console, ra mắt gói Ultra, hỗ trợ Dark Mode và vá các lỗi bảo mật quan trọng (JWT secret key fallback, Webhook verification, Admin transaction rejection, Bulk-adding translation).
+- **Khối lượng công việc**: `26 Work Items` | `83 Story Points` | **26/26 Hoàn thành**
+- **Trạng thái Jira**: ✅ Đã hoàn thành (26/26 Done - 100%)
 
 | Mã Task | Tên nhiệm vụ / User Story | Epic | Story Points | Mức độ ưu tiên | Người thực hiện | Ngày hoàn thành | Trạng thái Jira |
 | :--- | :--- | :---: | :---: | :---: | :--- | :---: | :---: |
@@ -388,11 +388,11 @@ Hệ thống được phát triển theo mô hình Scrum/Agile với chu kỳ **
 | `PDFL-299` | Fix secret key with a default fallback is exposed | EPIC 15 | 2 | Medium | Nguyễn Lê Huy Tâm | 27/11/2026 | **Done** |
 
 ### 🔹 Sprint 8: Kiểm Thử Toàn Diện (Unit, Integration, Security Matrix, Benchmark) & Cấu Hình An Toàn Môi Trường Triển Khai
-- **Thời gian kế hoạch**: 23/11/2026 - 30/11/2026
-- **Ngày hoàn thành thực tế**: `28/11/2026`
-- **Mục tiêu**: Hoàn thành bộ test suite tự động 36 files kiểm thử chuyên sâu: Unit test Services, API test, OCR/Deskew/Orientation test, Tiếng Việt có dấu, tài liệu dài, tải file lớn, benchmark hiệu năng, giải phóng bộ nhớ, và cấu hình an toàn production (SQLite WAL, CORS, HTTPS, OCR server, Storage).
-- **Khối lượng công việc**: `35 Work Items` | `99 Story Points` | **35/35 Hoàn thành**
-- **Trạng thái Jira**: ✅ Đã hoàn thành (35/35 Done - 100%)
+- **Thời gian kế hoạch**: 01/12/2026 - 07/12/2026
+- **Ngày hoàn thành thực tế**: `03/12/2026`
+- **Mục tiêu**: Hoàn thành bộ test suite tự động kiểm thử chuyên sâu (Unit test Services, API test, OCR/Deskew/Orientation test, Tiếng Việt có dấu, tài liệu dài, tải file lớn, benchmark hiệu năng, giải phóng bộ nhớ), nâng cấp fallback dịch thuật cloud (Azure F0, Google Cloud v2, Gemini LLM), sửa UI sidebar và cấu hình an toàn production (SQLite WAL, CORS, HTTPS, OCR server, Storage).
+- **Khối lượng công việc**: `46 Work Items` | `98 Story Points` | **46/46 Hoàn thành**
+- **Trạng thái Jira**: ✅ Đã hoàn thành (46/46 Done - 100%)
 
 | Mã Task | Tên nhiệm vụ / User Story | Epic | Story Points | Mức độ ưu tiên | Người thực hiện | Ngày hoàn thành | Trạng thái Jira |
 | :--- | :--- | :---: | :---: | :---: | :--- | :---: | :---: |
@@ -442,7 +442,7 @@ Các Epic tổng quan và công việc dự kiến mở rộng chưa xếp vào 
 | :--- | :--- | :---: | :---: | :---: | :--- | :---: | :---: |
 | `PDFL-5` | EPIC 01: Phân tích yêu cầu và thiết kế hệ thống | Epic | - | Medium | Chưa phân công | 20/10/2026 | **Done** |
 | `PDFL-6` | EPIC 02: Khởi tạo dự án và môi trường phát triển | Epic | - | Medium | Chưa phân công | 20/10/2026 | **Done** |
-| `PDFL-7` | EPIC 03: Thiết kế giao diện Frontend | Epic | - | Medium | Chưa phân công | 20/10/2026 | `In Progress` |
+| `PDFL-7` | EPIC 03: Thiết kế giao diện Frontend | Epic | - | Medium | Chưa phân công | 20/10/2026 | **Done** |
 | `PDFL-8` | EPIC 04: Backend API và kiến trúc xử lý | Epic | - | Medium | Chưa phân công | 20/10/2026 | **Done** |
 | `PDFL-9` | EPIC 05: Tài khoản, xác thực và phân quyền | Epic | - | Medium | Chưa phân công | 20/10/2026 | **Done** |
 | `PDFL-10` | EPIC 06: Tải lên và quản lý tài liệu PDF | Epic | - | Medium | Chưa phân công | 20/10/2026 | **Done** |
@@ -452,14 +452,14 @@ Các Epic tổng quan và công việc dự kiến mở rộng chưa xếp vào 
 | `PDFL-14` | EPIC 10: Trợ lý AI hỏi đáp tài liệu | Epic | - | Medium | Chưa phân công | 20/10/2026 | **Done** |
 | `PDFL-15` | EPIC 11: Xuất và tải kết quả | Epic | - | Medium | Chưa phân công | 20/10/2026 | **Done** |
 | `PDFL-16` | EPIC 12: Lịch sử xử lý tài liệu | Epic | - | Medium | Chưa phân công | 20/10/2026 | **Done** |
-| `PDFL-17` | EPIC 13: Gói Free/Pro và hạn mức sử dụng | Epic | - | Medium | Chưa phân công | 20/10/2026 | `In Progress` |
-| `PDFL-18` | EPIC 14: Quản trị hệ thống Admin | Epic | - | Medium | Chưa phân công | 20/10/2026 | `In Progress` |
-| `PDFL-19` | EPIC 15: Kiểm thử, bảo mật và tối ưu | Epic | - | Medium | Chưa phân công | 20/10/2026 | `In Progress` |
-| `PDFL-20` | EPIC 16: Triển khai, tài liệu và bàn giao | Epic | - | Medium | Chưa phân công | 20/10/2026 | `In Progress` |
+| `PDFL-17` | EPIC 13: Gói Free/Pro và hạn mức sử dụng | Epic | - | Medium | Chưa phân công | 20/10/2026 | **Done** |
+| `PDFL-18` | EPIC 14: Quản trị hệ thống Admin | Epic | - | Medium | Chưa phân công | 20/10/2026 | **Done** |
+| `PDFL-19` | EPIC 15: Kiểm thử, bảo mật và tối ưu | Epic | - | Medium | Chưa phân công | 20/10/2026 | **Done** |
+| `PDFL-20` | EPIC 16: Triển khai, tài liệu và bàn giao | Epic | - | Medium | Chưa phân công | 20/10/2026 | **Done** |
 | `PDFL-258` | Bổ sung đặt lại mật khẩu qua email. | Task | 3 | Lowest | Chưa phân công | 21/10/2026 | To Do |
 | `PDFL-266` | Tích hợp thư viện dịch thuật `deep-translator` | Task | 3 | Medium | Nguyễn Lê Huy Tâm | 21/10/2026 | **Done** |
-| `PDFL-268` | EPIC 17: Tính năng mở rộng & Nâng cao trải nghiệm người dùng | Epic | - | Medium | Chưa phân công | 03/11/2026 | `In Progress` |
-| `PDFL-290` | EPIC 18: Các hình thức quảng cáo cho người dùng và kiếm tiền | Epic | - | Medium | Chưa phân công | 25/11/2026 | `In Progress` |
+| `PDFL-268` | EPIC 17: Tính năng mở rộng & Nâng cao trải nghiệm người dùng | Epic | - | Medium | Chưa phân công | 03/11/2026 | **Done** |
+| `PDFL-290` | EPIC 18: Các hình thức quảng cáo cho người dùng và kiếm tiền | Epic | - | Medium | Chưa phân công | 25/11/2026 | **Done** |
 
 ---
 
@@ -477,7 +477,7 @@ Các Epic tổng quan và công việc dự kiến mở rộng chưa xếp vào 
 - **Nhóm thuộc Sprint 8 (35 tasks testing/hardening/docs từ `PDFL-200..245` + 11 tasks vá lỗi/demo = 46 tasks / 98 SP)**:
   - **Testing & Security Matrix (23 tasks)**: `PDFL-200`, `PDFL-201`, `PDFL-202`, `PDFL-203`, `PDFL-204`, `PDFL-206`, `PDFL-208`, `PDFL-209`, `PDFL-210`, `PDFL-211`, `PDFL-212`, `PDFL-213`, `PDFL-215`, `PDFL-216`, `PDFL-217`, `PDFL-219`, `PDFL-220`, `PDFL-221`, `PDFL-223`, `PDFL-224`, `PDFL-225`, `PDFL-226`, `PDFL-227`.
   - **Cấu hình Production & Tài liệu kỹ thuật (12 tasks)**: `PDFL-230`, `PDFL-231`, `PDFL-232`, `PDFL-233`, `PDFL-234`, `PDFL-236`, `PDFL-237`, `PDFL-241`, `PDFL-242`, `PDFL-243`, `PDFL-244`, `PDFL-245`.
-  - **Vá lỗi & Hoàn thiện bảo vệ (11 tasks)**: `PDFL-286`, `PDFL-289` (`In Progress`), `PDFL-296`, `PDFL-297`, `PDFL-298`, `PDFL-299`, `PDFL-300`, `PDFL-301`, `PDFL-302` (`In Progress`), `PDFL-303` (`In Progress`), `PDFL-305` (`In Progress`).
+  - **Vá lỗi & Hoàn thiện bảo vệ (11 tasks - 100% Done)**: `PDFL-286`, `PDFL-289`, `PDFL-296`, `PDFL-297`, `PDFL-298`, `PDFL-299`, `PDFL-300`, `PDFL-301`, `PDFL-302`, `PDFL-303`, `PDFL-305` (hoàn thành `03/12/2026`).
 - **Lưu ý giới hạn Jira Cloud REST API**: Jira Cloud không cho phép chuyển issue từ Sprint đang mở sang các Sprint đã đóng (`Sprint 1` - `Sprint 6`, trạng thái `closed`). Vì vậy trên Jira Cloud, 35 tasks testing/cấu hình/tài liệu nói trên được phân bổ chuẩn vào **Sprint 8** (`active`), tách biệt hoàn toàn khỏi **Sprint 7**.
 
 ---
