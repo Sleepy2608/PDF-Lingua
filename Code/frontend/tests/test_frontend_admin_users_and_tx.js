@@ -118,6 +118,7 @@ function createEnv(lang = 'vi') {
     'adminLogPaginationInfo', 'adminLogCurrentPageBadge', 'btnAdminLogPrevPage', 'btnAdminLogNextPage',
     'adminLogUserFilterChip', 'adminLogUserFilterLabel', 'btnClearLogUserFilter',
     'adminTxRevenueBadge', 'adminTxPendingBadge', 'adminTabPendingTxBadge',
+    'adminTxChartTotal', 'adminTxRevenueSvg', 'adminTxRevenueChartStage', 'adminTxRevenueTooltip',
     'adminTxTableBody', 'adminTxTableEmpty', 'adminTxTable',
     'adminTxPaginationInfo', 'adminTxCurrentPageBadge', 'btnAdminTxPrevPage', 'btnAdminTxNextPage',
     'adminTabPendingFbBadge', 'adminFbPendingBadge', 'adminFbInProgressBadge', 'adminFbResolvedBadge', 'adminFbTotalBadge',
@@ -291,9 +292,68 @@ test('Users Directory: Renders roles, status pills, IP cells, self-tag, and coun
   assert(html.includes('4 IP / 24h'), 'Multi-IP user must render warning badge');
   assert(html.includes('Xem IP'), 'Single-IP user must render view-IP button');
   assert(html.includes('Chưa ghi nhận'), 'User without IP must render muted fallback text');
-  assert(html.includes('Hạ Miễn phí'), 'Pro user must show demote button');
-  assert(html.includes('Cấp Pro'), 'Free user must show grant Pro button');
+  assert(html.includes('Chỉnh gói'), 'Active Pro user must show Edit Plan button');
+  assert(!html.includes('Hạ Miễn phí'), 'Must not show old Hạ Miễn phí label');
+  assert(!html.includes('Cấp Pro'), 'Must not show old Cấp Pro label');
   assert(html.includes('Mở khóa'), 'Locked user must show unlock button');
+  assert(html.includes('</svg>Free</span>'), 'Free user badge in admin table must display Free');
+  assert(!html.includes('Người dùng Free'), 'Admin user table must not display Người dùng Free');
+});
+
+test('Users Directory: Locked user only shows Unlock action and Plan Picker disables current plan', () => {
+  const env = createEnv('vi');
+  env.admin.renderAdminUsersTable([
+    {
+      id: 21,
+      email: 'locked_pro@example.com',
+      full_name: 'Locked Pro',
+      role: 'pro',
+      is_active: false,
+      document_count: 2,
+      last_ip: '127.0.0.1',
+      last_device: 'Chrome / Windows',
+      multi_ip_warning: false,
+      created_at: '2026-11-04T06:50:00Z',
+    },
+  ]);
+
+  const lockedHtml = env.elements.adminUsersTableBody.innerHTML;
+  assert(lockedHtml.includes('data-action="unlock"'), 'Locked user must render unlock button');
+  assert(!lockedHtml.includes('data-action="change-role"'), 'Locked user must not render Edit Plan button');
+  assert(!lockedHtml.includes('data-action="lock"'), 'Locked user must not render lock button');
+
+  const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert(indexHtml.includes('id="confirmModalPlanPicker"'), 'index.html must include confirmModalPlanPicker container');
+  assert(env.i18n.t('admin_btn_edit_plan') === 'Chỉnh gói', 'VI admin_btn_edit_plan must be Chỉnh gói');
+  assert(env.i18n.t('admin_plan_ultra') === 'Gói Ultra', 'VI admin_plan_ultra must exist');
+});
+
+test('Users Directory: Protects other admin rows from lock/demote and uses Plan Info column label', () => {
+  const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert(indexHtml.includes('data-i18n="admin_th_role">Thông tin gói</th>'), 'User table header must be Thông tin gói');
+
+  const env = createEnv('vi');
+  assert.strictEqual(env.i18n.t('admin_th_role'), 'Thông tin gói', 'VI admin_th_role must be Thông tin gói');
+
+  env.admin.renderAdminUsersTable([
+    {
+      id: 99,
+      email: 'other_admin@gmail.com',
+      full_name: 'Other Admin',
+      role: 'admin',
+      is_active: true,
+      document_count: 0,
+      last_ip: '127.0.0.1',
+      last_device: 'Chrome / Windows',
+      multi_ip_warning: false,
+      created_at: '2026-11-04T06:50:00Z',
+    },
+  ]);
+
+  const html = env.elements.adminUsersTableBody.innerHTML;
+  assert(html.includes('(Quản trị viên)'), 'Other admin row must show protected admin tag');
+  assert(!html.includes('data-action="lock"'), 'Other admin row must not render lock button');
+  assert(!html.includes('data-action="change-role"'), 'Other admin row must not render change-role button');
 });
 
 test('Access Audit Logs: Renders badges, login/register pills, and filters by user safely', () => {
@@ -324,7 +384,7 @@ test('Access Audit Logs: Renders badges, login/register pills, and filters by us
     ],
   });
 
-  assert.strictEqual(env.elements.adminUniqueIps24hBadge.textContent, 'IP duy nhất (24h): 3');
+  assert.strictEqual(env.elements.adminUniqueIps24hBadge.textContent, 'IP khác nhau (24h): 3');
   assert.strictEqual(env.elements.adminMultiIpUsersBadge.textContent, 'Cảnh báo đa IP: 1');
   assert.strictEqual(env.elements.adminTabMultiIpBadge.textContent, '1');
   assert.strictEqual(env.elements.adminTabMultiIpBadge.style.display, 'inline-flex');
@@ -386,6 +446,66 @@ test('VietQR Transactions: Renders summary KPIs, code chips, plan pills, and act
   assert(html.includes('Đã xử lý'), 'Completed transaction must render processed label');
   assert(html.includes('btn-tx-approve') && html.includes('Hoàn tất'), 'Pending transaction must render complete/approve CTA');
   assert(html.includes('btn-tx-reject') && html.includes('Từ chối'), 'Pending transaction must render reject CTA');
+
+  // Verify Ultra monthly & yearly plans render as Ultra (not Pro)
+  env.admin.renderAdminTransactions({
+    total_revenue_vnd: 999000,
+    total_revenue_display: '999.000đ',
+    pending_count: 0,
+    completed_count: 2,
+    page: 1,
+    total_pages: 1,
+    total_count: 2,
+    items: [
+      {
+        transaction_code: 'SUB-15-74734-4B',
+        user_email: '1@gmail.com',
+        plan_code: 'ultra_monthly',
+        plan_name: 'Gói Ultra Hàng Tháng',
+        amount_display: '99.000đ',
+        payment_status: 'completed',
+        created_at: '2026-12-02T13:58:32Z',
+      },
+      {
+        transaction_code: 'SUB-15-99999-9A',
+        user_email: '2@gmail.com',
+        plan_code: 'ultra_yearly',
+        plan_name: 'Gói Ultra Hàng Năm',
+        amount_display: '900.000đ',
+        payment_status: 'completed',
+        created_at: '2026-12-02T14:00:00Z',
+      },
+    ],
+  });
+  const ultraHtml = env.elements.adminTxTableBody.innerHTML;
+  assert(ultraHtml.includes('Gói Ultra Hàng Tháng'), 'Ultra monthly must display Gói Ultra Hàng Tháng');
+  assert(ultraHtml.includes('Gói Ultra Hàng Năm'), 'Ultra yearly must display Gói Ultra Hàng Năm');
+  assert(!ultraHtml.includes('Gói Pro Hàng Tháng'), 'Ultra monthly must never be mislabeled as Gói Pro Hàng Tháng');
+  assert(ultraHtml.includes('tx-plan-pill ultra'), 'Ultra plan must receive ultra accent pill class');
+
+  // Verify 14-day Revenue SVG Chart renders inside Transactions tab
+  const todayStr = new Date().toISOString().slice(0, 10);
+  env.admin.renderAdminTransactions({
+    total_revenue_vnd: 999000,
+    total_revenue_display: '999.000đ',
+    pending_count: 0,
+    completed_count: 2,
+    page: 1,
+    total_pages: 1,
+    total_count: 2,
+    revenue_chart: {
+      window_days: 14,
+      total_revenue_vnd: 999000,
+      daily: [
+        { date: '2026-12-01', revenue_vnd: 99000, transactions_count: 1 },
+        { date: todayStr, revenue_vnd: 900000, transactions_count: 1 },
+      ],
+    },
+    items: [],
+  });
+  assert.strictEqual(env.elements.adminTxChartTotal.textContent, '999.000đ');
+  assert(env.elements.adminTxRevenueSvg.innerHTML.includes('traffic-line-path'), 'Revenue chart must render SVG polyline');
+  assert(env.elements.adminTxRevenueSvg.innerHTML.includes('Doanh thu (VNĐ)'), 'Revenue chart must include VND Y-axis label');
 });
 
 test('i18n Live Switch: Changing VI -> EN updates Users, IP Logs, and VietQR tables cleanly', () => {
@@ -449,8 +569,8 @@ test('i18n Live Switch: Changing VI -> EN updates Users, IP Logs, and VietQR tab
   (env.docListeners.languageChanged || []).forEach((fn) => fn({ type: 'languageChanged', detail: { lang: 'en' } }));
 
   assert(env.elements.adminUsersTableBody.innerHTML.includes('Not recorded'), 'Users table must re-render in English');
-  assert(env.elements.adminUsersTableBody.innerHTML.includes('Demote to Free'), 'Role action button must switch to English');
-  assert.strictEqual(env.elements.adminUniqueIps24hBadge.textContent, 'Unique IPs (24h): 2');
+  assert(env.elements.adminUsersTableBody.innerHTML.includes('Edit Plan'), 'Role action button must switch to English');
+  assert.strictEqual(env.elements.adminUniqueIps24hBadge.textContent, 'Distinct IPs (24h): 2');
   assert(env.elements.adminAccessLogsTableBody.innerHTML.includes('Login'), 'Access logs pill must switch to English');
   assert.strictEqual(env.elements.adminTxRevenueBadge.textContent, 'Revenue: 49.000đ');
   assert.strictEqual(env.elements.adminTxPendingBadge.textContent, 'Pending: 1');
@@ -486,7 +606,10 @@ test('Traffic Graphs: Renders 14-day Total Visits & Distinct-IP Unique Visitors 
   });
 
   assert.strictEqual(env.elements.adminTrafficTotalCount.textContent, '19 Lượt truy cập');
-  assert.strictEqual(env.elements.adminTrafficUniqueCount.textContent, '4 IP duy nhất');
+  assert.strictEqual(env.elements.adminTrafficUniqueCount.textContent, '4 IP khác nhau');
+  assert.strictEqual(env.i18n.t('admin_traffic_unique_title'), 'Tổng số lượng khách truy cập');
+  assert.strictEqual(env.i18n.t('admin_traffic_unique_yaxis'), 'Số IP');
+  assert.strictEqual(env.i18n.t('admin_traffic_unique_series'), 'Khách');
 
   const totalSvg = env.elements.adminTrafficTotalSvg.innerHTML;
   const uniqueSvg = env.elements.adminTrafficUniqueSvg.innerHTML;
@@ -499,7 +622,7 @@ test('Traffic Graphs: Renders 14-day Total Visits & Distinct-IP Unique Visitors 
   (env.docListeners.languageChanged || []).forEach((fn) => fn({ type: 'languageChanged', detail: { lang: 'en' } }));
 
   assert.strictEqual(env.elements.adminTrafficTotalCount.textContent, '19 Visits');
-  assert.strictEqual(env.elements.adminTrafficUniqueCount.textContent, '4 Unique visitors');
+  assert.strictEqual(env.elements.adminTrafficUniqueCount.textContent, '4 Distinct IPs');
   assert(env.elements.adminTrafficUniqueSvg.innerHTML.includes('11/23'), 'English locale must switch date ticks to MM/DD');
 
   // Fallback aggregation when backend omits `traffic`
@@ -512,7 +635,7 @@ test('Traffic Graphs: Renders 14-day Total Visits & Distinct-IP Unique Visitors 
     ],
   });
   assert.strictEqual(env.elements.adminTrafficTotalCount.textContent, '3 Visits');
-  assert.strictEqual(env.elements.adminTrafficUniqueCount.textContent, '2 Unique visitors');
+  assert.strictEqual(env.elements.adminTrafficUniqueCount.textContent, '2 Distinct IPs');
 });
 
 test('Confirm Modal: Custom confirm button text for transaction approval and rejection', () => {
