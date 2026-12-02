@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 from urllib.parse import quote
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import settings
 from app.core.exceptions import (
@@ -297,6 +297,94 @@ class SubscriptionService:
                     db.refresh(user)
 
         return active_sub
+
+    @staticmethod
+    def resolve_effective_roles_map(
+        db: Session,
+        users: list[User],
+        now: Optional[datetime] = None,
+    ) -> dict[int, UserRole]:
+        """
+        Read-only batch resolution of each user's effective subscription role tier.
+        Mirrors `sync_user_role_from_subscription` semantics without mutating database state:
+        - Preserves `UserRole.ADMIN` regardless of subscription records.
+        - Elevates non-admin users with an active non-expired Ultra/Pro subscription when
+          their persisted `users.role` lags behind their active subscription plan.
+        - Downgrades non-admin Pro/Ultra users to `UserRole.FREE` when they only have
+          overdue `active`/`grace_period` subscriptions and no remaining valid active plan.
+        - Preserves persisted `users.role` when no subscription records exist.
+        """
+        if not users:
+            return {}
+
+        current_time = _ensure_utc(now or datetime.now(timezone.utc))
+        user_ids = [u.id for u in users]
+
+        subs = (
+            db.query(Subscription)
+            .options(joinedload(Subscription.plan))
+            .filter(
+                Subscription.user_id.in_(user_ids),
+                Subscription.status.in_([
+                    SubscriptionStatus.ACTIVE.value,
+                    SubscriptionStatus.GRACE_PERIOD.value,
+                ]),
+            )
+            .order_by(Subscription.expires_at.desc(), Subscription.id.desc())
+            .all()
+        )
+
+        subs_by_user: dict[int, list[Subscription]] = {}
+        for sub in subs:
+            subs_by_user.setdefault(sub.user_id, []).append(sub)
+
+        resolved: dict[int, UserRole] = {}
+        for user in users:
+            base_role = (
+                user.role
+                if isinstance(user.role, UserRole)
+                else UserRole(str(user.role).strip().lower())
+            )
+            if base_role == UserRole.ADMIN:
+                resolved[user.id] = UserRole.ADMIN
+                continue
+
+            user_subs = subs_by_user.get(user.id, [])
+            active_sub: Optional[Subscription] = None
+            has_overdue_sub = False
+            for sub in user_subs:
+                expires_at_utc = _ensure_utc(sub.expires_at)
+                if expires_at_utc <= current_time:
+                    has_overdue_sub = True
+                elif sub.status == SubscriptionStatus.ACTIVE.value and active_sub is None:
+                    active_sub = sub
+
+            if active_sub is not None and active_sub.plan is not None:
+                plan_code = (active_sub.plan.code or "").strip().lower()
+                if plan_code.startswith("ultra"):
+                    resolved[user.id] = UserRole.ULTRA
+                elif plan_code.startswith("pro") and base_role == UserRole.FREE:
+                    resolved[user.id] = UserRole.PRO
+                else:
+                    resolved[user.id] = base_role
+            elif active_sub is None and has_overdue_sub and base_role in (UserRole.PRO, UserRole.ULTRA):
+                resolved[user.id] = UserRole.FREE
+            else:
+                resolved[user.id] = base_role
+
+        return resolved
+
+    @staticmethod
+    def resolve_effective_user_role(
+        db: Session,
+        user: Optional[User],
+        now: Optional[datetime] = None,
+    ) -> Optional[UserRole]:
+        """Resolve a single user's effective subscription role tier (or None if guest)."""
+        if user is None:
+            return None
+        resolved_map = SubscriptionService.resolve_effective_roles_map(db=db, users=[user], now=now)
+        return resolved_map.get(user.id, user.role)
 
     @staticmethod
     def get_user_subscription(db: Session, user: User) -> MySubscriptionResponse:

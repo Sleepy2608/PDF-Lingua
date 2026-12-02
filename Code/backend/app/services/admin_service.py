@@ -44,6 +44,7 @@ from app.schemas.admin import (
     AdminUserListItem,
     AdminUserListResponse,
 )
+from app.services.subscription_service import SubscriptionService
 
 
 class AdminService:
@@ -607,14 +608,20 @@ class AdminService:
     def _build_feedback_detail(
         feedback: Feedback,
         linked_user: Optional[User] = None,
+        effective_role: Optional[UserRole] = None,
     ) -> AdminFeedbackDetailResponse:
         """Construct a full AdminFeedbackDetailResponse from an ORM Feedback and optional User."""
+        resolved_role = (
+            effective_role
+            if effective_role is not None
+            else (linked_user.role if linked_user else None)
+        )
         return AdminFeedbackDetailResponse(
             id=feedback.id,
             user_id=feedback.user_id,
             user_email=linked_user.email if linked_user else None,
             user_full_name=linked_user.full_name if linked_user else None,
-            user_role=linked_user.role if linked_user else None,
+            user_role=resolved_role,
             name=feedback.name,
             email=feedback.email,
             topic=feedback.topic,
@@ -706,21 +713,31 @@ class AdminService:
             .all()
         )
 
-        # Batch fetch linked users to avoid N+1 queries
+        # Batch fetch linked users and resolve effective subscription tiers to avoid N+1 queries
         user_ids = list({fb.user_id for fb in records if fb.user_id is not None})
         users_map: dict[int, User] = {}
+        effective_roles_map: dict[int, UserRole] = {}
         if user_ids:
             linked_users = db.query(User).filter(User.id.in_(user_ids)).all()
             users_map = {u.id: u for u in linked_users}
+            effective_roles_map = SubscriptionService.resolve_effective_roles_map(
+                db=db,
+                users=linked_users,
+            )
 
         items: list[AdminFeedbackItem] = []
         for fb in records:
             linked_user = users_map.get(fb.user_id) if fb.user_id is not None else None
+            effective_role = (
+                effective_roles_map.get(fb.user_id, linked_user.role)
+                if linked_user is not None and fb.user_id is not None
+                else None
+            )
             items.append(
                 AdminFeedbackItem(
                     id=fb.id,
                     user_id=fb.user_id,
-                    user_role=linked_user.role if linked_user else None,
+                    user_role=effective_role,
                     name=fb.name,
                     email=fb.email,
                     topic=fb.topic,
@@ -761,7 +778,12 @@ class AdminService:
             feedback.user
             or (db.query(User).filter(User.id == feedback.user_id).first() if feedback.user_id else None)
         )
-        return AdminService._build_feedback_detail(feedback=feedback, linked_user=linked_user)
+        effective_role = SubscriptionService.resolve_effective_user_role(db=db, user=linked_user)
+        return AdminService._build_feedback_detail(
+            feedback=feedback,
+            linked_user=linked_user,
+            effective_role=effective_role,
+        )
 
     @staticmethod
     def update_feedback_status(
@@ -816,5 +838,10 @@ class AdminService:
             feedback.user
             or (db.query(User).filter(User.id == feedback.user_id).first() if feedback.user_id else None)
         )
-        return AdminService._build_feedback_detail(feedback=feedback, linked_user=linked_user)
+        effective_role = SubscriptionService.resolve_effective_user_role(db=db, user=linked_user)
+        return AdminService._build_feedback_detail(
+            feedback=feedback,
+            linked_user=linked_user,
+            effective_role=effective_role,
+        )
 

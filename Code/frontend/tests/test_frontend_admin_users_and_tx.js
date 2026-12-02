@@ -633,6 +633,18 @@ test('Admin Feedback Rendering: Summary badges, Guest/Role pills, XSS escaping, 
     rejected_count: 1,
     items: [
       {
+        id: 40,
+        user_id: 7,
+        user_role: 'ultra',
+        name: 'Người Dùng Ultra',
+        email: 'ultra@example.com',
+        topic: 'support',
+        message_preview: 'Kiểm tra hiển thị nhãn gói Ultra trong bảng phản hồi.',
+        status: 'pending',
+        has_admin_notes: false,
+        created_at: '2026-11-29T05:30:00Z',
+      },
+      {
         id: 41,
         user_id: 11,
         user_role: 'pro',
@@ -656,6 +668,18 @@ test('Admin Feedback Rendering: Summary badges, Guest/Role pills, XSS escaping, 
         has_admin_notes: false,
         created_at: '2026-11-29T07:00:00Z',
       },
+      {
+        id: 43,
+        user_id: 5,
+        user_role: 'free',
+        name: 'Người Dùng Free',
+        email: 'free@example.com',
+        topic: 'other',
+        message_preview: 'Phản hồi từ tài khoản gói miễn phí.',
+        status: 'resolved',
+        has_admin_notes: false,
+        created_at: '2026-11-29T07:30:00Z',
+      },
     ],
   });
 
@@ -672,11 +696,40 @@ test('Admin Feedback Rendering: Summary badges, Guest/Role pills, XSS escaping, 
   const html = env.elements.adminFbTableBody.innerHTML;
   assert(html.includes('&lt;img src=x onerror=alert(1)&gt;'), 'Must escape XSS in sender name');
   assert(html.includes('&lt;script&gt;evil()&lt;/script&gt;'), 'Must escape XSS in message_preview');
-  assert(html.includes('role-badge pro'), 'Authenticated Pro user must render Pro badge');
+  assert(
+    html.includes('<span class="role-badge ultra">ULTRA</span>'),
+    'Authenticated Ultra user must render Ultra badge instead of falling back to Free'
+  );
+  assert(html.includes('<span class="role-badge pro">PRO</span>'), 'Authenticated Pro user must render Pro badge');
+  assert(
+    html.includes('<span class="role-badge free">Người dùng Free</span>'),
+    'Authenticated Free user must preserve Free badge'
+  );
   assert(html.includes('fb-guest-badge') && html.includes('Khách'), 'Guest feedback must render Guest badge');
   assert(html.includes('fb-topic-pill bug') && html.includes('Báo lỗi OCR / Dịch'), 'Bug topic pill must render');
   assert(html.includes('fb-status-pill in_progress') && html.includes('Đang xử lý'), 'In-progress status pill must render');
   assert(html.includes('fb-notes-tag') && html.includes('Ghi chú'), 'Admin notes indicator must render when has_admin_notes=true');
+
+  // Verify detail modal also renders ULTRA consistently for Ultra senders
+  env.admin.renderFeedbackDetailModal({
+    id: 40,
+    user_id: 7,
+    user_email: 'ultra@example.com',
+    user_role: 'ultra',
+    name: 'Người Dùng Ultra',
+    email: 'ultra@example.com',
+    topic: 'support',
+    message: 'Kiểm tra hiển thị nhãn gói Ultra trong modal chi tiết.',
+    status: 'pending',
+    admin_notes: null,
+    created_at: '2026-11-29T05:30:00Z',
+    updated_at: '2026-11-29T05:30:00Z',
+  });
+  assert(
+    env.elements.fbDetailAccountMeta.textContent.includes('ultra@example.com') &&
+      env.elements.fbDetailAccountMeta.textContent.includes('(ULTRA)'),
+    'Detail modal must display ULTRA role consistently with feedback list'
+  );
 
   // 3. Switch tab to feedbacks and verify panel switching
   env.admin.switchAdminTab('feedbacks');
@@ -693,6 +746,8 @@ test('Admin Feedback Rendering: Summary badges, Guest/Role pills, XSS escaping, 
   assert.strictEqual(env.elements.adminFbResolvedBadge.textContent, 'Resolved: 6');
   assert.strictEqual(env.elements.adminFbTotalBadge.textContent, '12 feedbacks');
   const enHtml = env.elements.adminFbTableBody.innerHTML;
+  assert(enHtml.includes('<span class="role-badge ultra">ULTRA</span>'), 'Ultra badge must remain ULTRA in English');
+  assert(enHtml.includes('<span class="role-badge free">Free User</span>'), 'Free badge must localize to English');
   assert(enHtml.includes('OCR / Translation Bug'), 'Topic pill must localize to English');
   assert(enHtml.includes('In Progress'), 'Status pill must localize to English');
   assert(enHtml.includes('Guest'), 'Guest badge must localize to English');
