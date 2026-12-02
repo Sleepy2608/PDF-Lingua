@@ -1217,7 +1217,7 @@
       });
     }
     if (uniqueEl) {
-      uniqueEl.textContent = t('admin_traffic_unique_count', `${traffic.unique_visitors} IP duy nhất`, {
+      uniqueEl.textContent = t('admin_traffic_unique_count', `${traffic.unique_visitors} IP khác nhau`, {
         count: traffic.unique_visitors,
       });
     }
@@ -1242,8 +1242,8 @@
       valueKey: 'unique_visitors',
       strokeColor: '#16A34A',
       dotClass: 'unique',
-      yAxisLabel: t('admin_traffic_unique_yaxis', 'IP duy nhất'),
-      seriesLabel: t('admin_traffic_unique_series', 'Duy nhất'),
+      yAxisLabel: t('admin_traffic_unique_yaxis', 'Số IP'),
+      seriesLabel: t('admin_traffic_unique_series', 'Khách'),
     });
   }
 
@@ -1259,7 +1259,7 @@
     const multiCount = data.multi_ip_users_count || 0;
 
     if (uniqueBadge) {
-      uniqueBadge.textContent = t('admin_ip_unique_badge', `IP duy nhất (24h): ${data.unique_ips_24h || 0}`, {
+      uniqueBadge.textContent = t('admin_ip_unique_badge', `IP khác nhau (24h): ${data.unique_ips_24h || 0}`, {
         count: data.unique_ips_24h || 0,
       });
     }
