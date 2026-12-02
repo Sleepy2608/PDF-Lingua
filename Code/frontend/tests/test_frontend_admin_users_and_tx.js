@@ -294,6 +294,36 @@ test('Users Directory: Renders roles, status pills, IP cells, self-tag, and coun
   assert(html.includes('Hạ Miễn phí'), 'Pro user must show demote button');
   assert(html.includes('Cấp Pro'), 'Free user must show grant Pro button');
   assert(html.includes('Mở khóa'), 'Locked user must show unlock button');
+  assert(html.includes('</svg>Free</span>'), 'Free user badge in admin table must display Free');
+  assert(!html.includes('Người dùng Free'), 'Admin user table must not display Người dùng Free');
+});
+
+test('Users Directory: Protects other admin rows from lock/demote and uses Plan Info column label', () => {
+  const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert(indexHtml.includes('data-i18n="admin_th_role">Thông tin gói</th>'), 'User table header must be Thông tin gói');
+
+  const env = createEnv('vi');
+  assert.strictEqual(env.i18n.t('admin_th_role'), 'Thông tin gói', 'VI admin_th_role must be Thông tin gói');
+
+  env.admin.renderAdminUsersTable([
+    {
+      id: 99,
+      email: 'other_admin@gmail.com',
+      full_name: 'Other Admin',
+      role: 'admin',
+      is_active: true,
+      document_count: 0,
+      last_ip: '127.0.0.1',
+      last_device: 'Chrome / Windows',
+      multi_ip_warning: false,
+      created_at: '2026-11-04T06:50:00Z',
+    },
+  ]);
+
+  const html = env.elements.adminUsersTableBody.innerHTML;
+  assert(html.includes('(Quản trị viên)'), 'Other admin row must show protected admin tag');
+  assert(!html.includes('data-action="lock"'), 'Other admin row must not render lock button');
+  assert(!html.includes('data-action="change-role"'), 'Other admin row must not render change-role button');
 });
 
 test('Access Audit Logs: Renders badges, login/register pills, and filters by user safely', () => {

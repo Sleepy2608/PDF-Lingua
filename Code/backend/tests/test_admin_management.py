@@ -308,6 +308,35 @@ def test_admin_cannot_lock_own_account(admin_test_env):
     assert res.json()["error_code"] == "CANNOT_LOCK_SELF"
 
 
+def test_admin_cannot_lock_another_admin_account(admin_test_env):
+    """Admin cannot suspend/lock another administrator account."""
+    db_gen = app.dependency_overrides[get_db]()
+    db = next(db_gen)
+    try:
+        other_admin = User(
+            email="other_admin@example.com",
+            hashed_password="pw_other_admin_hash",
+            full_name="Other Admin",
+            role=UserRole.ADMIN,
+            is_active=True,
+        )
+        db.add(other_admin)
+        db.commit()
+        db.refresh(other_admin)
+        other_admin_id = other_admin.id
+    finally:
+        db.close()
+
+    headers = {"Authorization": f"Bearer {admin_test_env['admin_token']}"}
+    res = client.patch(
+        f"/api/admin/users/{other_admin_id}/status",
+        json={"is_active": False},
+        headers=headers,
+    )
+    assert res.status_code == 400
+    assert res.json()["error_code"] == "CANNOT_LOCK_ADMIN"
+
+
 # ==============================================================================
 # Role Elevation & Demotion Tests (PDFL-197)
 # ==============================================================================
