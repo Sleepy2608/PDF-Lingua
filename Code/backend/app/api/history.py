@@ -28,6 +28,7 @@ from app.schemas.common import ApiResponse
 from app.schemas.processing_history import (
     HistoryCleanupResponse,
     HistoryDeleteResponse,
+    PageTranslationBulkUpdateRequest,
     PageTranslationItem,
     PageTranslationListResponse,
     PageTranslationUpdateRequest,
@@ -252,6 +253,56 @@ async def get_history_pages(
     return ApiResponse(
         data=PageTranslationListResponse.model_validate(pages_data),
         message=f"Lấy danh sách {pages_data['total_pages']} trang kết quả dịch thành công.",
+    )
+
+
+@router.put("/{history_id}/pages", response_model=ApiResponse[PageTranslationListResponse])
+async def update_history_pages_bulk(
+    history_id: Annotated[int, Path(gt=0, description="ID định danh bản ghi lịch sử (> 0).")],
+    payload: PageTranslationBulkUpdateRequest = ...,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Cập nhật đồng bộ toàn bộ danh sách kết quả dịch theo từng trang và ngôn ngữ đích
+    sau khi dịch lại toàn bộ tài liệu.
+    """
+    if history_id <= 0:
+        raise BadRequestException(
+            message="history_id phải là số nguyên dương (> 0).",
+            error_code="INVALID_HISTORY_ID",
+            details={"history_id": history_id},
+        )
+
+    is_admin = current_user.role == UserRole.ADMIN
+    logger.info(
+        f"[HistoryAPI] User {current_user.email} (id={current_user.id}, role={current_user.role}) "
+        f"bulk updating {len(payload.pages)} pages for history_id={history_id} (target_lang={payload.target_lang!r})."
+    )
+
+    try:
+        updated_pages_data = history_service.save_history_pages_bulk(
+            db=db,
+            history_id=history_id,
+            pages=[p.model_dump() for p in payload.pages],
+            target_lang=payload.target_lang,
+            translated_text=payload.translated_text,
+            engine_used=payload.engine_used,
+            current_user_id=current_user.id,
+            is_admin=is_admin,
+        )
+    except SQLAlchemyError as exc:
+        logger.error(f"[HistoryAPI] Database error bulk updating pages for history_id={history_id}: {exc}")
+        raise AppException(
+            message="Lỗi cơ sở dữ liệu khi đồng bộ danh sách trang đã dịch. Vui lòng thử lại sau.",
+            status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
+            error_code="DATABASE_ERROR",
+            details=None,
+        ) from exc
+
+    return ApiResponse(
+        data=PageTranslationListResponse.model_validate(updated_pages_data),
+        message=f"Cập nhật đồng bộ {updated_pages_data['total_pages']} trang kết quả dịch thành công.",
     )
 
 

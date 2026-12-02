@@ -143,6 +143,7 @@ function createMockWorkspaceEnv({ token = null, fetchImpl = null, lang = 'vi' } 
     'countOriginal',
     'countTranslated',
     'targetLangSelect',
+    'btnRetranslate',
     'workspaceViewsWrapper',
     'viewModeSwitcher',
     'btnViewModeText',
@@ -821,6 +822,389 @@ async function runAllSuites() {
     assert.ok(env.elements.pageStatusBadge.classList.contains('status-error'));
     assert.strictEqual(env.elements.btnSavePageTranslation.disabled, false);
     assert.strictEqual(env.elements.btnReloadPageTranslation.disabled, false);
+  });
+
+  // =========================================================================
+  // SUITE 7: PDFL-154 Regression - Full Retranslate Per-Page Sync & Race Guard
+  // =========================================================================
+  console.log('\n[Suite 7] PDFL-154 Regression: Per-Page Sync on Full Retranslate');
+
+  function sampleEnglishReadingDoc(historyId = null) {
+    return {
+      document_id: historyId ? 303 : null,
+      history_id: historyId,
+      filename: 'English_Reading_Document.pdf',
+      page_count: 2,
+      file_size_mb: 0.1,
+      target_lang: 'vi',
+      is_ocr_used: false,
+      original_text: 'Page 1 English: The Power of Small Habits.\n\nPage 2 English: A Simple Seven-Day Challenge.',
+      translated_text: 'Trang 1 Tiếng Việt: Sức mạnh của thói quen nhỏ.\n\nTrang 2 Tiếng Việt: Thử thách bảy ngày đơn giản.',
+      engine_used: 'google',
+      pages: [
+        {
+          page_number: 1,
+          original_text: 'Page 1 English: The Power of Small Habits.',
+          translated_text: 'Trang 1 Tiếng Việt: Sức mạnh của thói quen nhỏ.',
+          is_ocr_used: false,
+          is_blank: false,
+          target_lang: 'vi',
+          engine_used: 'google',
+          status: 'completed',
+          updated_at: '2026-12-01T03:44:00+00:00',
+        },
+        {
+          page_number: 2,
+          original_text: 'Page 2 English: A Simple Seven-Day Challenge.',
+          translated_text: 'Trang 2 Tiếng Việt: Thử thách bảy ngày đơn giản.',
+          is_ocr_used: false,
+          is_blank: false,
+          target_lang: 'vi',
+          engine_used: 'google',
+          status: 'completed',
+          updated_at: '2026-12-01T03:44:00+00:00',
+        },
+      ],
+    };
+  }
+
+  function createStatefulTranslationBackend(initialPages) {
+    const serverState = {
+      target_lang: 'vi',
+      pages: initialPages.map((p) => ({ ...p })),
+    };
+    const calls = [];
+    const translationsByLang = {
+      'zh-CN': {
+        1: '第1页中文：小习惯的力量。',
+        2: '第2页中文：简单的七日挑战。',
+      },
+      ja: {
+        1: '1ページ日本語：小さな習慣の力。',
+        2: '2ページ日本語：シンプルな7日間チャレンジ。',
+      },
+      fr: {
+        1: 'Page 1 Français: Le pouvoir des petites habitudes.',
+        2: 'Page 2 Français: Un simple défi de sept jours.',
+      },
+      en: {
+        1: 'Page 1 English: The Power of Small Habits.',
+        2: 'Page 2 English: A Simple Seven-Day Challenge.',
+      },
+    };
+
+    const fetchImpl = async (url, opts = {}) => {
+      const method = opts.method || 'GET';
+      const parsedBody = opts.body ? JSON.parse(opts.body) : null;
+      calls.push({ method, url, body: parsedBody });
+
+      if (method === 'POST' && url.endsWith('/api/process/retranslate')) {
+        const lang = parsedBody.target_lang || 'vi';
+        const langMap = translationsByLang[lang] || {};
+        if (Array.isArray(parsedBody.pages) && parsedBody.pages.length > 0) {
+          const translatedPages = parsedBody.pages.map((p) => ({
+            page_number: p.page_number,
+            original_text: p.original_text,
+            translated_text: p.is_blank ? '' : (langMap[p.page_number] || `[${lang}] ${p.original_text}`),
+            is_ocr_used: Boolean(p.is_ocr_used),
+            is_blank: Boolean(p.is_blank),
+            target_lang: lang,
+            engine_used: 'google',
+            status: p.is_blank ? 'blank' : 'completed',
+            updated_at: '2026-12-01T03:50:13+00:00',
+          }));
+          const combined = translatedPages.map((p) => p.translated_text).filter(Boolean).join('\n\n');
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              success: true,
+              data: {
+                pages: translatedPages,
+                translated_text: combined,
+                target_lang: lang,
+                engine_used: 'google',
+              },
+            }),
+          };
+        }
+        // Single-page retranslate request
+        const matchedPage = serverState.pages.find((p) => p.original_text === parsedBody.text);
+        const pageNum = matchedPage ? matchedPage.page_number : 2;
+        const singleTrans = langMap[pageNum]
+          ? `${langMap[pageNum]} (单页重译)`
+          : `[${lang}] ${parsedBody.text}`;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            data: {
+              translated_text: singleTrans,
+              target_lang: lang,
+              engine_used: 'google',
+            },
+          }),
+        };
+      }
+
+      if (method === 'PUT' && /\/api\/history\/\d+\/pages$/.test(url)) {
+        serverState.target_lang = parsedBody.target_lang;
+        serverState.pages = parsedBody.pages.map((p) => ({
+          ...p,
+          target_lang: parsedBody.target_lang,
+        }));
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            data: {
+              history_id: 324,
+              document_id: 303,
+              target_lang: serverState.target_lang,
+              total_pages: serverState.pages.length,
+              pages: serverState.pages,
+            },
+          }),
+        };
+      }
+
+      if (method === 'PUT' && /\/api\/history\/\d+\/pages\/(\d+)$/.test(url)) {
+        const pageNum = parseInt(url.match(/\/pages\/(\d+)$/)[1], 10);
+        const idx = serverState.pages.findIndex((p) => p.page_number === pageNum);
+        if (idx >= 0) {
+          serverState.pages[idx] = {
+            ...serverState.pages[idx],
+            translated_text: parsedBody.translated_text,
+            target_lang: parsedBody.target_lang || serverState.target_lang,
+            status: 'edited',
+            updated_at: '2026-12-01T03:51:32+00:00',
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            data: serverState.pages[idx],
+          }),
+        };
+      }
+
+      if (method === 'GET' && /\/api\/history\/\d+\/pages\/(\d+)$/.test(url)) {
+        const pageNum = parseInt(url.match(/\/pages\/(\d+)$/)[1], 10);
+        const found = serverState.pages.find((p) => p.page_number === pageNum);
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            data: { ...found },
+          }),
+        };
+      }
+
+      return { ok: false, status: 404, json: async () => ({ success: false, message: 'Not found' }) };
+    };
+
+    return { fetchImpl, calls, serverState };
+  }
+
+  await runAsyncTest('7.1 (Test 1): Retranslating en->vi doc to zh-CN updates both page 1 and page 2 without stale vi', async () => {
+    const doc = sampleEnglishReadingDoc(324);
+    const backend = createStatefulTranslationBackend(doc.pages);
+    const env = createMockWorkspaceEnv({ token: 'valid-jwt-token', fetchImpl: backend.fetchImpl });
+
+    env.ws.renderWorkspace(doc);
+    env.ws.setPageViewMode('page');
+    assert.strictEqual(env.ws.getCurrentTranslationPageNum(), 1);
+    assert.strictEqual(env.elements.paneTranslated.innerText, 'Trang 1 Tiếng Việt: Sức mạnh của thói quen nhỏ.');
+
+    // Change target language to Chinese and retranslate full file
+    env.elements.targetLangSelect.value = 'zh-CN';
+    const ok = await env.ws.handleRetranslate();
+    assert.strictEqual(ok, true);
+
+    // Page 1 must show ONLY page 1 Chinese (not merged doc, not Vietnamese)
+    assert.strictEqual(env.elements.paneTranslated.innerText, '第1页中文：小习惯的力量。');
+    assert.strictEqual(env.ws.getCurrentDocData().target_lang, 'zh-CN');
+
+    // Switch to Page 2: MUST show Page 2 Chinese, NOT stale Vietnamese
+    env.ws.nextTranslationPage();
+    assert.strictEqual(env.ws.getCurrentTranslationPageNum(), 2);
+    assert.strictEqual(env.elements.paneTranslated.innerText, '第2页中文：简单的七日挑战。');
+    assert.strictEqual(env.elements.paneTranslated.innerText.includes('Tiếng Việt'), false);
+
+    // Server bulk persistence must have been invoked
+    assert.ok(backend.calls.some((c) => c.method === 'PUT' && c.url.endsWith('/api/history/324/pages')));
+    assert.strictEqual(backend.serverState.target_lang, 'zh-CN');
+    assert.strictEqual(backend.serverState.pages[1].translated_text, '第2页中文：简单的七日挑战。');
+  });
+
+  await runAsyncTest('7.2 (Test 2): Repeatedly switching between page 1 and page 2 (and reloading) never revives old vi', async () => {
+    for (const token of [null, 'valid-jwt-token']) {
+      const doc = sampleEnglishReadingDoc(token ? 324 : null);
+      const backend = createStatefulTranslationBackend(doc.pages);
+      const env = createMockWorkspaceEnv({ token, fetchImpl: backend.fetchImpl });
+
+      env.ws.renderWorkspace(doc);
+      env.ws.setPageViewMode('page');
+
+      // Add an unsaved Vietnamese draft on page 2 to verify stale drafts are also cleared
+      env.ws.selectTranslationPage(2);
+      env.elements.paneTranslated.innerText = 'Nháp tiếng Việt cũ trang 2';
+      env.elements.paneTranslated.dispatch('input');
+      env.ws.selectTranslationPage(1);
+
+      env.elements.targetLangSelect.value = 'zh-CN';
+      await env.ws.handleRetranslate();
+
+      // Switch 1 -> 2 -> 1 -> 2 -> 1 -> all -> page(1) -> 2
+      for (let cycle = 0; cycle < 3; cycle++) {
+        env.ws.selectTranslationPage(2);
+        assert.strictEqual(env.elements.paneTranslated.innerText, '第2页中文：简单的七日挑战。');
+        assert.strictEqual(env.elements.paneTranslated.innerText.includes('Tiếng Việt'), false);
+
+        env.ws.selectTranslationPage(1);
+        assert.strictEqual(env.elements.paneTranslated.innerText, '第1页中文：小习惯的力量。');
+        assert.strictEqual(env.elements.paneTranslated.innerText.includes('Tiếng Việt'), false);
+      }
+
+      // Reload page 2 from persistence (server for Auth, sessionStorage snapshot for Guest)
+      env.ws.selectTranslationPage(2);
+      const reloaded = await env.ws.handleReloadCurrentPage();
+      assert.strictEqual(reloaded, true);
+      assert.strictEqual(env.elements.paneTranslated.innerText, '第2页中文：简单的七日挑战。');
+
+      // Switch to All Pages and back to Single Page
+      env.ws.setPageViewMode('all');
+      assert.ok(env.elements.paneTranslated.innerText.includes('第1页中文：小习惯的力量。'));
+      assert.ok(env.elements.paneTranslated.innerText.includes('第2页中文：简单的七日挑战。'));
+      assert.strictEqual(env.elements.paneTranslated.innerText.includes('Tiếng Việt'), false);
+
+      env.ws.setPageViewMode('page');
+      assert.strictEqual(env.elements.paneTranslated.innerText, '第2页中文：简单的七日挑战。');
+    }
+  });
+
+  await runAsyncTest('7.3 (Test 3): Retranslating page 2 alone updates page 2 accurately without affecting page 1', async () => {
+    const doc = sampleEnglishReadingDoc(324);
+    const backend = createStatefulTranslationBackend(doc.pages);
+    const env = createMockWorkspaceEnv({ token: 'valid-jwt-token', fetchImpl: backend.fetchImpl });
+
+    env.ws.renderWorkspace(doc);
+    env.ws.setPageViewMode('page');
+    env.elements.targetLangSelect.value = 'zh-CN';
+    await env.ws.handleRetranslate();
+
+    const page1Before = env.ws.getCurrentDocData().pages[0].translated_text;
+    assert.strictEqual(page1Before, '第1页中文：小习惯的力量。');
+
+    // Retranslate only page 2
+    env.ws.selectTranslationPage(2);
+    const singleOk = await env.ws.handleRetranslateCurrentPage();
+    assert.strictEqual(singleOk, true);
+    assert.strictEqual(env.elements.paneTranslated.innerText, '第2页中文：简单的七日挑战。 (单页重译)');
+
+    // Page 1 must remain completely untouched
+    env.ws.selectTranslationPage(1);
+    assert.strictEqual(env.elements.paneTranslated.innerText, page1Before);
+    assert.strictEqual(env.ws.getCurrentDocData().pages[0].translated_text, page1Before);
+    assert.strictEqual(env.ws.getCurrentDocData().pages[1].translated_text, '第2页中文：简单的七日挑战。 (单页重译)');
+  });
+
+  await runAsyncTest('7.4 (Test 4): Rapid consecutive target language switches ignore stale out-of-order responses', async () => {
+    const doc = sampleEnglishReadingDoc(null);
+    const pendingResolvers = {};
+
+    const delayedFetch = (url, opts = {}) => {
+      const body = JSON.parse(opts.body);
+      const lang = body.target_lang;
+      return new Promise((resolve) => {
+        pendingResolvers[lang] = () => {
+          const pages = body.pages.map((p) => ({
+            page_number: p.page_number,
+            original_text: p.original_text,
+            translated_text: `[${lang}] Page ${p.page_number} translated`,
+            is_ocr_used: false,
+            is_blank: false,
+            target_lang: lang,
+            engine_used: 'google',
+            status: 'completed',
+            updated_at: '2026-12-01T04:00:00+00:00',
+          }));
+          resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              success: true,
+              data: {
+                pages,
+                translated_text: pages.map((p) => p.translated_text).join('\n\n'),
+                target_lang: lang,
+                engine_used: 'google',
+              },
+            }),
+          });
+        };
+      });
+    };
+
+    const env = createMockWorkspaceEnv({ token: null, fetchImpl: delayedFetch });
+    env.ws.renderWorkspace(doc);
+    env.ws.setPageViewMode('page');
+
+    // Trigger 3 consecutive language switches: ja -> fr -> zh-CN
+    env.elements.targetLangSelect.value = 'ja';
+    const pJa = env.ws.handleRetranslate();
+
+    env.elements.targetLangSelect.value = 'fr';
+    const pFr = env.ws.handleRetranslate();
+
+    env.elements.targetLangSelect.value = 'zh-CN';
+    const pZh = env.ws.handleRetranslate();
+
+    // Resolve newest (zh-CN) FIRST, then older (fr, ja) AFTERWARDS (worst-case out-of-order race)
+    pendingResolvers['zh-CN']();
+    await pZh;
+    pendingResolvers.fr();
+    await pFr;
+    pendingResolvers.ja();
+    await pJa;
+
+    assert.strictEqual(env.ws.getCurrentDocData().target_lang, 'zh-CN');
+    assert.strictEqual(env.elements.paneTranslated.innerText, '[zh-CN] Page 1 translated');
+
+    env.ws.selectTranslationPage(2);
+    assert.strictEqual(env.elements.paneTranslated.innerText, '[zh-CN] Page 2 translated');
+    assert.strictEqual(env.ws.getCurrentDocData().pages[0].target_lang, 'zh-CN');
+    assert.strictEqual(env.ws.getCurrentDocData().pages[1].target_lang, 'zh-CN');
+  });
+
+  await runAsyncTest('7.5: Failed full retranslate preserves prior page translations and reverts language select', async () => {
+    const doc = sampleEnglishReadingDoc(null);
+    const env = createMockWorkspaceEnv({
+      token: null,
+      fetchImpl: async () => ({
+        ok: false,
+        status: 500,
+        json: async () => ({ success: false, detail: 'Translation backend unavailable' }),
+      }),
+    });
+
+    env.ws.renderWorkspace(doc);
+    env.ws.setPageViewMode('page');
+    env.elements.targetLangSelect.value = 'zh-CN';
+
+    const ok = await env.ws.handleRetranslate();
+    assert.strictEqual(ok, false);
+    assert.strictEqual(env.elements.targetLangSelect.value, 'vi');
+    assert.strictEqual(env.elements.btnRetranslate.disabled, false);
+    assert.strictEqual(env.ws.getCurrentDocData().target_lang, 'vi');
+    assert.strictEqual(env.elements.paneTranslated.innerText, 'Trang 1 Tiếng Việt: Sức mạnh của thói quen nhỏ.');
+    env.ws.selectTranslationPage(2);
+    assert.strictEqual(env.elements.paneTranslated.innerText, 'Trang 2 Tiếng Việt: Thử thách bảy ngày đơn giản.');
   });
 
   console.log(`\n=== SUMMARY: ${passedTests}/${totalTests} PASSED (${failedTests} FAILED) ===`);

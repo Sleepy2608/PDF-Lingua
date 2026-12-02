@@ -2005,6 +2005,182 @@ async function runAllTests() {
     assert.strictEqual(sharedStorage.getItem('pdfl_guest_token_job-guest-reload-99'), null);
   });
 
+  // =========================================================================
+  // PDFL-154 Subtask 4: Guest Token, Auth Polling, MIME Normalization & 429
+  // =========================================================================
+
+  await test('PDFL-154 Subtask 4: Guest upload persists guest_token for SSE and polling fallback', async () => {
+    const env = createTestEnvironment();
+    env.fireDomReady();
+
+    const mockFile = { name: 'guest_doc.pdf', type: 'application/pdf', size: 2048 };
+    env.context.window.pdfLinguaUpload.setSelectedFile(mockFile);
+
+    let pollHeaders = null;
+    let pollUrl = '';
+    env.context.fetch = async (url, opts = {}) => {
+      if (url.endsWith('/jobs')) {
+        return {
+          ok: true,
+          status: 202,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            success: true,
+            data: {
+              job_id: 'guest-job-154',
+              guest_token: 'tok-secret-154',
+              status: 'PENDING',
+              progress_percentage: 10,
+            },
+          }),
+        };
+      }
+      pollUrl = url;
+      pollHeaders = opts.headers || {};
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => 'application/json' },
+        json: async () => ({
+          success: true,
+          data: {
+            job_id: 'guest-job-154',
+            status: 'PROCESSING',
+            progress_percentage: 45,
+          },
+        }),
+      };
+    };
+
+    await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+
+    assert.strictEqual(env.storage.getItem('pdfl_guest_token_guest-job-154'), 'tok-secret-154');
+    assert.strictEqual(MockEventSource.instances.length, 1);
+    assert(MockEventSource.instances[0].url.includes('guest_token=tok-secret-154'));
+
+    // Trigger SSE error -> polling must carry guest_token in both query and header
+    MockEventSource.instances[0].emitError(new Error('SSE closed'));
+    await new Promise(r => setImmediate(r));
+    assert(pollUrl.includes('guest_token=tok-secret-154'));
+    assert.strictEqual(pollHeaders['X-Guest-Token'], 'tok-secret-154');
+  });
+
+  await test('PDFL-154 Subtask 4: Polling 404 re-enables btnProcessPdf, shows error toast, and cleans token', async () => {
+    const env = createTestEnvironment();
+    env.fireDomReady();
+
+    const mockFile = { name: 'lost_job.pdf', type: 'application/pdf', size: 2048 };
+    env.context.window.pdfLinguaUpload.setSelectedFile(mockFile);
+
+    env.context.fetch = async (url) => {
+      if (url.endsWith('/jobs')) {
+        return {
+          ok: true,
+          status: 202,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            success: true,
+            data: { job_id: 'job-404-154', guest_token: 'tok-404', status: 'PENDING' },
+          }),
+        };
+      }
+      return {
+        ok: false,
+        status: 404,
+        headers: { get: () => 'application/json' },
+        json: async () => ({ detail: 'Not found' }),
+      };
+    };
+
+    await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+    MockEventSource.instances[0].emitError(new Error('SSE 404'));
+    await new Promise(r => setImmediate(r));
+
+    assert.strictEqual(env.elements['btnProcessPdf'].disabled, false);
+    assert.strictEqual(env.elements['processingModal'].style.display, 'none');
+    assert.strictEqual(env.storage.getItem('pdfl_guest_token_job-404-154'), null);
+    assert.strictEqual(env.context.window.pdfLinguaUploadLock.isLocked(), false);
+    assert(env.elements['toastContainer'].children.length >= 1, 'Expected error toast on polling 404');
+  });
+
+  await test('PDFL-154 Subtask 4: Authenticated upload skips unauthenticated SSE and polls directly with Bearer token', async () => {
+    const env = createTestEnvironment();
+    env.storage.setItem('pdfl_token', 'jwt-auth-token-154');
+    env.fireDomReady();
+
+    const mockFile = { name: 'auth_doc.pdf', type: 'application/pdf', size: 2048 };
+    env.context.window.pdfLinguaUpload.setSelectedFile(mockFile);
+
+    let pollAuthHeader = null;
+    env.context.fetch = async (url, opts = {}) => {
+      if (url.endsWith('/jobs')) {
+        return {
+          ok: true,
+          status: 202,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            success: true,
+            data: { job_id: 'auth-job-154', status: 'PENDING', progress_percentage: 10 },
+          }),
+        };
+      }
+      pollAuthHeader = opts.headers && opts.headers.Authorization;
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => 'application/json' },
+        json: async () => ({
+          success: true,
+          data: { job_id: 'auth-job-154', status: 'PROCESSING', progress_percentage: 50 },
+        }),
+      };
+    };
+
+    await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+    await new Promise(r => setImmediate(r));
+
+    assert.strictEqual(MockEventSource.instances.length, 0, 'Authenticated job should not open unauthenticated EventSource');
+    assert.strictEqual(pollAuthHeader, 'Bearer jwt-auth-token-154');
+  });
+
+  await test('PDFL-154 Subtask 4: Normalizes empty .pdf MIME type and recovers cleanly on HTTP 429', async () => {
+    const env = createTestEnvironment();
+    env.fireDomReady();
+
+    let appendedFile = null;
+    env.context.FormData = class {
+      constructor() { this.data = {}; }
+      append(k, v, fname) {
+        this.data[k] = v;
+        if (k === 'file') appendedFile = { value: v, filename: fname };
+      }
+    };
+
+    const mockFileEmptyMime = {
+      name: 'windows_no_mime.pdf',
+      type: '',
+      size: 4096,
+      slice: (start, end, type) => ({ sliced: true, type, size: end - start }),
+    };
+    env.context.window.pdfLinguaUpload.setSelectedFile(mockFileEmptyMime);
+
+    env.context.fetch = async () => ({
+      ok: false,
+      status: 429,
+      headers: { get: () => 'application/json' },
+      json: async () => ({ message: 'Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau 5 giây.' }),
+    });
+
+    await env.context.window.pdfLinguaWorkspace.handleProcessPdf();
+
+    assert(appendedFile && appendedFile.value && appendedFile.value.type === 'application/pdf');
+    assert.strictEqual(appendedFile.filename, 'windows_no_mime.pdf');
+    assert.strictEqual(env.elements['btnProcessPdf'].disabled, false);
+    assert.strictEqual(env.elements['processingModal'].style.display, 'none');
+    assert.strictEqual(env.context.window.pdfLinguaUploadLock.isLocked(), false);
+    assert(env.elements['toastContainer'].children.length >= 1);
+  });
+
   console.log('\n================================================================');
   console.log('SUMMARY: All frontend background jobs tests passed.');
   console.log('================================================================');

@@ -235,3 +235,304 @@ def test_pdfl_125_long_sentence_splitting_retains_sentence_order():
         pos = reconstructed.find(s)
         assert pos > prev_pos, f"Thứ tự của câu '{s}' bị xáo trộn!"
         prev_pos = pos
+
+
+# ==============================================================================
+# PDFL-154 Subtask 2: GTX POST, zh Normalization, MyMemory Sub-chunk/Error Filter,
+#                     Transient Retry & Accurate partial/failed Status
+# ==============================================================================
+
+
+def test_pdfl_154_gtx_uses_post_form_urlencoded_for_long_vietnamese_and_cjk():
+    """Verify Google GTX sends chunk in POST body (avoiding HTTP 414) with reasonable timeout."""
+    service = TranslationService()
+    captured = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return b'[[["\xe4\xb8\xad\xe6\x96\x87\xe7\xbf\xbb\xe8\xaf\x91", "src", null, null, 1]], null, "vi"]'
+
+    def fake_urlopen(req, timeout=None):
+        captured["method"] = req.get_method()
+        captured["url"] = req.full_url
+        captured["data"] = req.data
+        captured["content_type"] = req.get_header("Content-type")
+        captured["timeout"] = timeout
+        return FakeResponse()
+
+    long_vn_cjk = ("Tiếng Việt có dấu rất dài kết hợp 日本語 và 中文 nội dung. " * 25).strip()
+    with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+        translated, detected = service._translate_google_gtx(long_vn_cjk, target_lang="zh", source_lang="auto")
+
+    assert translated == "中文翻译"
+    assert detected == "vi"
+    assert captured["method"] == "POST"
+    assert "tl=zh-CN" in captured["url"]
+    assert "q=" not in captured["url"]
+    assert len(captured["url"]) < 120
+    assert captured["data"] is not None and b"q=" in captured["data"]
+    assert "application/x-www-form-urlencoded" in (captured["content_type"] or "")
+    assert captured["timeout"] == service.gtx_timeout and captured["timeout"] >= 15
+
+
+def test_pdfl_154_zh_alias_normalized_for_google_web_and_same_language():
+    """Verify target_lang='zh' normalizes to 'zh-CN' for GoogleTranslator and same-language guard."""
+    service = TranslationService(max_retries=0)
+
+    with (
+        patch.object(service, "_translate_google_gtx", side_effect=Exception("GTX error")),
+        patch("app.services.translation_service.GoogleTranslator") as mock_gt,
+    ):
+        mock_inst = MagicMock()
+        mock_inst.translate.return_value = "你好世界"
+        mock_gt.return_value = mock_inst
+
+        translated, engine = service.translate_chunk("Hello world", target_lang="zh", source_lang="en")
+        assert translated == "你好世界"
+        assert engine == "google_web"
+        mock_gt.assert_called_once_with(source="en", target="zh-CN")
+
+    # Auto-detected Chinese text targeting 'zh' must match 'zh-CN' as same_language
+    with (
+        patch.object(service, "_translate_google_gtx", side_effect=Exception("GTX error")),
+        patch("app.services.translation_service.GoogleTranslator", side_effect=Exception("Web error")),
+    ):
+        zh_text = "这是一个中文段落。"
+        translated, engine = service.translate_chunk(zh_text, target_lang="zh", source_lang="auto")
+        assert translated == zh_text
+        assert engine == "same_language"
+
+
+def test_pdfl_154_mymemory_subchunks_long_text_within_450_chars():
+    """Verify MyMemory fallback splits chunks > 450 chars into ordered sub-chunks <= 450 chars."""
+    service = TranslationService(max_retries=0, chunk_delay_seconds=0)
+    sentences = [f"English sentence number {i:02d} for testing MyMemory splitting." for i in range(1, 22)]
+    long_chunk = " ".join(sentences)
+    assert len(long_chunk) > 1000
+
+    received_lengths = []
+    received_texts = []
+
+    def fake_mm_translate(sub_text):
+        received_lengths.append(len(sub_text))
+        received_texts.append(sub_text)
+        return f"[MM]{sub_text}"
+
+    with (
+        patch.object(service, "_translate_google_gtx", side_effect=Exception("GTX unavailable")),
+        patch("app.services.translation_service.GoogleTranslator", side_effect=Exception("Web unavailable")),
+        patch("app.services.translation_service.MyMemoryTranslator") as mock_mm,
+    ):
+        mock_inst = MagicMock()
+        mock_inst.translate.side_effect = fake_mm_translate
+        mock_mm.return_value = mock_inst
+
+        translated, engine = service.translate_chunk(long_chunk, target_lang="vi", source_lang="en")
+
+    assert engine == "mymemory"
+    assert len(received_lengths) >= 3
+    assert all(length <= service.MYMEMORY_MAX_CHARS for length in received_lengths)
+    assert "English sentence number 01" in translated
+    assert "English sentence number 21" in translated
+    assert translated.find("number 01") < translated.find("number 10") < translated.find("number 21")
+
+
+def test_pdfl_154_mymemory_rejects_api_warning_and_error_strings():
+    """Verify MyMemory warning/error text is rejected rather than returned as translated content."""
+    service = TranslationService(max_retries=0, chunk_delay_seconds=0)
+    error_payloads = [
+        "MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS FOR TODAY.",
+        "QUERY LENGTH LIMIT EXCEEDED. MAX ALLOWED QUERY : 500 CHARS",
+    ]
+
+    for err_text in error_payloads:
+        with (
+            patch.object(service, "_translate_google_gtx", side_effect=Exception("GTX unavailable")),
+            patch("app.services.translation_service.GoogleTranslator", side_effect=Exception("Web unavailable")),
+            patch("app.services.translation_service.MyMemoryTranslator") as mock_mm,
+        ):
+            mock_inst = MagicMock()
+            mock_inst.translate.return_value = err_text
+            mock_mm.return_value = mock_inst
+
+            source_text = "Original English sentence."
+            translated, engine = service.translate_chunk(source_text, target_lang="vi", source_lang="en")
+
+        assert engine == "fallback_raw"
+        assert translated == source_text
+        assert "MYMEMORY" not in translated
+        assert "QUERY LENGTH LIMIT" not in translated
+
+
+def test_pdfl_154_retry_recovers_from_transient_timeout_and_429():
+    """Verify transient timeout and HTTP 429 errors are retried with bounded exponential backoff."""
+    service = TranslationService(max_retries=2, retry_backoff_seconds=0.25, chunk_delay_seconds=0)
+    sleep_calls = []
+
+    with (
+        patch("app.services.translation_service.time.sleep", side_effect=lambda d: sleep_calls.append(d)),
+        patch.object(
+            service,
+            "_translate_google_gtx",
+            side_effect=[
+                TimeoutError("The read operation timed out"),
+                Exception("HTTP 429 Too Many Requests"),
+                ("Bản dịch sau khi thử lại", "en"),
+            ],
+        ) as mock_gtx,
+    ):
+        translated, engine = service.translate_chunk("Hello retry", target_lang="vi", source_lang="en")
+
+    assert translated == "Bản dịch sau khi thử lại"
+    assert engine == "google"
+    assert mock_gtx.call_count == 3
+    assert sleep_calls == [0.25, 0.5]
+
+
+def test_pdfl_154_translate_text_reports_completed_partial_and_failed_status():
+    """Verify translate_text accurately sets status to completed, partial, or failed."""
+    service = TranslationService(chunk_delay_seconds=0)
+    two_paras = "First paragraph to translate.\n\nSecond paragraph to translate."
+
+    # All chunks succeed -> completed
+    with patch.object(service, "translate_chunk", side_effect=[("Đoạn 1", "google"), ("Đoạn 2", "google")]):
+        res_ok = service.translate_text(two_paras, target_lang="vi", max_chars=40)
+    assert res_ok["status"] == "completed"
+    assert res_ok["failed_chunk_count"] == 0
+
+    # Partial failure -> partial
+    with patch.object(
+        service,
+        "translate_chunk",
+        side_effect=[("Đoạn 1", "google"), ("Second paragraph to translate.", "fallback_raw")],
+    ):
+        res_partial = service.translate_text(two_paras, target_lang="vi", max_chars=40)
+    assert res_partial["status"] == "partial"
+    assert res_partial["failed_chunk_count"] == 1
+    assert "fallback_raw" in res_partial["engine_used"]
+
+    # Complete failure -> failed
+    with patch.object(
+        service,
+        "translate_chunk",
+        side_effect=[
+            ("First paragraph to translate.", "fallback_raw"),
+            ("Second paragraph to translate.", "fallback_raw"),
+        ],
+    ):
+        res_failed = service.translate_text(two_paras, target_lang="vi", max_chars=40)
+    assert res_failed["status"] == "failed"
+    assert res_failed["failed_chunk_count"] == 2
+
+
+# ==============================================================================
+# PDFL-154 Subtask 3: Corrupted Symbol Output Guard & Capped Post-Processing
+# ==============================================================================
+
+
+def test_pdfl_154_corrupted_symbol_output_triggers_fallback_to_next_tier():
+    """Verify symbol-only garbage output from GTX is rejected and falls back cleanly."""
+    service = TranslationService(max_retries=0, chunk_delay_seconds=0)
+    source_prose = "This is an English reading document about building small daily habits."
+
+    # Tier 1 returns random symbols -> must reject and use Tier 2 valid translation
+    with (
+        patch.object(service, "_translate_google_gtx", return_value=("# . / ? - # / . - ?", "en")),
+        patch("app.services.translation_service.GoogleTranslator") as mock_gt,
+    ):
+        mock_inst = MagicMock()
+        mock_inst.translate.return_value = "Đây là tài liệu đọc tiếng Anh về việc xây dựng thói quen nhỏ hằng ngày."
+        mock_gt.return_value = mock_inst
+
+        translated, engine = service.translate_chunk(source_prose, target_lang="vi", source_lang="en")
+
+    assert engine == "google_web"
+    assert translated == "Đây là tài liệu đọc tiếng Anh về việc xây dựng thói quen nhỏ hằng ngày."
+
+    # All tiers return random symbols -> must fall back to original text (fallback_raw), never return symbols
+    with (
+        patch.object(service, "_translate_google_gtx", return_value=("# . / ? - # / . - ?", "en")),
+        patch("app.services.translation_service.GoogleTranslator") as mock_gt,
+        patch("app.services.translation_service.MyMemoryTranslator") as mock_mm,
+    ):
+        gt_inst = MagicMock()
+        gt_inst.translate.return_value = "??? --- /// ### ..."
+        mock_gt.return_value = gt_inst
+
+        mm_inst = MagicMock()
+        mm_inst.translate.return_value = "#./?- #./?- #./?-"
+        mock_mm.return_value = mm_inst
+
+        translated_all_bad, engine_all_bad = service.translate_chunk(source_prose, target_lang="vi", source_lang="en")
+
+    assert engine_all_bad == "fallback_raw"
+    assert translated_all_bad == source_prose
+
+
+def test_pdfl_154_valid_symbols_numbers_urls_and_cjk_translations_not_falsely_rejected():
+    """Verify valid CJK translations, prices, URLs, and short formulas pass sanity checks."""
+    service = TranslationService(max_retries=0, chunk_delay_seconds=0)
+
+    # English -> Chinese valid translation
+    assert (
+        service._is_corrupted_translation_output(
+            "The power of small habits leads to meaningful progress.",
+            "小习惯的力量带来有意义的进步。",
+        )
+        is False
+    )
+    # English with price & URL -> Vietnamese
+    assert (
+        service._is_corrupted_translation_output(
+            "Visit https://example.com/price?id=12 for $100.50 (20% off).",
+            "Truy cập https://example.com/price?id=12 với giá $100.50 (giảm 20%).",
+        )
+        is False
+    )
+    # Short formula / numbers
+    assert service._is_corrupted_translation_output("C = 200,000 / 50%", "C = 200,000 / 50%") is False
+    # Corrupted output with replacement chars
+    assert (
+        service._is_corrupted_translation_output(
+            "A normal paragraph in English.",
+            "\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd",
+        )
+        is True
+    )
+
+
+def test_pdfl_154_latin_postprocess_caps_extra_gtx_calls_and_ignores_symbol_replacements():
+    """Verify LATIN_LANGS post-processing caps extra GTX calls and rejects symbol-only replacements."""
+    service = TranslationService(max_retries=0, chunk_delay_seconds=0)
+    # 14 distinct Chinese tokens remaining in a Vietnamese translation
+    cjk_tokens = [f"词{chr(0x4E00 + i)}" for i in range(14)]
+    initial_translated = "Bản dịch tiếng Việt gồm: " + " ".join(cjk_tokens)
+
+    extra_calls = []
+
+    def fake_gtx(text, target_lang="vi", source_lang="auto"):
+        if text == "English source paragraph with foreign words.":
+            return initial_translated, "en"
+        extra_calls.append(text)
+        # First foreign token returns corrupted symbols (must be ignored); others return valid word
+        if len(extra_calls) == 1:
+            return "###---", "zh-CN"
+        return f"tu_{len(extra_calls)}", "zh-CN"
+
+    with patch.object(service, "_translate_google_gtx", side_effect=fake_gtx):
+        translated, engine = service.translate_chunk(
+            "English source paragraph with foreign words.",
+            target_lang="vi",
+            source_lang="en",
+        )
+
+    assert engine == "google"
+    assert len(extra_calls) == service.MAX_FOREIGN_POSTPROCESS_CALLS
+    assert "###---" not in translated
+    assert "tu_2" in translated

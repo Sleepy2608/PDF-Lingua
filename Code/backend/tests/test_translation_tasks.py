@@ -137,6 +137,72 @@ def test_pdfl_117_retranslate_api_missing_required_fields():
     assert response.status_code == 422
 
 
+@patch("app.api.process.translation_service.translate_pages")
+def test_pdfl_154_retranslate_api_with_pages_translates_all_pages(mock_translate_pages):
+    mock_translate_pages.return_value = {
+        "pages": [
+            {
+                "page_number": 1,
+                "original_text": "Page 1 English content.",
+                "translated_text": "第1页中文内容。",
+                "is_ocr_used": False,
+                "is_blank": False,
+                "target_lang": "zh-CN",
+                "engine_used": "google",
+                "status": "completed",
+                "updated_at": "2026-12-01T03:50:13+00:00",
+            },
+            {
+                "page_number": 2,
+                "original_text": "Page 2 English content.",
+                "translated_text": "第2页中文内容。",
+                "is_ocr_used": False,
+                "is_blank": False,
+                "target_lang": "zh-CN",
+                "engine_used": "google",
+                "status": "completed",
+                "updated_at": "2026-12-01T03:50:13+00:00",
+            },
+        ],
+        "original_text": "Page 1 English content.\n\nPage 2 English content.",
+        "translated_text": "第1页中文内容。\n\n第2页中文内容。",
+        "source_lang": "auto",
+        "target_lang": "zh-CN",
+        "chunk_count": 2,
+        "engine_used": "google",
+    }
+
+    payload = {
+        "target_lang": "zh-CN",
+        "source_lang": "auto",
+        "pages": [
+            {"page_number": 1, "original_text": "Page 1 English content.", "is_ocr_used": False, "is_blank": False},
+            {"page_number": 2, "original_text": "Page 2 English content.", "is_ocr_used": False, "is_blank": False},
+        ],
+    }
+    response = client.post("/api/process/retranslate", json=payload)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["success"] is True
+    assert data["data"]["target_lang"] == "zh-CN"
+    assert len(data["data"]["pages"]) == 2
+    assert data["data"]["pages"][0]["translated_text"] == "第1页中文内容。"
+    assert data["data"]["pages"][1]["translated_text"] == "第2页中文内容。"
+    mock_translate_pages.assert_called_once()
+
+
+def test_pdfl_154_retranslate_api_all_blank_pages_rejected():
+    payload = {
+        "target_lang": "zh-CN",
+        "source_lang": "auto",
+        "pages": [
+            {"page_number": 1, "original_text": "   ", "is_blank": True},
+        ],
+    }
+    response = client.post("/api/process/retranslate", json=payload)
+    assert response.status_code == 400
+
+
 # ---------------------------------------------------------------------------
 # PDFL-118: Chia văn bản dài thành các đoạn phù hợp với giới hạn của dịch vụ
 # ---------------------------------------------------------------------------
@@ -178,4 +244,69 @@ def test_pdfl_118_chunk_text_preserves_paragraph_script_isolation():
     assert chunks[0] == "Đoạn tiếng Việt số một."
     assert chunks[1] == "こんにちは世界"
     assert chunks[2] == "Đoạn tiếng Việt số hai."
+
+
+# ---------------------------------------------------------------------------
+# PDFL-154 Subtask 2: Hard-split chunking, paragraph boundaries & lang aliases
+# ---------------------------------------------------------------------------
+def test_pdfl_154_chunk_text_hard_splits_long_single_newline_and_unpunctuated_text():
+    service = TranslationService()
+    assert service.DEFAULT_MAX_CHARS == 1500
+
+    # 1. PDF-like long single-newline block (> 10,000 chars, no blank lines)
+    lines = [f"Line {i:03d}: Detailed content extracted from PDF without blank lines." for i in range(1, 180)]
+    pdf_style_text = "\n".join(lines)
+    chunks = service.chunk_text(pdf_style_text)
+    assert len(chunks) > 5
+    assert all(len(c) <= service.DEFAULT_MAX_CHARS for c in chunks)
+    joined = "\n".join(chunks)
+    assert "Line 001:" in joined and "Line 179:" in joined
+    assert joined.find("Line 001:") < joined.find("Line 090:") < joined.find("Line 179:")
+
+    # 2. Oversized sentence without sentence-ending punctuation (> 3,000 chars)
+    words = [f"word{i:04d}" for i in range(500)]
+    no_punct_para = " ".join(words)
+    word_chunks = service.chunk_text(no_punct_para, max_chars=200)
+    assert len(word_chunks) > 10
+    assert all(len(c) <= 200 for c in word_chunks)
+    reconstructed = " ".join(word_chunks)
+    assert reconstructed == no_punct_para
+
+    # 3. Single continuous token longer than max_chars (hard character split)
+    giant_token = "A" * 520
+    hard_chunks = service.chunk_text(giant_token, max_chars=150)
+    assert len(hard_chunks) == 4
+    assert all(len(c) <= 150 for c in hard_chunks)
+    assert "".join(hard_chunks) == giant_token
+
+
+def test_pdfl_154_translate_text_preserves_paragraph_boundaries_without_extra_blank_lines():
+    service = TranslationService(chunk_delay_seconds=0)
+    long_para_sentences = [f"Sentence number {i} inside paragraph one." for i in range(1, 8)]
+    para1 = " ".join(long_para_sentences)
+    para2 = "Short second paragraph."
+    full_text = f"{para1}\n\n{para2}"
+
+    with patch.object(service, "translate_chunk", side_effect=lambda c, target_lang, source_lang="auto": (c, "google")):
+        res = service.translate_text(full_text, target_lang="vi", max_chars=90)
+
+    assert res["status"] == "completed"
+    assert res["chunk_count"] > 2
+    paragraphs = res["translated_text"].split("\n\n")
+    # Paragraph 1 split across chunks must NOT be broken by "\n\n"; only 2 paragraphs total
+    assert len(paragraphs) == 2
+    assert paragraphs[0] == para1
+    assert paragraphs[1] == para2
+
+
+def test_pdfl_154_normalize_lang_code_handles_zh_aliases_consistently():
+    service = TranslationService()
+    for alias in ("zh", "ZH", "zh-cn", "zh_CN", "zh-Hans"):
+        assert service.normalize_lang_code(alias) == "zh-CN"
+        assert service.normalize_lang_code(alias, provider="google") == "zh-CN"
+        assert service.normalize_lang_code(alias, provider="mymemory") == "zh-CN"
+
+    assert service.normalize_lang_code("zh-tw") == "zh-TW"
+    assert service.normalize_lang_code("vi-VN") == "vi"
+    assert service.normalize_lang_code("en", provider="mymemory") == "en-US"
 

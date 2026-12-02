@@ -620,6 +620,135 @@ class HistoryService:
             raise
 
     @classmethod
+    def save_history_pages_bulk(
+        cls,
+        db: Session,
+        history_id: int,
+        pages: list[dict],
+        target_lang: str,
+        current_user_id: int,
+        is_admin: bool = False,
+        *,
+        translated_text: Optional[str] = None,
+        engine_used: Optional[str] = None,
+    ) -> dict:
+        """
+        Atomically replace all per-page translation entries and document-level target_lang
+        inside a history record's result JSON (used after full-document retranslation).
+        Restores the prior result JSON on DB commit failure.
+        """
+        clean_target_lang = (target_lang or "").strip()
+        if not clean_target_lang:
+            raise BadRequestException(
+                message="Mã ngôn ngữ đích không được để trống.",
+                error_code="INVALID_TARGET_LANG",
+                details={"history_id": history_id},
+            )
+
+        if not isinstance(pages, list) or len(pages) == 0:
+            raise BadRequestException(
+                message="Danh sách kết quả dịch theo trang không được để trống.",
+                error_code="EMPTY_PAGES_LIST",
+                details={"history_id": history_id},
+            )
+
+        result_data = cls.get_history_result(
+            db=db,
+            history_id=history_id,
+            current_user_id=current_user_id,
+            is_admin=is_admin,
+        )
+        record = cls.get_history_by_id(
+            db=db,
+            history_id=history_id,
+            current_user_id=current_user_id,
+            is_admin=is_admin,
+        )
+
+        now_utc = datetime.now(timezone.utc)
+        now_iso = now_utc.isoformat()
+        normalized_pages: list[dict] = []
+        for entry in pages:
+            raw_item = entry.model_dump() if hasattr(entry, "model_dump") else dict(entry)
+            orig_text = str(raw_item.get("original_text") or "")
+            trans_text = str(raw_item.get("translated_text") or "")
+            is_blank = bool(raw_item.get("is_blank", False)) or (not orig_text.strip() and not trans_text.strip())
+            raw_item["target_lang"] = clean_target_lang
+            raw_item["is_blank"] = is_blank
+            raw_item["status"] = "blank" if is_blank else (raw_item.get("status") or "completed")
+            raw_item["updated_at"] = now_iso
+            validated = PageTranslationItem.model_validate(raw_item).model_dump()
+            normalized_pages.append(validated)
+
+        synced_translated_text = "\n\n".join(
+            str(page.get("translated_text") or "")
+            for page in normalized_pages
+            if str(page.get("translated_text") or "").strip()
+        )
+        if not synced_translated_text and translated_text and translated_text.strip():
+            synced_translated_text = translated_text.strip()
+
+        updated_result_data = {
+            **result_data,
+            "target_lang": clean_target_lang,
+            "pages": normalized_pages,
+            "translated_text": synced_translated_text,
+        }
+        if engine_used and engine_used.strip():
+            updated_result_data["engine_used"] = engine_used.strip()
+
+        if isinstance(updated_result_data.get("created_at"), datetime):
+            created_dt = updated_result_data["created_at"]
+            if created_dt.tzinfo is None:
+                created_dt = created_dt.replace(tzinfo=timezone.utc)
+            updated_result_data["created_at"] = created_dt.isoformat()
+
+        existing_path = cls.storage_service.get_result_path(
+            user_id=record.user_id,
+            result_path_or_filename=record.result_path,
+        )
+        backup_bytes: Optional[bytes] = None
+        if existing_path is not None and existing_path.is_file():
+            backup_bytes = existing_path.read_bytes()
+
+        rel_path, written_path = cls.storage_service.save_result_file(
+            user_id=record.user_id,
+            history_id=record.id,
+            result_data=updated_result_data,
+        )
+
+        try:
+            record.result_path = rel_path
+            record.updated_at = now_utc
+            if record.document is not None:
+                record.document.target_lang = clean_target_lang
+            db.commit()
+            db.refresh(record)
+            return {
+                "history_id": record.id,
+                "document_id": record.document_id,
+                "target_lang": clean_target_lang,
+                "total_pages": len(normalized_pages),
+                "pages": normalized_pages,
+            }
+        except SQLAlchemyError as exc:
+            db.rollback()
+            if backup_bytes is not None:
+                try:
+                    written_path.write_bytes(backup_bytes)
+                    logger.info(
+                        f"[HistoryService] Restored previous result file after bulk DB rollback: {written_path}"
+                    )
+                except Exception as restore_err:
+                    logger.error(
+                        f"[HistoryService] Failed to restore result file {written_path}: {restore_err}"
+                    )
+            logger.error(
+                f"[HistoryService] DB error bulk updating pages for history_id={history_id}: {exc}"
+            )
+            raise
+
+    @classmethod
     def delete_history(
         cls,
         db: Session,

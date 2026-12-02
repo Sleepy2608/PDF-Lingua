@@ -28,6 +28,24 @@ class TestHybridFastPath(unittest.TestCase):
         unreliable_text = "??? \ufffd \ufffd \ufffd \ufffd"  # Text hỏng / không đáng tin cậy
         self.assertEqual(self.pdf_service.classify_page(unreliable_text), "scanned")
 
+    def test_pdfl_154_classify_page_detects_corrupted_encoding_and_preserves_valid_data(self):
+        """PDFL-154 Subtask 3: Phát hiện text lỗi CID/PUA/ký hiệu rác nhưng không lọc nhầm số liệu, URL"""
+        cid_text = "Header (cid:12) (cid:45) (cid:88) (cid:91) (cid:102) (cid:105) (cid:110) (cid:115) text"
+        self.assertEqual(self.pdf_service.classify_page(cid_text), "scanned")
+
+        pua_text = ("Normal " + ("\ue001\ue002\ue003\ue004\ue005" * 10)).strip()
+        self.assertEqual(self.pdf_service.classify_page(pua_text), "scanned")
+
+        symbol_garbage = "# . / ? - # / . - ? ! / . - # ? / . - # ? ! / . - # ? / . - # ?"
+        self.assertEqual(self.pdf_service.classify_page(symbol_garbage), "scanned")
+
+        # Valid numeric table & URL must remain digital
+        numeric_table = "Q1 2026: 1,234.56 | Q2 2026: 2,345.67 | Growth: +12.5% (USD)"
+        self.assertEqual(self.pdf_service.classify_page(numeric_table), "digital")
+
+        url_and_unicode = "Tài liệu tham khảo: https://example.com/docs/v2?lang=vi&page=1 (小习惯)"
+        self.assertEqual(self.pdf_service.classify_page(url_and_unicode), "digital")
+
     def test_digital_pdf_fast_path(self):
         """2. PDF Digital: Chạy Fast Path 100%, không cần OCR"""
         digital_pdf = DATASET_DIR / "digital" / "digital_single_column.pdf"

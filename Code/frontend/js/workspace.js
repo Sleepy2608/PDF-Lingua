@@ -44,6 +44,20 @@ let pageTranslationDrafts = {};
 let syncingPreviewTargetPage = null;
 let isPageActionBusy = false;
 let pageTranslationListenersInitialized = false;
+let retranslateRequestSeq = 0;
+let activeRetranslateController = null;
+let isRetranslatingDocument = false;
+
+function cancelPendingRetranslate() {
+  retranslateRequestSeq += 1;
+  if (activeRetranslateController && typeof activeRetranslateController.abort === 'function') {
+    try {
+      activeRetranslateController.abort();
+    } catch (_e) {}
+  }
+  activeRetranslateController = null;
+  isRetranslatingDocument = false;
+}
 
 /**
  * Switch workspace view modes:
@@ -1088,6 +1102,7 @@ async function recoverActiveJob(savedJobId) {
       releaseSingleUploadLock();
       syncProgressModalMinimizeState();
       showProgressModal(false);
+      if (btnProcessPdf) btnProcessPdf.disabled = false;
       return;
     }
 
@@ -1383,6 +1398,7 @@ function listenToJobProgress(jobId, btnProcessPdf) {
           showProgressModal(false);
           const btn = btnProcessPdf || document.getElementById('btnProcessPdf');
           if (btn) btn.disabled = false;
+          showToast(t('workspace_job_not_found', 'Không tìm thấy tác vụ xử lý trên máy chủ. Vui lòng thử tải tệp lại.'), 'error');
           return;
         }
         if (!res.ok) return;
@@ -1402,7 +1418,12 @@ function listenToJobProgress(jobId, btnProcessPdf) {
     }, 1200);
   };
 
-  if (typeof EventSource !== 'undefined') {
+  const initialAuthHeaders = getAuthHeaders();
+  const hasBearerAuth = Boolean(initialAuthHeaders && initialAuthHeaders.Authorization);
+
+  // Trinh duyet EventSource khong gui duoc Authorization header -> voi user da dang nhap,
+  // dung polling co Bearer token ngay thay vi mo SSE luon bi 404.
+  if (typeof EventSource !== 'undefined' && !hasBearerAuth) {
     try {
       const store = getWorkspaceSessionStorage();
       const savedGuestToken = store ? store.getItem('pdfl_guest_token_' + jobId) : null;
@@ -1503,7 +1524,17 @@ async function handleProcessPdf() {
 
   const targetLang = document.getElementById('targetLangSelect')?.value || 'vi';
   const formData = new FormData();
-  formData.append('file', selectedFile);
+  const hasPdfExt = Boolean(selectedFile.name && selectedFile.name.toLowerCase().endsWith('.pdf'));
+  if (
+    hasPdfExt &&
+    selectedFile.type !== 'application/pdf' &&
+    typeof selectedFile.slice === 'function'
+  ) {
+    const normalizedPdfBlob = selectedFile.slice(0, selectedFile.size, 'application/pdf');
+    formData.append('file', normalizedPdfBlob, selectedFile.name);
+  } else {
+    formData.append('file', selectedFile);
+  }
   formData.append('target_lang', targetLang);
   if (pageValidation.mode === 'custom' && pageValidation.pages) {
     formData.append('pages', pageValidation.pages);
@@ -1555,13 +1586,26 @@ async function handleProcessPdf() {
       releaseSingleUploadLock();
       syncProgressModalMinimizeState();
       showProgressModal(false);
-      const msg = (result && (result.detail || result.message)) || 'Dải trang được chọn không hợp lệ.';
+      const msg = (result && (result.detail || result.message)) || 'Tệp PDF hoặc yêu cầu tải lên không hợp lệ.';
       showToast(msg, 'error');
+      const lowerMsg = String(msg).toLowerCase();
+      const isPageRangeError = pageValidation.mode === 'custom' && (lowerMsg.includes('trang') || lowerMsg.includes('page'));
       const inputPageRange = document.getElementById('inputPageRange');
-      if (inputPageRange) {
+      if (inputPageRange && isPageRangeError) {
         inputPageRange.classList.add('input-error');
         inputPageRange.focus();
       }
+      if (btnProcessPdf) btnProcessPdf.disabled = false;
+      return;
+    }
+
+    if (response.status === 429) {
+      releaseSingleUploadLock();
+      syncProgressModalMinimizeState();
+      showProgressModal(false);
+      const msg = (result && (result.message || result.detail))
+        || 'Bạn đang gửi yêu cầu quá nhanh. Vui lòng chờ vài giây rồi thử lại.';
+      showToast(msg, 'error');
       if (btnProcessPdf) btnProcessPdf.disabled = false;
       return;
     }
@@ -1710,12 +1754,37 @@ async function handleProcessPdf() {
 }
 
 async function handleRetranslate() {
-  if (!currentDocData || !currentDocData.original_text) {
+  if (!currentDocData) {
     showToast('Chưa có nội dung văn bản để dịch!', 'error');
-    return;
+    return false;
   }
 
-  const newTargetLang = document.getElementById('targetLangSelect')?.value || 'vi';
+  const hasPages = Array.isArray(currentDocData.pages) && currentDocData.pages.length > 0;
+  const hasTranslatablePage = hasPages && currentDocData.pages.some(
+    (p) => p && typeof p.original_text === 'string' && p.original_text.trim()
+  );
+  const hasOriginalText = Boolean(currentDocData.original_text && currentDocData.original_text.trim());
+
+  if (!hasTranslatablePage && !hasOriginalText) {
+    showToast('Chưa có nội dung văn bản để dịch!', 'error');
+    return false;
+  }
+
+  const targetLangSelect = document.getElementById('targetLangSelect');
+  const newTargetLang = (targetLangSelect && targetLangSelect.value) || 'vi';
+  const previousTargetLang = currentDocData.target_lang || 'vi';
+  const docRef = currentDocData;
+
+  const requestSeq = ++retranslateRequestSeq;
+  if (activeRetranslateController && typeof activeRetranslateController.abort === 'function') {
+    try {
+      activeRetranslateController.abort();
+    } catch (_e) {}
+  }
+  const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  activeRetranslateController = controller;
+  isRetranslatingDocument = true;
+
   const btnRetranslate = document.getElementById('btnRetranslate');
 
   if (btnRetranslate) {
@@ -1730,60 +1799,263 @@ async function handleRetranslate() {
     `;
   }
 
+  if (hasPages) {
+    clearPageBarError();
+    updatePageStatusBadge('loading');
+  }
+
   try {
     const authHeaders = getAuthHeaders();
     const headers = Object.assign({ 'Content-Type': 'application/json' }, authHeaders);
 
-    const response = await fetch(`${API_BASE_URL}/retranslate`, {
+    const requestPayload = hasPages
+      ? {
+          text: currentDocData.original_text || '',
+          target_lang: newTargetLang,
+          source_lang: 'auto',
+          pages: currentDocData.pages.map((p) => ({
+            page_number: p.page_number,
+            original_text: p.original_text || '',
+            is_ocr_used: Boolean(p.is_ocr_used),
+            is_blank: Boolean(p.is_blank),
+          })),
+        }
+      : {
+          text: currentDocData.original_text,
+          target_lang: newTargetLang,
+          source_lang: 'auto',
+        };
+
+    const fetchOptions = {
       method: 'POST',
       headers: headers,
-      body: JSON.stringify({
-        text: currentDocData.original_text,
-        target_lang: newTargetLang,
-        source_lang: 'auto',
-      }),
-    });
+      body: JSON.stringify(requestPayload),
+    };
+    if (controller) {
+      fetchOptions.signal = controller.signal;
+    }
+
+    const response = await fetch(`${API_BASE_URL}/retranslate`, fetchOptions);
+
+    if (requestSeq !== retranslateRequestSeq || currentDocData !== docRef) {
+      return false;
+    }
 
     let result = null;
     try {
       result = await response.json();
-    } catch (e) { }
+    } catch (_e) { }
+
+    if (requestSeq !== retranslateRequestSeq || currentDocData !== docRef) {
+      return false;
+    }
 
     if (response.status === 401) {
       handleAuthError(result);
-      return;
+      return false;
     }
 
     if (!response.ok || !result || !result.success) {
       throw new Error((result && (result.detail || result.message)) || 'Dịch lại thất bại.');
     }
 
-    const newTranslatedText = result.data.translated_text;
-    currentDocData.translated_text = newTranslatedText;
-    currentDocData.target_lang = newTargetLang;
-    saveWorkspaceDocToStorage(currentDocData);
-
+    const resData = result.data || {};
+    const newTranslatedText = resData.translated_text || '';
     const paneTranslated = document.getElementById('paneTranslated');
-    if (paneTranslated) {
-      setPaneText(paneTranslated, newTranslatedText);
+
+    if (hasPages) {
+      let updatedPages = [];
+      if (Array.isArray(resData.pages) && resData.pages.length > 0) {
+        updatedPages = normalizeWorkspacePages(resData.pages).map((p) => ({
+          ...p,
+          target_lang: p.target_lang || newTargetLang,
+        }));
+      } else if (currentDocData.pages.length === 1) {
+        const onlyPage = currentDocData.pages[0];
+        const isBlank = Boolean(onlyPage.is_blank) || !(onlyPage.original_text || '').trim();
+        updatedPages = [{
+          ...onlyPage,
+          translated_text: isBlank ? '' : newTranslatedText,
+          target_lang: newTargetLang,
+          engine_used: resData.engine_used || onlyPage.engine_used,
+          status: isBlank ? 'blank' : 'completed',
+          is_blank: isBlank,
+          updated_at: new Date().toISOString(),
+        }];
+      } else {
+        // Fallback when backend/mock omits per-page results: retranslate each non-blank page individually
+        const nowIso = new Date().toISOString();
+        for (const pageItem of currentDocData.pages) {
+          if (requestSeq !== retranslateRequestSeq || currentDocData !== docRef) {
+            return false;
+          }
+          const origPageText = pageItem.original_text || '';
+          const isBlank = Boolean(pageItem.is_blank) || !origPageText.trim();
+          if (isBlank) {
+            updatedPages.push({
+              ...pageItem,
+              translated_text: '',
+              target_lang: newTargetLang,
+              engine_used: 'none',
+              status: 'blank',
+              is_blank: true,
+              updated_at: nowIso,
+            });
+            continue;
+          }
+          const pageFetchOpts = {
+            method: 'POST',
+            headers: headers,
+            body: JSON.stringify({
+              text: origPageText,
+              target_lang: newTargetLang,
+              source_lang: 'auto',
+            }),
+          };
+          if (controller) {
+            pageFetchOpts.signal = controller.signal;
+          }
+          const pageResp = await fetch(`${API_BASE_URL}/retranslate`, pageFetchOpts);
+          if (requestSeq !== retranslateRequestSeq || currentDocData !== docRef) {
+            return false;
+          }
+          let pageJson = null;
+          try {
+            pageJson = await pageResp.json();
+          } catch (_e) {}
+          if (!pageResp.ok || !pageJson || !pageJson.success) {
+            throw new Error((pageJson && (pageJson.detail || pageJson.message)) || 'Dịch lại thất bại.');
+          }
+          updatedPages.push({
+            ...pageItem,
+            translated_text: (pageJson.data && pageJson.data.translated_text) || '',
+            target_lang: newTargetLang,
+            engine_used: (pageJson.data && pageJson.data.engine_used) || pageItem.engine_used,
+            status: 'completed',
+            is_blank: false,
+            updated_at: nowIso,
+          });
+        }
+      }
+
+      if (requestSeq !== retranslateRequestSeq || currentDocData !== docRef) {
+        return false;
+      }
+
+      pageTranslationDrafts = {};
+      currentDocData.pages = updatedPages;
+      const synced = rebuildAggregateDocumentText(updatedPages);
+      currentDocData.translated_text = synced.translated_text || newTranslatedText;
+      currentDocData.target_lang = newTargetLang;
+      if (resData.engine_used) {
+        currentDocData.engine_used = resData.engine_used;
+      }
+
+      if (canUseAuthenticatedPageApi()) {
+        const bulkUrl = `${getHistoryApiBaseUrl()}/${encodeURIComponent(currentDocData.history_id)}/pages`;
+        const saveOpts = {
+          method: 'PUT',
+          headers: headers,
+          body: JSON.stringify({
+            target_lang: newTargetLang,
+            pages: updatedPages,
+            translated_text: currentDocData.translated_text,
+            engine_used: currentDocData.engine_used || null,
+          }),
+        };
+        if (controller) {
+          saveOpts.signal = controller.signal;
+        }
+        try {
+          const saveRes = await fetch(bulkUrl, saveOpts);
+          if (requestSeq !== retranslateRequestSeq || currentDocData !== docRef) {
+            return false;
+          }
+          if (saveRes.ok) {
+            try {
+              const saveJson = await saveRes.json();
+              if (
+                saveJson &&
+                saveJson.success &&
+                saveJson.data &&
+                Array.isArray(saveJson.data.pages) &&
+                saveJson.data.pages.length > 0
+              ) {
+                currentDocData.pages = normalizeWorkspacePages(saveJson.data.pages);
+                const persistedSynced = rebuildAggregateDocumentText(currentDocData.pages);
+                if (persistedSynced.translated_text) {
+                  currentDocData.translated_text = persistedSynced.translated_text;
+                }
+              }
+            } catch (_e) {}
+          }
+        } catch (persistErr) {
+          if (persistErr && persistErr.name === 'AbortError') {
+            return false;
+          }
+          console.warn('[Workspace] Failed to persist bulk retranslated pages:', persistErr);
+        }
+      } else {
+        saveGuestPagesSnapshot(currentDocData, currentDocData.pages);
+      }
+
+      saveWorkspaceDocToStorage(currentDocData);
+
+      if (paneTranslated) {
+        if (currentPageViewMode === 'page') {
+          const activeEntry = getCurrentPageEntry() || currentDocData.pages[0] || null;
+          setPaneText(paneTranslated, activeEntry ? (activeEntry.translated_text || '') : '');
+        } else {
+          setPaneText(paneTranslated, currentDocData.translated_text || '');
+        }
+      }
+      clearPageBarError();
+      renderPageTranslationBar();
+    } else {
+      currentDocData.translated_text = newTranslatedText;
+      currentDocData.target_lang = newTargetLang;
+      if (resData.engine_used) {
+        currentDocData.engine_used = resData.engine_used;
+      }
+      saveWorkspaceDocToStorage(currentDocData);
+
+      if (paneTranslated) {
+        setPaneText(paneTranslated, newTranslatedText);
+      }
     }
+
     updateCounters();
     updateExportUIState();
     showToast(isEnLanguage() ? `Translated to ${getLangName(newTargetLang)} successfully!` : `Đã dịch xong sang ${getLangName(newTargetLang)}!`, 'success');
+    return true;
 
   } catch (error) {
+    if ((error && error.name === 'AbortError') || requestSeq !== retranslateRequestSeq || currentDocData !== docRef) {
+      return false;
+    }
+    if (targetLangSelect && targetLangSelect.value === newTargetLang) {
+      targetLangSelect.value = previousTargetLang;
+    }
+    if (hasPages) {
+      renderPageTranslationBar();
+    }
     showToast(error.message || t('workspace_retranslate_failed', 'Lỗi khi dịch lại văn bản!'), 'error');
+    return false;
   } finally {
-    if (btnRetranslate) {
-      btnRetranslate.disabled = false;
-      btnRetranslate.classList.remove('is-loading');
-      btnRetranslate.innerHTML = `
-        <svg class="retranslate-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="1 4 1 10 7 10"></polyline>
-          <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
-        </svg>
-        <span>${t('workspace_btn_retranslate', 'Dịch lại')}</span>
-      `;
+    if (requestSeq === retranslateRequestSeq) {
+      activeRetranslateController = null;
+      isRetranslatingDocument = false;
+      if (btnRetranslate) {
+        btnRetranslate.disabled = false;
+        btnRetranslate.classList.remove('is-loading');
+        btnRetranslate.innerHTML = `
+          <svg class="retranslate-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="1 4 1 10 7 10"></polyline>
+            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+          </svg>
+          <span>${t('workspace_btn_retranslate', 'Dịch lại')}</span>
+        `;
+      }
     }
   }
 }
@@ -2293,6 +2565,7 @@ async function triggerDownload(format = 'txt', exportType = 'translated') {
 }
 
 function renderWorkspace(data) {
+  cancelPendingRetranslate();
   if (data) {
     currentDocData = data;
     saveWorkspaceDocToStorage(currentDocData);
@@ -2465,6 +2738,7 @@ function resetToUpload() {
     }
     return false;
   }
+  cancelPendingRetranslate();
   cleanupProgressTracking();
   clearActiveJobFromStorage();
   currentActiveJobId = null;
@@ -3141,7 +3415,8 @@ function getGuestPagesDocKey(docData) {
   if (!docData) return 'default';
   const name = docData.filename || docData.document_filename || 'untitled';
   const count = docData.page_count || (Array.isArray(docData.pages) ? docData.pages.length : 0);
-  return `${name}::${count}`;
+  const lang = docData.target_lang || 'vi';
+  return `${name}::${count}::${lang}`;
 }
 
 function saveGuestPagesSnapshot(docData, pages) {
@@ -3811,6 +4086,9 @@ async function handleRetranslateCurrentPage() {
 
   const targetLangEl = document.getElementById('targetLangSelect');
   const newTargetLang = (targetLangEl && targetLangEl.value) || (currentDocData && currentDocData.target_lang) || 'vi';
+  const docRef = currentDocData;
+  const targetPageNum = entry.page_number;
+  const docRetranslateSeqAtStart = retranslateRequestSeq;
   clearPageBarError();
   setPageBarLoading(true, 'retranslate');
 
@@ -3827,10 +4105,18 @@ async function handleRetranslateCurrentPage() {
       }),
     });
 
+    if (currentDocData !== docRef || retranslateRequestSeq !== docRetranslateSeqAtStart) {
+      return false;
+    }
+
     let result = null;
     try {
       result = await response.json();
     } catch (_e) { }
+
+    if (currentDocData !== docRef || retranslateRequestSeq !== docRetranslateSeqAtStart) {
+      return false;
+    }
 
     if (response.status === 401) {
       handleAuthError(result);
@@ -3845,7 +4131,7 @@ async function handleRetranslateCurrentPage() {
     }
 
     const newPageTranslated = (result.data && result.data.translated_text) || '';
-    const idx = currentDocData.pages.findIndex((p) => Number(p.page_number) === Number(entry.page_number));
+    const idx = currentDocData.pages.findIndex((p) => Number(p.page_number) === Number(targetPageNum));
     if (idx >= 0) {
       currentDocData.pages[idx] = {
         ...currentDocData.pages[idx],
@@ -3858,9 +4144,11 @@ async function handleRetranslateCurrentPage() {
       };
     }
 
-    delete pageTranslationDrafts[entry.page_number];
+    delete pageTranslationDrafts[targetPageNum];
     const paneTranslated = document.getElementById('paneTranslated');
-    setPaneText(paneTranslated, newPageTranslated);
+    if (paneTranslated && currentPageViewMode === 'page' && Number(currentTranslationPageNum) === Number(targetPageNum)) {
+      setPaneText(paneTranslated, newPageTranslated);
+    }
 
     // Persist retranslated page immediately for Authenticated users or Guest sessionStorage
     if (canUseAuthenticatedPageApi()) {
@@ -3873,9 +4161,15 @@ async function handleRetranslateCurrentPage() {
           target_lang: newTargetLang,
         }),
       });
+      if (currentDocData !== docRef || retranslateRequestSeq !== docRetranslateSeqAtStart) {
+        return false;
+      }
       if (saveRes.ok) {
         try {
           const saveJson = await saveRes.json();
+          if (currentDocData !== docRef || retranslateRequestSeq !== docRetranslateSeqAtStart) {
+            return false;
+          }
           if (saveJson && saveJson.success && saveJson.data && idx >= 0) {
             const savedNormalized = normalizeWorkspacePages([saveJson.data])[0];
             if (savedNormalized) currentDocData.pages[idx] = savedNormalized;

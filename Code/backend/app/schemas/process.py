@@ -1,7 +1,7 @@
 from enum import Enum
 from typing import Any, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class ExportFormat(str, Enum):
@@ -54,6 +54,13 @@ class PageTranslationUpdateRequest(BaseModel):
     target_lang: Optional[str] = Field(default=None, description="Mã ngôn ngữ đích của bản dịch")
 
 
+class PageTranslationBulkUpdateRequest(BaseModel):
+    target_lang: str = Field(..., min_length=1, description="Mã ngôn ngữ đích mới của toàn bộ tài liệu")
+    pages: list[PageTranslationItem] = Field(..., min_length=1, description="Danh sách đầy đủ kết quả dịch theo từng trang")
+    translated_text: Optional[str] = Field(default=None, description="Văn bản dịch tổng thể tùy chọn")
+    engine_used: Optional[str] = Field(default=None, description="Công cụ dịch thuật đã sử dụng")
+
+
 class PageTranslationListResponse(BaseModel):
     history_id: Optional[int] = Field(default=None, description="ID bản ghi lịch sử xử lý")
     document_id: Optional[int] = Field(default=None, description="ID tài liệu")
@@ -85,10 +92,27 @@ class ProcessResponseData(BaseModel):
         return [] if v is None else v
 
 
+class RetranslatePageInput(BaseModel):
+    page_number: int = Field(..., ge=1, description="Số thứ tự trang gốc trong tài liệu PDF (1-based)")
+    original_text: str = Field(default="", description="Văn bản gốc được trích xuất của trang")
+    is_ocr_used: bool = Field(default=False, description="Xác định trang này có sử dụng OCR hay không")
+    is_blank: bool = Field(default=False, description="Xác định trang này có phải trang trống hay không")
+
+
 class RetranslateRequest(BaseModel):
-    text: str = Field(..., min_length=1, description="Văn bản cần dịch lại")
+    text: Optional[str] = Field(default=None, description="Văn bản cần dịch lại")
     target_lang: str = Field(default="vi", description="Mã ngôn ngữ đích")
     source_lang: str = Field(default="auto", description="Mã ngôn ngữ nguồn")
+    pages: Optional[list[RetranslatePageInput]] = Field(
+        default=None,
+        description="Danh sách trang cần dịch lại độc lập để đồng bộ kết quả dịch theo từng trang",
+    )
+
+    @model_validator(mode="after")
+    def validate_text_or_pages(self) -> "RetranslateRequest":
+        if self.text is None and (self.pages is None or len(self.pages) == 0):
+            raise ValueError("Cần cung cấp 'text' hoặc danh sách 'pages' để dịch lại.")
+        return self
 
 
 class DownloadRequest(BaseModel):

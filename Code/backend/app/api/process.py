@@ -562,6 +562,15 @@ def _execute_pdf_background_job(
                 pass
 
 
+async def _run_in_thread_safe(fn: Any, *args: Any, **kwargs: Any) -> Any:
+    """Chạy tác vụ nặng ở worker thread nếu đang có event loop, an toàn với test gọi coroutine trực tiếp."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return fn(*args, **kwargs)
+    return await asyncio.to_thread(fn, *args, **kwargs)
+
+
 @router.post(
     "/jobs",
     response_model=ApiResponse[JobProgressData],
@@ -620,7 +629,7 @@ async def create_processing_job(
         tmp_path = Path(tmp.name)
 
     try:
-        validation = pdf_service.validate_pdf(tmp_path)
+        validation = await _run_in_thread_safe(pdf_service.validate_pdf, tmp_path)
         if not validation["is_valid"]:
             error_msg = validation["error"] or "Tệp PDF không hợp lệ."
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error_msg)
@@ -682,15 +691,20 @@ async def create_processing_job(
     file_size_bytes = len(content)
     file_size_mb = round(file_size_bytes / (1024 * 1024), 2)
 
-    # Xác định nhanh phương thức thực tế của tài liệu (PDF Số vs PDF Scan/OCR) từ text layer
-    # trước khi lưu Document để dù người dùng hủy tác vụ giữa chừng, cột Phương thức vẫn chính xác
-    # và không bị ghi đè hay thay đổi.
+    # Thăm dò nhanh phương thức (PDF Số vs PDF Scan/OCR) trên tối đa 3 trang đầu ở thread riêng
+    # để không block event loop FastAPI với file nhiều trang; worker nền sẽ cập nhật chính xác toàn bộ.
     initial_is_ocr_used = False
     try:
-        doc_cls = pdf_service.classify_document(
+        probe_pages = (
+            selected_pages[:3]
+            if selected_pages is not None
+            else list(range(min(page_count, 3)))
+        )
+        doc_cls = await _run_in_thread_safe(
+            pdf_service.classify_document,
             tmp_path,
-            max_pages=max_allowed_pages,
-            selected_pages=selected_pages,
+            max_pages=min(max_allowed_pages, 3),
+            selected_pages=probe_pages,
         )
         initial_is_ocr_used = doc_cls.get("document_type") != "digital"
     except Exception:
@@ -983,7 +997,7 @@ async def upload_and_translate(
         tmp_path = Path(tmp.name)
 
     try:
-        validation = pdf_service.validate_pdf(tmp_path)
+        validation = await _run_in_thread_safe(pdf_service.validate_pdf, tmp_path)
         if not validation["is_valid"]:
             error_msg = validation["error"] or "Tệp PDF không hợp lệ."
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error_msg)
@@ -1230,7 +1244,47 @@ async def retranslate(
     request: RetranslateRequest,
     current_user: Optional[User] = Depends(get_optional_current_user),
 ):
-    if not request.text.strip():
+    if request.pages:
+        has_page_content = any(bool((p.original_text or "").strip()) for p in request.pages)
+        if not has_page_content:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Văn bản cần dịch không được để trống.",
+            )
+
+        pages_payload = [
+            {
+                "page_number": p.page_number,
+                "original_text": p.original_text,
+                "is_ocr_used": p.is_ocr_used,
+                "is_blank": p.is_blank,
+            }
+            for p in request.pages
+        ]
+
+        logger.info(
+            f"[Retranslate Pages Request] target_lang={request.target_lang!r}, source_lang={request.source_lang!r}, "
+            f"page_count={len(pages_payload)}"
+        )
+
+        result = translation_service.translate_pages(
+            pages=pages_payload,
+            target_lang=request.target_lang,
+            source_lang=request.source_lang,
+        )
+
+        logger.info(
+            f"[Retranslate Pages Response] target_lang={result.get('target_lang')!r}, engine={result.get('engine_used')!r}, "
+            f"page_count={len(result.get('pages') or [])}"
+        )
+
+        return ApiResponse(
+            data=result,
+            message=f"Dịch lại sang ngôn ngữ '{request.target_lang}' thành công.",
+        )
+
+    text_to_translate = request.text or ""
+    if not text_to_translate.strip():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Văn bản cần dịch không được để trống.",
@@ -1238,11 +1292,11 @@ async def retranslate(
 
     logger.info(
         f"[Retranslate Request] target_lang={request.target_lang!r}, source_lang={request.source_lang!r}, "
-        f"text_len={len(request.text)}, text_preview={request.text[:80]!r}"
+        f"text_len={len(text_to_translate)}, text_preview={text_to_translate[:80]!r}"
     )
 
     result = translation_service.translate_text(
-        text=request.text,
+        text=text_to_translate,
         target_lang=request.target_lang,
         source_lang=request.source_lang,
     )
