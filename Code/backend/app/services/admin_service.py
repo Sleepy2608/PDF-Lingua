@@ -407,6 +407,7 @@ class AdminService:
                 or_(
                     PaymentTransaction.transaction_code.ilike(kw),
                     PaymentTransaction.payment_note.ilike(kw),
+                    PaymentTransaction.promo_code_snapshot.ilike(kw),
                     User.email.ilike(kw),
                     User.full_name.ilike(kw),
                 )
@@ -427,6 +428,8 @@ class AdminService:
         for tx in records:
             user = tx.user or db.query(User).filter(User.id == tx.user_id).first()
             plan = tx.plan or db.query(PricingPlan).filter(PricingPlan.id == tx.plan_id).first()
+            orig_amt = tx.original_amount_vnd if tx.original_amount_vnd is not None else tx.amount_vnd
+            disc_amt = int(tx.discount_amount_vnd or 0)
             items.append(
                 AdminTransactionItem(
                     id=tx.id,
@@ -438,6 +441,11 @@ class AdminService:
                     plan_name=plan.name if plan else "Gói Pro VIP",
                     amount_vnd=tx.amount_vnd,
                     amount_display=AdminService._format_vnd(tx.amount_vnd),
+                    original_amount_vnd=orig_amt,
+                    original_amount_display=AdminService._format_vnd(orig_amt),
+                    discount_amount_vnd=disc_amt,
+                    discount_amount_display=AdminService._format_vnd(disc_amt) if disc_amt > 0 else None,
+                    promo_code=tx.promo_code_snapshot,
                     payment_method=tx.payment_method,
                     payment_status=tx.payment_status,
                     payment_note=tx.payment_note,

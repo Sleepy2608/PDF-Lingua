@@ -74,16 +74,54 @@ class PricingCatalogResponse(BaseModel):
     )
 
 
+class PromoCodeValidateRequest(BaseModel):
+    """Request payload for `POST /api/pricing/promo-codes/validate`."""
+
+    plan_code: str = Field(
+        ...,
+        description="Target plan code ('pro_monthly', 'pro_yearly', 'ultra_monthly', 'ultra_yearly').",
+    )
+    promo_code: str = Field(
+        ...,
+        min_length=1,
+        max_length=50,
+        description="Promotional code entered by the user.",
+    )
+
+
+class PromoCodeValidateResponse(BaseModel):
+    """Response payload for `POST /api/pricing/promo-codes/validate`."""
+
+    promo_code: str = Field(..., description="Normalized uppercase promo code.")
+    description: Optional[str] = Field(default=None, description="Campaign description if available.")
+    plan_code: str = Field(..., description="Validated target plan code.")
+    plan_name: str = Field(..., description="Validated target plan display name.")
+    discount_type: str = Field(..., description="Discount type: percent | fixed_vnd.")
+    discount_value: int = Field(..., description="Discount magnitude (% or VND).")
+    max_discount_vnd: Optional[int] = Field(default=None, description="Optional cap in VND for percent codes.")
+    original_amount_vnd: int = Field(..., description="Plan price before discount in VND.")
+    original_amount_display: str = Field(..., description="Formatted original price string.")
+    discount_amount_vnd: int = Field(..., description="Calculated discount amount in VND.")
+    discount_amount_display: str = Field(..., description="Formatted discount string.")
+    final_amount_vnd: int = Field(..., description="Payable final price in VND after discount.")
+    final_amount_display: str = Field(..., description="Formatted final price string.")
+
+
 class SubscribeRequest(BaseModel):
     """Request payload for `POST /api/pricing/subscribe`."""
 
     plan_code: str = Field(
         ...,
-        description="Selected plan code to subscribe to ('pro_monthly' or 'pro_yearly').",
+        description="Selected plan code to subscribe to ('pro_monthly', 'pro_yearly', 'ultra_monthly', or 'ultra_yearly').",
     )
     payment_method: str = Field(
         default="vietqr",
         description="Preferred payment method ('vietqr', 'bank_transfer', 'momo', 'test_simulator').",
+    )
+    promo_code: Optional[str] = Field(
+        default=None,
+        max_length=50,
+        description="Optional promotional discount code applied at checkout.",
     )
 
 
@@ -103,8 +141,13 @@ class SubscribeResponse(BaseModel):
     plan_code: str = Field(..., description="Target plan code ('pro_monthly' or 'pro_yearly').")
     plan_name: str = Field(..., description="Human-readable target plan name.")
     duration_days: int = Field(..., description="Duration in days granted upon completion.")
-    amount_vnd: int = Field(..., description="Amount to pay in VND.")
-    amount_display: str = Field(..., description="Formatted amount string (e.g. '399.000 VNĐ').")
+    amount_vnd: int = Field(..., description="Final payable amount in VND.")
+    amount_display: str = Field(..., description="Formatted final amount string (e.g. '399.000 VNĐ').")
+    original_amount_vnd: Optional[int] = Field(default=None, description="Pre-discount plan price in VND.")
+    original_amount_display: Optional[str] = Field(default=None, description="Formatted pre-discount price string.")
+    discount_amount_vnd: int = Field(default=0, description="Promo discount amount in VND.")
+    discount_amount_display: Optional[str] = Field(default=None, description="Formatted promo discount string.")
+    promo_code: Optional[str] = Field(default=None, description="Applied normalized promo code if any.")
     payment_method: str = Field(..., description="Selected payment method.")
     payment_status: str = Field(..., description="Initial transaction status ('pending').")
     qr_code_url: str = Field(..., description="Dynamic Napas247 VietQR image URL.")
@@ -196,6 +239,11 @@ class BillingTransactionItemSchema(BaseModel):
     billing_cycle: str = Field(..., description="Billing cycle: monthly | yearly.")
     amount_vnd: int = Field(..., description="Total transaction amount in VND.")
     amount_display: str = Field(..., description="Formatted amount string with currency unit.")
+    original_amount_vnd: Optional[int] = Field(default=None, description="Original plan price before promo discount.")
+    original_amount_display: Optional[str] = Field(default=None, description="Formatted original price string.")
+    discount_amount_vnd: int = Field(default=0, description="Promo discount amount in VND.")
+    discount_amount_display: Optional[str] = Field(default=None, description="Formatted discount amount string.")
+    promo_code: Optional[str] = Field(default=None, description="Applied promo code snapshot if any.")
     payment_method: str = Field(..., description="Payment method used.")
     payment_status: str = Field(..., description="Lifecycle status: pending | completed | failed | expired.")
     payment_note: Optional[str] = Field(default=None, description="Bank transfer memo or reconciliation note.")
@@ -237,6 +285,11 @@ class BillingInvoiceDetailSchema(BaseModel):
     payment_status: str = Field(..., description="Payment settlement status.")
     amount_vnd: int = Field(..., description="Subtotal amount in VND before taxes.")
     amount_display: str = Field(..., description="Formatted subtotal amount display.")
+    original_amount_vnd: Optional[int] = Field(default=None, description="Original plan price before promo discount.")
+    original_amount_display: Optional[str] = Field(default=None, description="Formatted original plan price display.")
+    discount_amount_vnd: int = Field(default=0, description="Promo discount amount in VND.")
+    discount_amount_display: Optional[str] = Field(default=None, description="Formatted promo discount display.")
+    promo_code: Optional[str] = Field(default=None, description="Applied promo code snapshot if any.")
     tax_rate_percent: int = Field(default=0, description="Applicable VAT percentage rate (0%).")
     tax_amount_vnd: int = Field(default=0, description="Calculated tax amount in VND.")
     total_amount_vnd: int = Field(..., description="Final invoice settlement amount in VND.")
