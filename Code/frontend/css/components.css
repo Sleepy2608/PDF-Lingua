@@ -3811,6 +3811,12 @@ body.dark-mode #registerModal .modal-footer-text a {
   color: #92400E;
 }
 
+.tx-plan-pill.ultra {
+  background: #EFF6FF;
+  border-color: #93C5FD;
+  color: #1D4ED8;
+}
+
 .tx-amount-mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;

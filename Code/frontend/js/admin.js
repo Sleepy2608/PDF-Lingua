@@ -1469,12 +1469,22 @@
       const safeCode = escapeHtml(tx.transaction_code || '');
       const safeEmail = escapeHtml(tx.user_email || '');
       const rawPlan = String(tx.plan_name || '');
-      const isYearlyPlan = /năm|year/i.test(rawPlan) || String(tx.billing_cycle || '').toLowerCase() === 'yearly';
-      const isMonthlyPlan = /tháng|month/i.test(rawPlan) || String(tx.billing_cycle || '').toLowerCase() === 'monthly';
-      const localizedPlan = isYearlyPlan
-        ? t('admin_tx_plan_yearly', rawPlan || 'Gói Pro Hàng Năm')
-        : (isMonthlyPlan ? t('admin_tx_plan_monthly', rawPlan || 'Gói Pro Hàng Tháng') : rawPlan);
+      const rawPlanCode = String(tx.plan_code || '').trim().toLowerCase();
+      const isUltraPlan = rawPlanCode.startsWith('ultra') || /ultra/i.test(rawPlan);
+      const isYearlyPlan = /năm|year/i.test(rawPlan) || rawPlanCode.endsWith('yearly') || String(tx.billing_cycle || '').toLowerCase() === 'yearly';
+      const isMonthlyPlan = /tháng|month/i.test(rawPlan) || rawPlanCode.endsWith('monthly') || String(tx.billing_cycle || '').toLowerCase() === 'monthly';
+      let localizedPlan = rawPlan;
+      if (isUltraPlan) {
+        localizedPlan = isYearlyPlan
+          ? t('admin_tx_plan_ultra_yearly', rawPlan || 'Gói Ultra Hàng Năm')
+          : (isMonthlyPlan ? t('admin_tx_plan_ultra_monthly', rawPlan || 'Gói Ultra Hàng Tháng') : (rawPlan || t('admin_plan_ultra', 'Gói Ultra')));
+      } else if (isYearlyPlan) {
+        localizedPlan = t('admin_tx_plan_yearly', rawPlan || 'Gói Pro Hàng Năm');
+      } else if (isMonthlyPlan) {
+        localizedPlan = t('admin_tx_plan_monthly', rawPlan || 'Gói Pro Hàng Tháng');
+      }
       const safePlan = escapeHtml(localizedPlan);
+      const planPillClasses = ['tx-plan-pill', isUltraPlan ? 'ultra' : '', isYearlyPlan ? 'yearly' : ''].filter(Boolean).join(' ');
 
       let actionsHtml = `<span class="admin-self-tag font-mono">${processedText}</span>`;
       if (tx.payment_status === 'pending') {
@@ -1497,7 +1507,7 @@
         <td>
           <div class="user-cell-email">${safeEmail}</div>
         </td>
-        <td><span class="tx-plan-pill ${isYearlyPlan ? 'yearly' : ''}">${safePlan}</span></td>
+        <td><span class="${planPillClasses}">${safePlan}</span></td>
         <td><span class="tx-amount-mono">${escapeHtml(tx.amount_display || '')}</span></td>
         <td><span class="tx-status-pill ${st.cls}"><span class="tx-status-dot"></span>${st.label}</span></td>
         <td><span class="date-mono">${dateStr}</span></td>
