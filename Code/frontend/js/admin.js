@@ -2117,11 +2117,6 @@
   // ── Event Bindings ──────────────────────────────────────────────────────────
   function initAdminEvents() {
     // 1. Navigation Buttons (Admin navigation handled via left sidebar #sideNavAdmin)
-    const btnCloseAdminView = document.getElementById('btnCloseAdminView');
-    if (btnCloseAdminView) {
-      btnCloseAdminView.addEventListener('click', closeAdminView);
-    }
-
     const btnRefresh = document.getElementById('btnRefreshAdminData');
     if (btnRefresh) {
       btnRefresh.addEventListener('click', () => {
