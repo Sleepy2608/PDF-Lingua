@@ -1063,7 +1063,7 @@
               <span class="traffic-legend-dot ${escapeHtml(state.dotClass)}"></span>
               <span>${escapeHtml(state.seriesLabel)}</span>
             </span>
-            <span class="traffic-tooltip-val">${escapeHtml(String(pt.value))}</span>
+            <span class="traffic-tooltip-val">${escapeHtml(String(pt.displayValue !== undefined ? pt.displayValue : pt.value))}</span>
           </div>
         `;
         tooltipEl.style.display = 'block';
@@ -1110,9 +1110,9 @@
     const tooltipEl = document.getElementById(opts.tooltipId);
     if (!svgEl) return;
 
-    const vbWidth = 560;
+    const vbWidth = opts.vbWidth || 560;
     const vbHeight = 210;
-    const padLeft = 48;
+    const padLeft = opts.padLeft || 48;
     const padRight = 14;
     const padTop = 16;
     const padBottom = 28;
@@ -1133,6 +1133,7 @@
         x,
         y,
         value: val,
+        displayValue: typeof opts.formatValue === 'function' ? opts.formatValue(val, p) : String(val),
         label: formatTrafficShortDate(p.date),
       };
     });
@@ -1140,9 +1141,10 @@
     const gradId = `${opts.svgId}AreaGrad`;
     const gridRowsHtml = ticks.map((tickVal) => {
       const yPos = (padTop + plotH - (tickVal / yMax) * plotH).toFixed(1);
+      const tickLabel = typeof opts.formatTick === 'function' ? opts.formatTick(tickVal) : String(tickVal);
       return `
         <line class="traffic-grid-line horizontal" x1="${padLeft}" y1="${yPos}" x2="${vbWidth - padRight}" y2="${yPos}" />
-        <text class="traffic-axis-label" x="${padLeft - 8}" y="${Number(yPos) + 3.5}" text-anchor="end">${tickVal}</text>
+        <text class="traffic-axis-label" x="${padLeft - 8}" y="${Number(yPos) + 3.5}" text-anchor="end">${escapeHtml(tickLabel)}</text>
       `;
     }).join('');
 
@@ -1395,9 +1397,56 @@
     }
   }
 
+  function formatVndCompact(amount) {
+    const num = Number(amount) || 0;
+    if (num >= 1000000) {
+      const m = num / 1000000;
+      return `${Number.isInteger(m) ? m : m.toFixed(1)}M`;
+    }
+    if (num >= 1000) {
+      return `${Math.round(num / 1000)}k`;
+    }
+    return String(num);
+  }
+
+  function formatVndFull(amount) {
+    return `${Math.round(Number(amount) || 0).toLocaleString('vi-VN')}đ`;
+  }
+
+  function renderAdminRevenueChart(chartData) {
+    const rawDaily = (chartData && Array.isArray(chartData.daily) && chartData.daily.length > 0)
+      ? chartData.daily
+      : normalizeAccessTraffic(null, 14).daily.map((d) => ({ date: d.date, revenue_vnd: 0, transactions_count: 0 }));
+
+    const totalEl = document.getElementById('adminTxChartTotal');
+    const windowTotal = chartData && typeof chartData.total_revenue_vnd === 'number'
+      ? chartData.total_revenue_vnd
+      : rawDaily.reduce((sum, pt) => sum + (Number(pt.revenue_vnd) || 0), 0);
+    if (totalEl) {
+      totalEl.textContent = formatVndFull(windowTotal);
+    }
+
+    renderSingleTrafficChart({
+      svgId: 'adminTxRevenueSvg',
+      stageId: 'adminTxRevenueChartStage',
+      tooltipId: 'adminTxRevenueTooltip',
+      daily: rawDaily,
+      valueKey: 'revenue_vnd',
+      vbWidth: 840,
+      padLeft: 56,
+      strokeColor: '#10B981',
+      dotClass: 'revenue',
+      yAxisLabel: t('admin_tx_chart_yaxis', 'Doanh thu (VNĐ)'),
+      seriesLabel: t('admin_tx_chart_series', 'Doanh thu'),
+      formatTick: formatVndCompact,
+      formatValue: (val) => formatVndFull(val),
+    });
+  }
+
   function renderAdminTransactions(data) {
     if (!data) return;
     lastTransactionsData = data;
+    renderAdminRevenueChart(data.revenue_chart);
     const locale = getLocale();
 
     const revBadge = document.getElementById('adminTxRevenueBadge');

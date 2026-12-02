@@ -3764,6 +3764,46 @@
 
                         <!-- TAB 4: VietQR Transactions & Pro Approval -->
                         <div class="admin-tab-panel" id="adminTabTransactions" role="tabpanel" style="display: none;">
+                        <!-- 14-Day Revenue Chart Section -->
+                        <section class="admin-traffic-section" id="adminTxRevenueSection" aria-labelledby="adminTxRevenueHeading">
+                            <div class="admin-traffic-section-head">
+                                <div class="table-title-group">
+                                    <div class="table-icon-pill">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                            stroke-linejoin="round">
+                                            <line x1="12" y1="1" x2="12" y2="23"></line>
+                                            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                                        </svg>
+                                    </div>
+                                    <div>
+                                        <h3 class="table-title" id="adminTxRevenueHeading" data-i18n="admin_tx_chart_heading">Biểu đồ doanh thu</h3>
+                                        <p class="admin-traffic-subheading" data-i18n="admin_tx_chart_subheading">Thống kê doanh thu từ giao dịch hoàn tất trong 14 ngày gần nhất</p>
+                                    </div>
+                                </div>
+                                <span class="admin-traffic-window-pill font-mono" data-i18n="admin_traffic_window_badge">14 ngày gần nhất</span>
+                            </div>
+                            <div class="admin-traffic-grid admin-revenue-grid">
+                                <article class="admin-traffic-card" id="adminTxRevenueChartCard">
+                                    <div class="admin-traffic-card-head">
+                                        <div class="admin-traffic-card-meta">
+                                            <h4 class="admin-traffic-card-title" data-i18n="admin_tx_chart_title">Doanh thu 14 ngày</h4>
+                                            <div class="admin-traffic-count font-mono" id="adminTxChartTotal">0đ</div>
+                                        </div>
+                                        <span class="admin-traffic-legend-pill">
+                                            <span class="traffic-legend-dot revenue" aria-hidden="true"></span>
+                                            <span data-i18n="admin_tx_chart_series">Doanh thu</span>
+                                        </span>
+                                    </div>
+                                    <div class="admin-traffic-chart-stage" id="adminTxRevenueChartStage">
+                                        <svg class="admin-traffic-svg" id="adminTxRevenueSvg" viewBox="0 0 840 210" preserveAspectRatio="xMidYMid meet" role="img"
+                                            aria-label="Biểu đồ doanh thu 14 ngày" data-i18n-attr="aria-label:admin_tx_chart_title"></svg>
+                                        <div class="admin-traffic-tooltip" id="adminTxRevenueTooltip" style="display: none;"></div>
+                                    </div>
+                                </article>
+                            </div>
+                        </section>
+
                         <!-- VietQR Transactions & Pro Approval Card -->
                         <div class="admin-table-card admin-tx-card" id="adminTxCard">
                             <div class="admin-table-header">

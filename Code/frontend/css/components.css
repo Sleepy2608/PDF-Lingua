@@ -4708,6 +4708,15 @@ body.dark-mode #registerModal .modal-footer-text a {
   box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.15);
 }
 
+.traffic-legend-dot.revenue {
+  background: #10B981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.15);
+}
+
+.admin-revenue-grid {
+  grid-template-columns: 1fr;
+}
+
 .admin-traffic-chart-stage {
   position: relative;
   width: 100%;
