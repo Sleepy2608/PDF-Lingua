@@ -291,11 +291,40 @@ test('Users Directory: Renders roles, status pills, IP cells, self-tag, and coun
   assert(html.includes('4 IP / 24h'), 'Multi-IP user must render warning badge');
   assert(html.includes('Xem IP'), 'Single-IP user must render view-IP button');
   assert(html.includes('Chưa ghi nhận'), 'User without IP must render muted fallback text');
-  assert(html.includes('Hạ Miễn phí'), 'Pro user must show demote button');
-  assert(html.includes('Cấp Pro'), 'Free user must show grant Pro button');
+  assert(html.includes('Chỉnh gói'), 'Active Pro user must show Edit Plan button');
+  assert(!html.includes('Hạ Miễn phí'), 'Must not show old Hạ Miễn phí label');
+  assert(!html.includes('Cấp Pro'), 'Must not show old Cấp Pro label');
   assert(html.includes('Mở khóa'), 'Locked user must show unlock button');
   assert(html.includes('</svg>Free</span>'), 'Free user badge in admin table must display Free');
   assert(!html.includes('Người dùng Free'), 'Admin user table must not display Người dùng Free');
+});
+
+test('Users Directory: Locked user only shows Unlock action and Plan Picker disables current plan', () => {
+  const env = createEnv('vi');
+  env.admin.renderAdminUsersTable([
+    {
+      id: 21,
+      email: 'locked_pro@example.com',
+      full_name: 'Locked Pro',
+      role: 'pro',
+      is_active: false,
+      document_count: 2,
+      last_ip: '127.0.0.1',
+      last_device: 'Chrome / Windows',
+      multi_ip_warning: false,
+      created_at: '2026-11-04T06:50:00Z',
+    },
+  ]);
+
+  const lockedHtml = env.elements.adminUsersTableBody.innerHTML;
+  assert(lockedHtml.includes('data-action="unlock"'), 'Locked user must render unlock button');
+  assert(!lockedHtml.includes('data-action="change-role"'), 'Locked user must not render Edit Plan button');
+  assert(!lockedHtml.includes('data-action="lock"'), 'Locked user must not render lock button');
+
+  const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert(indexHtml.includes('id="confirmModalPlanPicker"'), 'index.html must include confirmModalPlanPicker container');
+  assert(env.i18n.t('admin_btn_edit_plan') === 'Chỉnh gói', 'VI admin_btn_edit_plan must be Chỉnh gói');
+  assert(env.i18n.t('admin_plan_ultra') === 'Gói Ultra', 'VI admin_plan_ultra must exist');
 });
 
 test('Users Directory: Protects other admin rows from lock/demote and uses Plan Info column label', () => {
@@ -479,7 +508,7 @@ test('i18n Live Switch: Changing VI -> EN updates Users, IP Logs, and VietQR tab
   (env.docListeners.languageChanged || []).forEach((fn) => fn({ type: 'languageChanged', detail: { lang: 'en' } }));
 
   assert(env.elements.adminUsersTableBody.innerHTML.includes('Not recorded'), 'Users table must re-render in English');
-  assert(env.elements.adminUsersTableBody.innerHTML.includes('Demote to Free'), 'Role action button must switch to English');
+  assert(env.elements.adminUsersTableBody.innerHTML.includes('Edit Plan'), 'Role action button must switch to English');
   assert.strictEqual(env.elements.adminUniqueIps24hBadge.textContent, 'Unique IPs (24h): 2');
   assert(env.elements.adminAccessLogsTableBody.innerHTML.includes('Login'), 'Access logs pill must switch to English');
   assert.strictEqual(env.elements.adminTxRevenueBadge.textContent, 'Revenue: 49.000đ');
