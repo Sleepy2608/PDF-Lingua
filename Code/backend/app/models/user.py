@@ -31,6 +31,7 @@ class UserRole(str, enum.Enum):
 
     FREE = "free"
     PRO = "pro"
+    ULTRA = "ultra"
     ADMIN = "admin"
 
     @classmethod
@@ -162,8 +163,13 @@ class User(Base):
     # ── Helpers ───────────────────────────────────────────────────────────────
     @property
     def is_pro(self) -> bool:
-        """True if the user has Pro or Admin privileges."""
-        return self.role in (UserRole.PRO, UserRole.ADMIN)
+        """True if the user has Pro, Ultra, or Admin privileges."""
+        return self.role in (UserRole.PRO, UserRole.ULTRA, UserRole.ADMIN)
+
+    @property
+    def is_ultra(self) -> bool:
+        """True if the user has Ultra or Admin privileges."""
+        return self.role in (UserRole.ULTRA, UserRole.ADMIN)
 
     @property
     def is_admin(self) -> bool:

@@ -23,8 +23,8 @@ class FreeTierPlanSchema(BaseModel):
     name: str = Field(default="Miễn Phí", description="Display name of the free tier.")
     price_vnd: int = Field(default=0, description="Price in VND (always 0).")
     billing_cycle: str = Field(default="forever", description="Billing cycle label.")
-    max_file_size_mb: int = Field(default=20, description="Max upload size in MB for free tier.")
-    max_ocr_pages: int = Field(default=100, description="Max OCR pages per document for free tier.")
+    max_file_size_mb: int = Field(default=10, description="Max upload size in MB for free tier.")
+    max_ocr_pages: int = Field(default=20, description="Max OCR pages per document for free tier.")
     features: list[str] = Field(default_factory=list, description="List of free tier features.")
 
 
@@ -68,6 +68,10 @@ class PricingCatalogResponse(BaseModel):
 
     free_tier: FreeTierPlanSchema = Field(..., description="Free tier specifications.")
     pro_tier: ProTierCatalogSchema = Field(..., description="Pro tier options and shared features.")
+    ultra_tier: Optional[ProTierCatalogSchema] = Field(
+        default=None,
+        description="Ultra tier options and shared features.",
+    )
 
 
 class SubscribeRequest(BaseModel):
@@ -129,8 +133,9 @@ class SubscriptionDetailSchema(BaseModel):
 class MySubscriptionResponse(BaseModel):
     """Response payload for `GET /api/pricing/my-subscription`."""
 
-    current_role: str = Field(..., description="User's effective role ('free', 'pro', or 'admin').")
-    is_pro: bool = Field(..., description="True if the user currently holds Pro or Admin privileges.")
+    current_role: str = Field(..., description="User's effective role ('free', 'pro', 'ultra', or 'admin').")
+    is_pro: bool = Field(..., description="True if the user currently holds Pro, Ultra, or Admin privileges.")
+    is_ultra: bool = Field(default=False, description="True if the user currently holds Ultra or Admin privileges.")
     max_file_size_mb: int = Field(..., description="Current max upload size in MB.")
     max_ocr_pages: int = Field(..., description="Current max OCR pages per document.")
     active_subscription: Optional[SubscriptionDetailSchema] = Field(

@@ -2,8 +2,340 @@
  * PDF-Lingua: Main Frontend Logic
  */
 
+/**
+ * Shared Upload Page Lock Manager (PDFL-156)
+ * Tracks independent lock sources ('single' and 'batch'), updates DOM lock classes
+ * on body and #appShell, and emits 'pdfl:upload-lock-change' only when the overall
+ * locked state transitions.
+ */
+function createUploadPageLockManager() {
+    const ALLOWED_SOURCES = new Set(['single', 'batch']);
+    const LOCK_CLASS_NAME = 'upload-page-locked';
+    const LOCK_DATA_ATTR = 'data-upload-locked';
+    const LOCK_CHANGE_EVENT = 'pdfl:upload-lock-change';
+
+    const activeLocks = new Map();
+
+    function normalizeSource(source) {
+        if (typeof source !== 'string') return null;
+        const normalized = source.trim().toLowerCase();
+        return ALLOWED_SOURCES.has(normalized) ? normalized : null;
+    }
+
+    function cloneMeta(meta) {
+        if (!meta || typeof meta !== 'object' || Array.isArray(meta)) {
+            return {};
+        }
+        return Object.assign({}, meta);
+    }
+
+    function applyElementLockState(el, locked) {
+        if (!el) return;
+        if (el.classList) {
+            if (locked && typeof el.classList.add === 'function') {
+                el.classList.add(LOCK_CLASS_NAME);
+            } else if (!locked && typeof el.classList.remove === 'function') {
+                el.classList.remove(LOCK_CLASS_NAME);
+            }
+        }
+        if (locked && typeof el.setAttribute === 'function') {
+            el.setAttribute(LOCK_DATA_ATTR, 'true');
+        } else if (!locked && typeof el.removeAttribute === 'function') {
+            el.removeAttribute(LOCK_DATA_ATTR);
+        }
+    }
+
+    function syncDomState() {
+        if (typeof document === 'undefined' || !document) return;
+        const locked = activeLocks.size > 0;
+        applyElementLockState(document.body, locked);
+        if (typeof document.getElementById === 'function') {
+            applyElementLockState(document.getElementById('appShell'), locked);
+        }
+    }
+
+    function getLockState() {
+        const sources = Array.from(activeLocks.keys());
+        const locks = {};
+        activeLocks.forEach((entry, key) => {
+            locks[key] = {
+                source: entry.source,
+                meta: cloneMeta(entry.meta),
+                acquiredAt: entry.acquiredAt,
+            };
+        });
+        return {
+            locked: sources.length > 0,
+            sources,
+            locks,
+        };
+    }
+
+    function emitLockChange(changedSource, action, previousLocked, currentLocked) {
+        if (typeof window === 'undefined' || !window || typeof window.dispatchEvent !== 'function') {
+            return;
+        }
+        const snapshot = getLockState();
+        const detail = {
+            locked: currentLocked,
+            previousLocked,
+            sources: snapshot.sources,
+            locks: snapshot.locks,
+            source: changedSource,
+            action,
+        };
+        try {
+            const CustomEventCtor = typeof CustomEvent === 'function'
+                ? CustomEvent
+                : (typeof window.CustomEvent === 'function' ? window.CustomEvent : null);
+            const evt = CustomEventCtor
+                ? new CustomEventCtor(LOCK_CHANGE_EVENT, { detail })
+                : { type: LOCK_CHANGE_EVENT, detail };
+            window.dispatchEvent(evt);
+        } catch (_err) {}
+    }
+
+    function isLocked() {
+        return activeLocks.size > 0;
+    }
+
+    function isLockedBy(source) {
+        const normalized = normalizeSource(source);
+        return Boolean(normalized && activeLocks.has(normalized));
+    }
+
+    function acquireLock(source, meta) {
+        const normalized = normalizeSource(source);
+        if (!normalized) return false;
+
+        const wasLocked = activeLocks.size > 0;
+        const existing = activeLocks.get(normalized);
+
+        if (existing) {
+            if (meta !== undefined) {
+                existing.meta = cloneMeta(meta);
+            }
+        } else {
+            activeLocks.set(normalized, {
+                source: normalized,
+                meta: cloneMeta(meta),
+                acquiredAt: Date.now(),
+            });
+        }
+
+        syncDomState();
+
+        const nowLocked = activeLocks.size > 0;
+        if (nowLocked !== wasLocked) {
+            emitLockChange(normalized, 'acquire', wasLocked, nowLocked);
+        }
+        return true;
+    }
+
+    function releaseLock(source) {
+        const normalized = normalizeSource(source);
+        if (!normalized || !activeLocks.has(normalized)) {
+            return false;
+        }
+
+        const wasLocked = activeLocks.size > 0;
+        activeLocks.delete(normalized);
+
+        syncDomState();
+
+        const nowLocked = activeLocks.size > 0;
+        if (nowLocked !== wasLocked) {
+            emitLockChange(normalized, 'release', wasLocked, nowLocked);
+        }
+        return true;
+    }
+
+    return {
+        LOCK_CLASS_NAME,
+        LOCK_DATA_ATTR,
+        LOCK_CHANGE_EVENT,
+        SOURCES: { SINGLE: 'single', BATCH: 'batch' },
+        isLocked,
+        isLockedBy,
+        acquireLock,
+        releaseLock,
+        getLockState,
+        syncDomState,
+    };
+}
+
+if (typeof window !== 'undefined' && !window.pdfLinguaUploadLock) {
+    window.pdfLinguaUploadLock = createUploadPageLockManager();
+}
+
+/**
+ * Navigation & Unload Guard for Upload Page Lock (PDFL-156 Subtask 4)
+ * Consumes window.pdfLinguaUploadLock to block in-app navigation, restore URL on
+ * blocked hashchange/popstate transitions, throttle warning toasts, and register
+ * browser beforeunload confirmation while locked.
+ */
+function initUploadNavigationGuard() {
+    if (typeof window === 'undefined' || !window) return;
+    if (window.pdfLinguaUploadNavGuard) return;
+
+    const TOAST_COOLDOWN_MS = 2000;
+    let lastBlockedToastAt = 0;
+    let lockedRouteSnapshot = null;
+    let isRestoringRoute = false;
+
+    function isUploadLocked() {
+        return Boolean(
+            window.pdfLinguaUploadLock &&
+            typeof window.pdfLinguaUploadLock.isLocked === 'function' &&
+            window.pdfLinguaUploadLock.isLocked()
+        );
+    }
+
+    function captureCurrentRoute() {
+        try {
+            if (!window.location) {
+                return { url: '', hash: '' };
+            }
+            const pathname = window.location.pathname || '';
+            const search = window.location.search || '';
+            const hash = window.location.hash || '';
+            return {
+                url: `${pathname}${search}${hash}`,
+                hash,
+            };
+        } catch (_err) {
+            return { url: '', hash: '' };
+        }
+    }
+
+    let lastKnownRoute = captureCurrentRoute();
+    if (isUploadLocked()) {
+        lockedRouteSnapshot = lastKnownRoute;
+    }
+
+    function getNavBlockedMessage() {
+        if (window.i18n && typeof window.i18n.t === 'function') {
+            const translated = window.i18n.t('upload_lock_nav_blocked');
+            if (translated && translated !== 'upload_lock_nav_blocked') {
+                return translated;
+            }
+        }
+        return 'Đang tải lên và xử lý tài liệu. Vui lòng chờ hoàn tất trước khi rời khỏi trang.';
+    }
+
+    function notifyNavigationBlocked() {
+        const now = Date.now();
+        if (now - lastBlockedToastAt < TOAST_COOLDOWN_MS) {
+            return false;
+        }
+        lastBlockedToastAt = now;
+        const msg = getNavBlockedMessage();
+        const toastFn = (typeof showToast === 'function')
+            ? showToast
+            : (typeof window.showToast === 'function' ? window.showToast : null);
+        if (toastFn) {
+            toastFn(msg, 'warning');
+        }
+        return true;
+    }
+
+    function guardNavigation() {
+        if (!isUploadLocked()) {
+            return false;
+        }
+        notifyNavigationBlocked();
+        return true;
+    }
+
+    function handleBeforeUnload(e) {
+        if (!isUploadLocked()) {
+            return undefined;
+        }
+        if (e && typeof e.preventDefault === 'function') {
+            e.preventDefault();
+        }
+        if (e) {
+            e.returnValue = '';
+        }
+        return '';
+    }
+
+    function restoreLockedRoute() {
+        const target = lockedRouteSnapshot || lastKnownRoute || { url: '', hash: '' };
+        const current = captureCurrentRoute();
+        if (current.url === target.url && current.hash === target.hash) {
+            return false;
+        }
+        isRestoringRoute = true;
+        try {
+            const nextUrl = target.url !== '' ? target.url : target.hash;
+            if (window.history && typeof window.history.replaceState === 'function') {
+                window.history.replaceState(null, '', nextUrl);
+                if (window.location && window.location.hash !== target.hash) {
+                    try {
+                        window.location.hash = target.hash;
+                    } catch (_e) {}
+                }
+            } else if (window.location) {
+                window.location.hash = target.hash;
+            }
+        } catch (_err) {
+        } finally {
+            isRestoringRoute = false;
+        }
+        return true;
+    }
+
+    function handleRouteChange() {
+        if (isRestoringRoute) {
+            return;
+        }
+        if (!isUploadLocked()) {
+            lastKnownRoute = captureCurrentRoute();
+            return;
+        }
+        restoreLockedRoute();
+        notifyNavigationBlocked();
+    }
+
+    if (typeof window.addEventListener === 'function') {
+        window.addEventListener('beforeunload', handleBeforeUnload);
+        window.addEventListener('hashchange', handleRouteChange);
+        window.addEventListener('popstate', handleRouteChange);
+        window.addEventListener('pdfl:upload-lock-change', (e) => {
+            const locked = Boolean(e && e.detail ? e.detail.locked : isUploadLocked());
+            if (locked) {
+                lockedRouteSnapshot = captureCurrentRoute();
+                lastKnownRoute = lockedRouteSnapshot;
+            } else {
+                lockedRouteSnapshot = null;
+                lastKnownRoute = captureCurrentRoute();
+            }
+        });
+    }
+
+    window.pdfLinguaUploadNavGuard = {
+        TOAST_COOLDOWN_MS,
+        isLocked: isUploadLocked,
+        guardNavigation,
+        notifyNavigationBlocked,
+        handleBeforeUnload,
+        handleRouteChange,
+        resetToastCooldown: () => {
+            lastBlockedToastAt = 0;
+        },
+        getLockedRoute: () => (lockedRouteSnapshot ? Object.assign({}, lockedRouteSnapshot) : null),
+    };
+}
+
+initUploadNavigationGuard();
+
 document.addEventListener('DOMContentLoaded', () => {
     console.log('[PDF-Lingua] Frontend initialized successfully.');
+
+    if (typeof window !== 'undefined' && window.pdfLinguaUploadLock && typeof window.pdfLinguaUploadLock.syncDomState === 'function') {
+        window.pdfLinguaUploadLock.syncDomState();
+    }
 
     // Initialize Global Modal Scroll Lock & Boundary Containment Manager
     initModalScrollLock();
@@ -58,6 +390,14 @@ function initLegalModal() {
      * @param {string} tabId 
      */
     function openModal(tabId = 'tabTerms') {
+        if (
+            typeof window !== 'undefined' &&
+            window.pdfLinguaUploadNavGuard &&
+            typeof window.pdfLinguaUploadNavGuard.guardNavigation === 'function' &&
+            window.pdfLinguaUploadNavGuard.guardNavigation()
+        ) {
+            return;
+        }
         switchTab(tabId);
         overlay.style.display = 'flex';
         overlay.classList.add('active');

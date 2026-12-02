@@ -32,6 +32,7 @@ from app.core.exceptions import (
 from app.core.logger import logger
 from app.models.subscription import (
     PRO_SHARED_FEATURES,
+    ULTRA_SHARED_FEATURES,
     BillingCycle,
     PaymentMethod,
     PaymentStatus,
@@ -59,10 +60,10 @@ from app.schemas.pricing import (
 )
 
 FREE_TIER_FEATURES: list[str] = [
-    "Tải lên tệp PDF tối đa 20 MB",
-    "Nhận diện OCR tối đa 100 trang",
+    "Tải lên tệp PDF tối đa 10 MB",
+    "Nhận diện OCR & dịch tối đa 20 trang",
     "Dịch thuật song ngữ thông minh tiêu chuẩn",
-    "Lưu trữ 5 tài liệu gần đây",
+    "Lưu trữ 3 tài liệu gần nhất (7 ngày / 50 MB max) & 1 tệp / lượt",
     "Hỗ trợ xuất tệp TXT và PDF Song ngữ",
 ]
 
@@ -145,17 +146,20 @@ class SubscriptionService:
             .all()
         )
         by_code = {p.code: p for p in plans}
-        if "pro_monthly" not in by_code or "pro_yearly" not in by_code:
+        required_codes = ("pro_monthly", "pro_yearly", "ultra_monthly", "ultra_yearly")
+        if any(code not in by_code for code in required_codes):
             seeded = seed_pricing_plans(db)
             by_code = {p.code: p for p in seeded if p.is_active}
         return by_code
 
     @staticmethod
     def get_pricing_catalog(db: Session) -> PricingCatalogResponse:
-        """Return the complete Free and Pro pricing catalog for `GET /api/pricing/plans`."""
+        """Return the complete Free, Pro, and Ultra pricing catalog for `GET /api/pricing/plans`."""
         plans_by_code = SubscriptionService.ensure_plans_seeded(db)
         monthly_plan = plans_by_code["pro_monthly"]
         yearly_plan = plans_by_code["pro_yearly"]
+        ultra_monthly_plan = plans_by_code["ultra_monthly"]
+        ultra_yearly_plan = plans_by_code["ultra_yearly"]
 
         free_tier = FreeTierPlanSchema(
             code="free",
@@ -174,9 +178,17 @@ class SubscriptionService:
             shared_features=shared_features,
         )
 
+        ultra_shared_features = ultra_monthly_plan.features or list(ULTRA_SHARED_FEATURES)
+        ultra_tier = ProTierCatalogSchema(
+            monthly=_build_plan_item_schema(ultra_monthly_plan),
+            yearly=_build_plan_item_schema(ultra_yearly_plan),
+            shared_features=ultra_shared_features,
+        )
+
         return PricingCatalogResponse(
             free_tier=free_tier,
             pro_tier=pro_tier,
+            ultra_tier=ultra_tier,
         )
 
     @staticmethod
@@ -221,7 +233,7 @@ class SubscriptionService:
             has_valid_sub = any(_ensure_utc(s.expires_at) > now for s in remaining_active)
             if not has_valid_sub:
                 owner = db.query(User).filter(User.id == uid).first()
-                if owner is not None and owner.role == UserRole.PRO:
+                if owner is not None and owner.role in (UserRole.PRO, UserRole.ULTRA):
                     owner.role = UserRole.FREE
 
         if expired_count > 0:
@@ -249,17 +261,62 @@ class SubscriptionService:
         return None
 
     @staticmethod
-    def get_user_subscription(db: Session, user: User) -> MySubscriptionResponse:
-        """Retrieve current role, quota limits, and active subscription for `user`."""
-        active_sub = SubscriptionService.get_active_subscription_record(db, user.id)
+    def sync_user_role_from_subscription(
+        db: Session,
+        user: User,
+        active_sub: Optional[Subscription] = None,
+    ) -> Optional[Subscription]:
+        """
+        Ensure `user.role` is synchronized with their active subscription state:
+        - Expires overdue subscriptions (which downgrades expired Pro/Ultra back to Free).
+        - If the user has an active non-expired Ultra subscription while their persisted role
+          is still Free or Pro (non-admin), elevates `user.role` to `UserRole.ULTRA`.
+        - If the user has an active non-expired Pro subscription while their persisted role
+          is still Free (non-admin), elevates `user.role` to `UserRole.PRO`.
+        - Never alters `UserRole.ADMIN` or manually granted roles without subscription records.
+        """
+        if active_sub is None:
+            active_sub = SubscriptionService.get_active_subscription_record(db, user.id)
         db.refresh(user)
 
-        role_val = user.role.value if isinstance(user.role, UserRole) else str(user.role).lower()
-        is_pro = role_val in (UserRole.PRO.value, UserRole.ADMIN.value)
+        if active_sub is not None and active_sub.plan is not None:
+            current_role = (
+                user.role
+                if isinstance(user.role, UserRole)
+                else UserRole(str(user.role).strip().lower())
+            )
+            if current_role != UserRole.ADMIN:
+                plan_code = (active_sub.plan.code or "").strip().lower()
+                if plan_code.startswith("ultra") and current_role != UserRole.ULTRA:
+                    user.role = UserRole.ULTRA
+                    db.commit()
+                    db.refresh(user)
+                elif plan_code.startswith("pro") and current_role == UserRole.FREE:
+                    user.role = UserRole.PRO
+                    db.commit()
+                    db.refresh(user)
 
-        if is_pro:
-            max_file_mb = active_sub.plan.max_file_size_mb if (active_sub and active_sub.plan) else settings.MAX_UPLOAD_SIZE_PRO_MB
-            max_pages = active_sub.plan.max_ocr_pages if (active_sub and active_sub.plan) else settings.MAX_PAGES_PRO
+        return active_sub
+
+    @staticmethod
+    def get_user_subscription(db: Session, user: User) -> MySubscriptionResponse:
+        """Retrieve current role, quota limits, and active subscription for `user`."""
+        active_sub = SubscriptionService.sync_user_role_from_subscription(db, user)
+
+        role_val = user.role.value if isinstance(user.role, UserRole) else str(user.role).strip().lower()
+        is_ultra = role_val in (UserRole.ULTRA.value, UserRole.ADMIN.value)
+        is_pro = role_val in (UserRole.PRO.value, UserRole.ULTRA.value, UserRole.ADMIN.value)
+
+        if is_ultra:
+            plan_file_mb = active_sub.plan.max_file_size_mb if (active_sub and active_sub.plan) else 0
+            plan_pages = active_sub.plan.max_ocr_pages if (active_sub and active_sub.plan) else 0
+            max_file_mb = max(plan_file_mb, settings.MAX_UPLOAD_SIZE_ULTRA_MB)
+            max_pages = max(plan_pages, settings.MAX_PAGES_ULTRA)
+        elif is_pro:
+            plan_file_mb = active_sub.plan.max_file_size_mb if (active_sub and active_sub.plan) else 0
+            plan_pages = active_sub.plan.max_ocr_pages if (active_sub and active_sub.plan) else 0
+            max_file_mb = max(plan_file_mb, settings.MAX_UPLOAD_SIZE_PRO_MB)
+            max_pages = max(plan_pages, settings.MAX_PAGES_PRO)
         else:
             max_file_mb = settings.MAX_UPLOAD_SIZE_FREE_MB
             max_pages = settings.MAX_PAGES_FREE
@@ -267,6 +324,7 @@ class SubscriptionService:
         return MySubscriptionResponse(
             current_role=role_val,
             is_pro=is_pro,
+            is_ultra=is_ultra,
             max_file_size_mb=max_file_mb,
             max_ocr_pages=max_pages,
             active_subscription=_build_subscription_detail(active_sub) if active_sub else None,
@@ -321,7 +379,7 @@ class SubscriptionService:
         plan = plans_by_code.get(normalized_code)
         if plan is None or not plan.is_active:
             raise BadRequestException(
-                message=f"Mã gói dịch vụ '{plan_code}' không hợp lệ. Chỉ hỗ trợ 'pro_monthly' hoặc 'pro_yearly'.",
+                message=f"Mã gói dịch vụ '{plan_code}' không hợp lệ. Chỉ hỗ trợ 'pro_monthly', 'pro_yearly', 'ultra_monthly' hoặc 'ultra_yearly'.",
                 error_code="INVALID_PLAN_CODE",
                 details={"plan_code": plan_code, "allowed_plans": list(plans_by_code.keys())},
             )
@@ -657,14 +715,18 @@ class SubscriptionService:
             db.add(target_sub)
             db.flush()
 
-        # Upgrade user role to PRO unless they are already ADMIN
+        # Upgrade user role to PRO or ULTRA according to plan unless they are already ADMIN
         owner_role = (
             owner.role
             if isinstance(owner.role, UserRole)
             else UserRole(str(owner.role).lower())
         )
         if owner_role != UserRole.ADMIN:
-            owner.role = UserRole.PRO
+            plan_code_lower = (plan.code or "").lower()
+            if plan_code_lower.startswith("ultra"):
+                owner.role = UserRole.ULTRA
+            else:
+                owner.role = UserRole.PRO
 
         tx.subscription_id = target_sub.id
         tx.payment_status = PaymentStatus.COMPLETED.value

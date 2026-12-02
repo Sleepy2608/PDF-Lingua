@@ -61,6 +61,35 @@
     );
   }
 
+  function isUploadPageLocked() {
+    return Boolean(
+      typeof window !== 'undefined' &&
+      window.pdfLinguaUploadLock &&
+      typeof window.pdfLinguaUploadLock.isLocked === 'function' &&
+      window.pdfLinguaUploadLock.isLocked()
+    );
+  }
+
+  function blockIfUploadLocked() {
+    if (
+      typeof window !== 'undefined' &&
+      window.pdfLinguaUploadNavGuard &&
+      typeof window.pdfLinguaUploadNavGuard.guardNavigation === 'function'
+    ) {
+      return window.pdfLinguaUploadNavGuard.guardNavigation();
+    }
+    if (isUploadPageLocked()) {
+      if (typeof showToast === 'function') {
+        showToast(
+          t('upload_lock_nav_blocked', 'Đang tải lên và xử lý tài liệu. Vui lòng chờ hoàn tất trước khi rời khỏi trang.'),
+          'warning'
+        );
+      }
+      return true;
+    }
+    return false;
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     initSidebar();
   });
@@ -201,6 +230,11 @@
     const sidebarEmptyDocsState = document.getElementById('sidebarEmptyDocsState');
     if (sidebarEmptyDocsState) {
       sidebarEmptyDocsState.addEventListener('click', (e) => {
+        if (blockIfUploadLocked()) {
+          if (e && typeof e.preventDefault === 'function') e.preventDefault();
+          if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+          return;
+        }
         const token = getStoredAuthToken();
         let currentUser = null;
         try {
@@ -354,6 +388,7 @@
   }
 
   function triggerPdfUpload() {
+    if (blockIfUploadLocked()) return false;
     const adminSection = document.getElementById('adminSection');
     const pricingSection = document.getElementById('pricingSection');
     const documentsSection = document.getElementById('documentsSection');
@@ -415,6 +450,7 @@
   }
 
   function openDocumentsView() {
+    if (blockIfUploadLocked()) return false;
     // If processing modal is open when switching views, auto-minimize to floating mini-widget
     const processingModal = document.getElementById('processingModal');
     if (processingModal && (processingModal.style.display === 'flex' || processingModal.style.display === 'block')) {
@@ -468,6 +504,7 @@
   }
 
   function openHistoryView() {
+    if (blockIfUploadLocked()) return false;
     // If processing modal is open when switching views, auto-minimize to floating mini-widget
     const processingModal = document.getElementById('processingModal');
     if (processingModal && (processingModal.style.display === 'flex' || processingModal.style.display === 'block')) {
@@ -521,6 +558,7 @@
   }
 
   function navigateToHome() {
+    if (blockIfUploadLocked()) return false;
     try {
       sessionStorage.removeItem(ACTIVE_VIEW_KEY);
     } catch (_err) { }
@@ -548,6 +586,7 @@
   }
 
   function closeDocumentsView() {
+    if (blockIfUploadLocked()) return false;
     const sideNavHome = document.getElementById('sideNavHome');
     const sideNavTranslate = document.getElementById('sideNavTranslate');
     const heroSection = document.getElementById('heroSection');
@@ -603,6 +642,7 @@
    * Open AI Copilot Chat drawer and switch active view to Workspace
    */
   function openAiCopilotView() {
+    if (blockIfUploadLocked()) return false;
     const user = getStoredUser();
     const token = getStoredAuthToken();
 
@@ -625,9 +665,9 @@
       return;
     }
 
-    // 2. Pro VIP authorization check
-    const role = String(user.role || '').toLowerCase();
-    const isPro = role === 'pro' || role === 'admin';
+    // 2. Pro / Ultra VIP authorization check
+    const role = String(user.role || '').trim().toLowerCase();
+    const isPro = role === 'pro' || role === 'ultra' || role === 'admin';
     if (!isPro) {
       if (window.pdfLinguaAiSummary && typeof window.pdfLinguaAiSummary.openAiProModal === 'function') {
         window.pdfLinguaAiSummary.openAiProModal();
@@ -706,6 +746,7 @@
    * Open AI Summarization card and switch active view to Workspace
    */
   function openAiSummarizeView() {
+    if (blockIfUploadLocked()) return false;
     const user = getStoredUser();
     const token = getStoredAuthToken();
 
@@ -728,9 +769,9 @@
       return;
     }
 
-    // 2. Pro VIP authorization check
-    const role = String(user.role || '').toLowerCase();
-    const isPro = role === 'pro' || role === 'admin';
+    // 2. Pro / Ultra VIP authorization check
+    const role = String(user.role || '').trim().toLowerCase();
+    const isPro = role === 'pro' || role === 'ultra' || role === 'admin';
     if (!isPro) {
       if (window.pdfLinguaAiSummary && typeof window.pdfLinguaAiSummary.openAiProModal === 'function') {
         window.pdfLinguaAiSummary.openAiProModal();
@@ -816,6 +857,7 @@
   }
 
   function handleProfileClick() {
+    if (blockIfUploadLocked()) return false;
     const btnOpenAccountModal = document.getElementById('btnOpenAccountModal');
     const btnLogin = document.getElementById('btnLogin');
 
@@ -946,6 +988,7 @@
     if (sideNavTranslate) {
       sideNavTranslate.addEventListener('click', (e) => {
         e.preventDefault();
+        if (blockIfUploadLocked()) return;
         const hasActiveDoc = window.pdfLinguaWorkspace
           && typeof window.pdfLinguaWorkspace.getCurrentDocData === 'function'
           && Boolean(window.pdfLinguaWorkspace.getCurrentDocData());
@@ -1208,6 +1251,7 @@
   }
 
   function navigateToPricingSubView(subTab) {
+    if (blockIfUploadLocked()) return false;
     const targetTab = (subTab === 'history' || subTab === 'quota') ? subTab : 'plans';
     const sideNavPricing = document.getElementById('sideNavPricing');
     if (sideNavPricing) setActiveNavItem(sideNavPricing);
@@ -1292,6 +1336,7 @@
   function enforceAdminUrlRouteGuard() {
     try {
       if (typeof window === 'undefined' || !window.location) return;
+      if (isUploadPageLocked()) return;
       const hash = (window.location.hash || '').toLowerCase();
       if (
         hash === '#admin' ||
@@ -1323,6 +1368,7 @@
   }
 
   function navigateToAdminSubView(subTab) {
+    if (blockIfUploadLocked()) return false;
     const user = getStoredUser();
     if (user && user.role !== 'admin') {
       const adminSection = document.getElementById('adminSection');
@@ -1466,8 +1512,8 @@
       profileCard.setAttribute('data-tooltip', tooltip);
     }
 
-    const role = currentUser ? (currentUser.role || 'free') : 'guest';
-    const isProOrAdmin = role === 'pro' || role === 'admin';
+    const role = currentUser ? (currentUser.role || 'free').toLowerCase() : 'guest';
+    const isProOrAdmin = role === 'pro' || role === 'ultra' || role === 'admin';
 
     // Update Pro VIP AI features appearance (dimmed on Free/Guest, fully active on Pro/Admin)
     if (sideNavAiCopilot) {
@@ -1542,7 +1588,9 @@
           const resolvedSidebarSrc = (typeof window !== 'undefined' && window.pdfLinguaAuth && typeof window.pdfLinguaAuth.resolveAvatarUrl === 'function')
             ? window.pdfLinguaAuth.resolveAvatarUrl(currentUser.avatar_url)
             : ((currentUser.avatar_url && currentUser.avatar_url.startsWith('/')) ? `${API_BASE_URL}${currentUser.avatar_url}` : currentUser.avatar_url);
-          avatarEl.innerHTML = `<img src="${resolvedSidebarSrc}" alt="${displayName}" class="sidebar-avatar-img">`;
+          const safeSidebarSrc = escapeHtml(resolvedSidebarSrc);
+          const safeDisplayName = escapeHtml(displayName);
+          avatarEl.innerHTML = `<img src="${safeSidebarSrc}" alt="${safeDisplayName}" class="sidebar-avatar-img">`;
           const sImg = avatarEl.querySelector ? avatarEl.querySelector('img') : null;
           if (sImg) {
             const handleSidebarImgError = () => {
@@ -1563,6 +1611,10 @@
           avatarEl.style.background = '#FFF1F0';
           avatarEl.style.color = '#C9201C';
           avatarEl.style.borderColor = '#FFCDD2';
+        } else if (role === 'ultra') {
+          avatarEl.style.background = '#EFF6FF';
+          avatarEl.style.color = '#1D4ED8';
+          avatarEl.style.borderColor = '#BFDBFE';
         } else if (role === 'pro') {
           avatarEl.style.background = '#FEF3C7';
           avatarEl.style.color = '#B45309';
@@ -1576,6 +1628,7 @@
 
       if (nameEl) nameEl.textContent = displayName;
 
+      const roleIconEl = document.getElementById('sidebarUserRoleIcon');
       if (roleEl) {
         roleEl.style.display = '';
         const isEn = (typeof i18n !== 'undefined' && typeof i18n.getLanguage === 'function')
@@ -1585,12 +1638,34 @@
         if (role === 'admin') {
           roleEl.textContent = isEn ? 'Admin' : 'Quản trị viên';
           roleEl.style.color = '#C9201C';
+          if (roleIconEl) {
+            roleIconEl.style.display = 'inline-flex';
+            roleIconEl.style.color = '#C9201C';
+            roleIconEl.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>';
+          }
+        } else if (role === 'ultra') {
+          roleEl.textContent = isEn ? 'Ultra VIP' : 'Người dùng Ultra';
+          roleEl.style.color = '#2563EB';
+          if (roleIconEl) {
+            roleIconEl.style.display = 'inline-flex';
+            roleIconEl.style.color = '#2563EB';
+            roleIconEl.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2L20.66 7V17L12 22L3.34 17V7L12 2ZM12 6.5L13.6 10.4L17.5 12L13.6 13.6L12 17.5L10.4 13.6L6.5 12L10.4 10.4L12 6.5Z"></path></svg>';
+          }
         } else if (role === 'pro') {
           roleEl.textContent = isEn ? 'Pro User' : (typeof i18n !== 'undefined' && typeof i18n.t === 'function' && i18n.getLanguage() === 'vi' ? 'Người dùng Pro' : 'Gói Pro');
           roleEl.style.color = '#F59E0B';
+          if (roleIconEl) {
+            roleIconEl.style.display = 'inline-flex';
+            roleIconEl.style.color = '#D97706';
+            roleIconEl.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 2L4.5 13.5H11.5L10.5 22L19.5 10.5H12.5L13.5 2Z"></path></svg>';
+          }
         } else {
           roleEl.textContent = isEn ? 'Free User' : (typeof i18n !== 'undefined' && typeof i18n.t === 'function' && i18n.getLanguage() === 'vi' ? 'Người dùng Free' : 'Gói Miễn phí');
           roleEl.style.color = '#64748B';
+          if (roleIconEl) {
+            roleIconEl.innerHTML = '';
+            roleIconEl.style.display = 'none';
+          }
         }
       }
 
@@ -1618,6 +1693,11 @@
       if (roleEl) {
         roleEl.textContent = '';
         roleEl.style.display = 'none';
+      }
+      const roleIconGuest = document.getElementById('sidebarUserRoleIcon');
+      if (roleIconGuest) {
+        roleIconGuest.innerHTML = '';
+        roleIconGuest.style.display = 'none';
       }
 
       if (sideNavAdminItem) {
@@ -2081,6 +2161,7 @@
    * Nạp lại tệp PDF đã lưu (tài liệu bị hủy/thất bại) vào vùng chọn tệp để người dùng xử lý lại.
    */
   async function reprocessStoredDocument(doc, token, buttonEl) {
+    if (blockIfUploadLocked()) return false;
     if (!doc || !doc.id) return false;
     const authToken = token || getStoredAuthToken();
     if (!authToken) {
@@ -2708,6 +2789,7 @@
    * Prevents stale metadata display and out-of-order response overwriting
    */
   async function openDocumentDetailModal(docOrId) {
+    if (blockIfUploadLocked()) return null;
     const modalEl = document.getElementById('documentDetailModal');
     if (!modalEl) return null;
 
@@ -2892,11 +2974,13 @@
     if (downloadBtn) {
       downloadBtn.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (blockIfUploadLocked()) return;
         downloadDocumentFile(doc.id, doc.original_filename, token);
       });
     }
 
     li.addEventListener('click', () => {
+      if (blockIfUploadLocked()) return;
       downloadDocumentFile(doc.id, doc.original_filename, token);
     });
 
@@ -3416,6 +3500,7 @@
        * Reopen stored processing result and display in Workspace
        */
       async function reopenHistoryResult(historyId, buttonEl) {
+        if (blockIfUploadLocked()) return;
         if (!historyId) return;
 
         if (buttonEl && buttonEl.disabled) return;

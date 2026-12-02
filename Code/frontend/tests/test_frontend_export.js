@@ -1397,6 +1397,39 @@ runTest('11.10: isProOrAdminUser strictly validates token presence, active statu
     getStoredToken: () => 'valid_token',
   };
   assert.strictEqual(context.pdfLinguaWorkspace.isProOrAdminUser(), true);
+
+  // Case 7: Valid Ultra user with token -> true
+  context.window.pdfLinguaAuth = {
+    getStoredUser: () => ({ id: 6, role: 'ULTRA', is_active: true }),
+    getStoredToken: () => 'valid_token',
+  };
+  assert.strictEqual(context.pdfLinguaWorkspace.isProOrAdminUser(), true);
+});
+
+runTest('11.12: Ultra user clicking DOCX dispatches POST /download with format=docx without upgrade modal', async () => {
+  const { context, elements, fetchCalls, clickedLinks } = createEnvironment();
+  context.initWorkspace();
+
+  let upgradeOpened = false;
+  context.window.pdfLinguaAuth = {
+    getStoredUser: () => ({ id: 9, role: 'ultra', is_active: true }),
+    getStoredToken: () => 'ultra_token',
+    showUpgradeModal: () => { upgradeOpened = true; },
+  };
+
+  context.pdfLinguaWorkspace.setCurrentDocData({
+    filename: 'ultra_report.pdf',
+    translated_text: 'Noi dung dich thuat Ultra VIP',
+  });
+  elements.paneTranslated.innerText = 'Noi dung dich thuat Ultra VIP';
+  context.pdfLinguaWorkspace.updateExportUIState();
+
+  await context.pdfLinguaWorkspace.triggerDownload('docx', 'translated');
+
+  assert.strictEqual(upgradeOpened, false);
+  assert.strictEqual(fetchCalls.length, 1);
+  assert.strictEqual(fetchCalls[0].body.format, 'docx');
+  assert.strictEqual(clickedLinks[0].download, 'ultra_report_dich.docx');
 });
 
 runTest('11.11: btnDownloadSummaryDocx click event dispatches POST /download with format=docx and export_type=summary', async () => {

@@ -23,7 +23,11 @@
     if (!url || typeof url !== 'string') return '';
     const trimmed = url.trim();
     if (!trimmed) return '';
-    if (trimmed.startsWith('blob:') || trimmed.startsWith('data:') || /^https?:\/\//i.test(trimmed)) {
+    if (/^(javascript|vbscript):/i.test(trimmed)) return '';
+    if (/^data:/i.test(trimmed)) {
+      return /^data:image\/(png|jpeg|jpg|webp|gif)[;,]/i.test(trimmed) ? trimmed : '';
+    }
+    if (trimmed.startsWith('blob:') || /^https?:\/\//i.test(trimmed)) {
       return trimmed;
     }
     const base = (typeof API_BASE_URL === 'string' && API_BASE_URL)
@@ -67,7 +71,37 @@
   let isSubmitting = false;
   let isRestoringSession = false;
 
+  function isUploadPageLocked() {
+    return Boolean(
+      typeof window !== 'undefined' &&
+      window.pdfLinguaUploadLock &&
+      typeof window.pdfLinguaUploadLock.isLocked === 'function' &&
+      window.pdfLinguaUploadLock.isLocked()
+    );
+  }
+
+  function blockIfUploadLocked() {
+    if (
+      typeof window !== 'undefined' &&
+      window.pdfLinguaUploadNavGuard &&
+      typeof window.pdfLinguaUploadNavGuard.guardNavigation === 'function'
+    ) {
+      return window.pdfLinguaUploadNavGuard.guardNavigation();
+    }
+    if (isUploadPageLocked()) {
+      const msg = (typeof window !== 'undefined' && window.i18n && typeof window.i18n.t === 'function')
+        ? window.i18n.t('upload_lock_nav_blocked')
+        : 'Đang tải lên và xử lý tài liệu. Vui lòng chờ hoàn tất trước khi rời khỏi trang.';
+      if (typeof showToast === 'function') {
+        showToast(msg, 'warning');
+      }
+      return true;
+    }
+    return false;
+  }
+
   function openAccountModal() {
+    if (blockIfUploadLocked()) return;
     const accountModal = document.getElementById('accountModal');
     if (!accountModal) return;
     closeLoginModal();
@@ -90,6 +124,7 @@
   }
 
   function openRegisterModal() {
+    if (blockIfUploadLocked()) return;
     closeLoginModal();
     const registerModal = document.getElementById('registerModal');
     resetRegisterModalState();
@@ -112,6 +147,7 @@
   }
 
   function openLoginModal() {
+    if (blockIfUploadLocked()) return;
     closeRegisterModal();
     const loginModal = document.getElementById('loginModal');
     resetLoginModalState();
@@ -164,6 +200,7 @@
    */
   function handleAuthRouteHash() {
     if (typeof window === 'undefined' || !window.location) return false;
+    if (isUploadPageLocked()) return false;
     const hash = String(window.location.hash || '').trim().toLowerCase();
     if (hash !== '#register' && hash !== '#login') {
       return false;
@@ -1152,9 +1189,13 @@
    * Escape HTML to prevent XSS when injecting user data into alert messages
    */
   function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.appendChild(document.createTextNode(text));
-    return div.innerHTML;
+    if (text === null || text === undefined) return '';
+    return String(text)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   // ── Session & Auth State Management ──
@@ -1226,11 +1267,15 @@
 
   function setStoredSession(token, user) {
     inMemoryToken = token;
+    const normalizedRole =
+      user && typeof user.role === 'string'
+        ? user.role.trim().toLowerCase()
+        : (user ? user.role : undefined);
     inMemoryUser = user ? {
       id: user.id,
       email: user.email,
       full_name: user.full_name,
-      role: user.role,
+      role: normalizedRole,
       avatar_url: user.avatar_url !== undefined ? user.avatar_url : null,
     } : null;
 
@@ -1309,7 +1354,8 @@
       if (userAvatarEl) {
         const initial = (user.full_name ? user.full_name.trim().charAt(0) : (user.email ? user.email.trim().charAt(0) : 'U')).toUpperCase() || 'U';
         if (user.avatar_url) {
-          userAvatarEl.innerHTML = `<img src="${resolveAvatarUrl(user.avatar_url)}" alt="Avatar" class="header-user-avatar-img">`;
+          const safeHeaderAvatarSrc = escapeHtml(resolveAvatarUrl(user.avatar_url));
+          userAvatarEl.innerHTML = `<img src="${safeHeaderAvatarSrc}" alt="Avatar" class="header-user-avatar-img">`;
           const avatarImg = userAvatarEl.querySelector ? userAvatarEl.querySelector('img') : null;
           if (avatarImg) {
             const handleHeaderImgError = () => {
@@ -1446,6 +1492,7 @@
   }
 
   async function handleLogout() {
+    if (blockIfUploadLocked()) return;
     const btnLogout = document.getElementById('btnLogout');
     const token = getStoredToken();
 
@@ -2997,11 +3044,38 @@
 
       const roleLabels = {
         admin: isEn ? 'Admin' : 'Quản trị viên',
-        pro: isEn ? 'Pro User' : (typeof i18n !== 'undefined' && typeof i18n.t === 'function' && i18n.getLanguage() === 'vi' ? 'Người dùng Pro' : 'Gói Pro VIP'),
-        free: isEn ? 'Free User' : (typeof i18n !== 'undefined' && typeof i18n.t === 'function' && i18n.getLanguage() === 'vi' ? 'Người dùng Free' : 'Gói Miễn phí'),
+        ultra: 'Ultra',
+        pro: 'Pro',
+        free: 'Free',
       };
-      detailRole.textContent = roleLabels[roleStr] || (isEn ? 'Free User' : 'Gói Miễn phí');
+      detailRole.textContent = roleLabels[roleStr] || 'Free';
       detailRole.className = `badge-role role-${roleStr}`;
+
+      const detailRolePill = document.getElementById('accountDetailRolePill');
+      if (detailRolePill) {
+        detailRolePill.className = `account-role-pill role-pill-${roleStr}`;
+      }
+
+      const detailRoleIcon = document.getElementById('accountDetailRoleIcon');
+      if (detailRoleIcon) {
+        if (roleStr === 'ultra') {
+          detailRoleIcon.className = 'account-role-icon role-icon-ultra';
+          detailRoleIcon.style.display = 'inline-flex';
+          detailRoleIcon.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2L20.66 7V17L12 22L3.34 17V7L12 2ZM12 6.5L13.6 10.4L17.5 12L13.6 13.6L12 17.5L10.4 13.6L6.5 12L10.4 10.4L12 6.5Z"></path></svg>';
+        } else if (roleStr === 'pro') {
+          detailRoleIcon.className = 'account-role-icon role-icon-pro';
+          detailRoleIcon.style.display = 'inline-flex';
+          detailRoleIcon.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 2L4.5 13.5H11.5L10.5 22L19.5 10.5H12.5L13.5 2Z"></path></svg>';
+        } else if (roleStr === 'admin') {
+          detailRoleIcon.className = 'account-role-icon role-icon-admin';
+          detailRoleIcon.style.display = 'inline-flex';
+          detailRoleIcon.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>';
+        } else {
+          detailRoleIcon.className = 'account-role-icon';
+          detailRoleIcon.style.display = 'none';
+          detailRoleIcon.innerHTML = '';
+        }
+      }
 
       const btnAccountUpgradePro = document.getElementById('btnAccountUpgradePro');
       if (btnAccountUpgradePro) {

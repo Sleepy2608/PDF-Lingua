@@ -26,13 +26,13 @@
       name: 'Gói Miễn Phí',
       price_vnd: 0,
       billing_cycle: 'forever',
-      max_file_size_mb: 20,
-      max_ocr_pages: 100,
+      max_file_size_mb: 10,
+      max_ocr_pages: 20,
       features: [
-        'Tải lên tệp PDF tối đa 20 MB',
-        'Nhận diện OCR tối đa 100 trang',
+        'Tải lên tệp PDF tối đa 10 MB',
+        'Nhận diện OCR & dịch tối đa 20 trang',
         'Dịch thuật song ngữ thông minh tiêu chuẩn',
-        'Lưu trữ 5 tài liệu gần đây',
+        'Lưu trữ 3 tài liệu gần nhất (7 ngày / 50 MB max) & 1 tệp / lượt',
         'Hỗ trợ xuất tệp TXT và PDF Song ngữ',
       ],
     },
@@ -61,16 +61,54 @@
         price_display: '350.000đ',
         period_display: '/ năm',
         monthly_equivalent: '29.100đ / tháng',
-        badge: 'TIẾT KIỆM 25%',
+        badge: 'TIẾT KIỆM NHẤT -25%',
       },
       shared_features: [
-        'Tải lên tệp PDF siêu lớn đến 100 MB',
-        'Nhận dạng OCR chuyên sâu đến 500 trang',
+        'Tải lên tệp PDF dung lượng đến 100 MB',
+        'Nhận dạng OCR & dịch tối đa 300 trang',
         'Trợ lý AI Hỏi đáp (AI Copilot) 15 câu / ngày',
-        'Tóm tắt thông minh AI Summary & bảng thuật ngữ',
+        'Tóm tắt thông minh AI Summary & bảng thuật ngữ theo tài liệu',
         'Hàng đợi ưu tiên tốc độ cao (Fast-track Worker)',
-        'Kho lưu trữ tài liệu cá nhân không giới hạn',
-        'Huy hiệu VIP trên hồ sơ và giao diện',
+        'Lưu trữ tối đa 50 tài liệu (2 GB max) & xử lý 5 tệp / lượt',
+        'Huy hiệu Pro VIP trên hồ sơ và giao diện',
+        'Hỗ trợ xuất tài liệu sang Microsoft Word (.docx)',
+      ],
+    },
+    ultra_tier: {
+      monthly: {
+        code: 'ultra_monthly',
+        name: 'Gói Ultra Hàng Tháng',
+        price_vnd: 99000,
+        original_price_vnd: 99000,
+        discount_percent: 0,
+        billing_cycle: 'monthly',
+        duration_days: 30,
+        price_display: '99.000đ',
+        period_display: '/ tháng',
+        monthly_equivalent: null,
+        badge: null,
+      },
+      yearly: {
+        code: 'ultra_yearly',
+        name: 'Gói Ultra Hàng Năm',
+        price_vnd: 900000,
+        original_price_vnd: 1188000,
+        discount_percent: 24,
+        billing_cycle: 'yearly',
+        duration_days: 365,
+        price_display: '900.000đ',
+        period_display: '/ năm',
+        monthly_equivalent: '75.000đ / tháng',
+        badge: 'TIẾT KIỆM 24%',
+      },
+      shared_features: [
+        'Tải lên tệp PDF siêu lớn đến 300 MB',
+        'Nhận dạng OCR & dịch chuyên sâu đến 1.000 trang',
+        'Trợ lý AI Hỏi đáp (AI Copilot) 50 câu / ngày',
+        'AI Summary theo chương + Glossary tái sử dụng + RAG đọc sâu',
+        'Hàng đợi ưu tiên tối đa (Ultra Priority)',
+        'Kho lưu trữ không giới hạn số tệp (10 GB max) & 20 tệp / lượt',
+        'Huy hiệu Ultra VIP trên hồ sơ và giao diện',
         'Hỗ trợ xuất tài liệu sang Microsoft Word (.docx)',
       ],
     },
@@ -185,6 +223,7 @@
     const btnYearly = document.getElementById('btnBillingYearly');
     const btnSelectFree = document.getElementById('btnSelectFreePlan');
     const btnUpgradePro = document.getElementById('btnUpgradeProPlan');
+    const btnUpgradeUltra = document.getElementById('btnUpgradeUltraPlan');
     const btnUpgradeProYearly = document.getElementById('btnUpgradeProYearlyPlan');
     const btnCancelAutoRenew = document.getElementById('btnCancelAutoRenew');
     const topNavPricing = document.getElementById('topNavPricing');
@@ -214,7 +253,20 @@
     if (btnUpgradePro) {
       btnUpgradePro.addEventListener('click', (e) => {
         e.preventDefault();
-        handleUpgradeProAction('pro_monthly');
+        const planCode =
+          btnUpgradePro.getAttribute('data-plan-code') ||
+          (currentCycle === 'yearly' ? 'pro_yearly' : 'pro_monthly');
+        handleUpgradeProAction(planCode);
+      });
+    }
+
+    if (btnUpgradeUltra) {
+      btnUpgradeUltra.addEventListener('click', (e) => {
+        e.preventDefault();
+        const planCode =
+          btnUpgradeUltra.getAttribute('data-plan-code') ||
+          (currentCycle === 'yearly' ? 'ultra_yearly' : 'ultra_monthly');
+        handleUpgradeProAction(planCode);
       });
     }
 
@@ -303,6 +355,7 @@
     }
 
     renderProCardForCycle();
+    renderUltraCardForCycle();
     renderUserSubscriptionState(getStoredUser(), mySubscriptionData);
   }
 
@@ -365,8 +418,8 @@
     if (proPlanDiscountBadge) {
       if (currentCycle === 'yearly' && (activePlan.discount_percent > 0 || activePlan.badge)) {
         proPlanDiscountBadge.textContent = isEn
-          ? t('pricing_pro_discount_badge', 'SAVE 25%')
-          : (activePlan.badge || t('pricing_pro_discount_badge', `TIẾT KIỆM ${activePlan.discount_percent}%`));
+          ? t('pricing_pro_discount_badge', 'BEST VALUE -25%')
+          : (activePlan.badge || t('pricing_pro_discount_badge', `TIẾT KIỆM NHẤT -${activePlan.discount_percent}%`));
         proPlanDiscountBadge.style.display = 'inline-flex';
       } else {
         proPlanDiscountBadge.style.display = 'none';
@@ -375,6 +428,85 @@
 
     if (btnUpgradePro) {
       btnUpgradePro.setAttribute('data-plan-code', activePlan.code || (currentCycle === 'yearly' ? 'pro_yearly' : 'pro_monthly'));
+    }
+  }
+
+  function renderUltraCardForCycle() {
+    const ultraTier = (catalogData && catalogData.ultra_tier) || DEFAULT_CATALOG.ultra_tier;
+    const activePlan =
+      currentCycle === 'yearly' ? ultraTier.yearly : ultraTier.monthly;
+
+    const ultraPlanName = document.getElementById('ultraPlanName');
+    const ultraPlanTagline = document.getElementById('ultraPlanTagline');
+    const ultraPlanPriceDisplay = document.getElementById('ultraPlanPriceDisplay');
+    const ultraPlanPeriodDisplay = document.getElementById('ultraPlanPeriodDisplay');
+    const ultraPlanOriginalPrice = document.getElementById('ultraPlanOriginalPrice');
+    const ultraPlanSubnote = document.getElementById('ultraPlanSubnote');
+    const ultraPlanDiscountBadge = document.getElementById('ultraPlanDiscountBadge');
+    const btnUpgradeUltra = document.getElementById('btnUpgradeUltraPlan');
+
+    const isEn = isEnLanguage();
+
+    if (ultraPlanName) {
+      const defaultName = currentCycle === 'yearly'
+        ? t('pricing_ultra_name_yearly', 'Gói Ultra Hàng Năm')
+        : t('pricing_ultra_name_monthly', 'Gói Ultra Hàng Tháng');
+      ultraPlanName.textContent = isEn ? defaultName : (activePlan.name || defaultName);
+    }
+
+    if (ultraPlanTagline) {
+      ultraPlanTagline.textContent = currentCycle === 'yearly'
+        ? t('pricing_ultra_tagline_yearly', 'Gói Ultra theo năm, tiết kiệm 24% cho nghiên cứu dài hạn')
+        : t('pricing_ultra_tagline_monthly', 'Nghiên cứu chuyên sâu, xử lý khối lượng lớn & RAG nâng cao');
+    }
+
+    if (ultraPlanPriceDisplay) {
+      ultraPlanPriceDisplay.textContent =
+        activePlan.price_display || formatVnd(activePlan.price_vnd);
+    }
+
+    if (ultraPlanPeriodDisplay) {
+      const defaultPeriod = currentCycle === 'yearly'
+        ? t('pricing_pro_period_year', '/ năm')
+        : t('pricing_pro_period_month', '/ tháng');
+      ultraPlanPeriodDisplay.textContent = isEn ? defaultPeriod : (activePlan.period_display || defaultPeriod);
+    }
+
+    if (ultraPlanOriginalPrice) {
+      if (
+        currentCycle === 'yearly' &&
+        activePlan.original_price_vnd &&
+        activePlan.original_price_vnd > activePlan.price_vnd
+      ) {
+        ultraPlanOriginalPrice.textContent = formatVnd(activePlan.original_price_vnd);
+        ultraPlanOriginalPrice.style.display = 'inline';
+      } else {
+        ultraPlanOriginalPrice.style.display = 'none';
+      }
+    }
+
+    if (ultraPlanSubnote) {
+      if (currentCycle === 'yearly') {
+        const eq = activePlan.monthly_equivalent || '75.000đ / tháng';
+        ultraPlanSubnote.textContent = t('pricing_ultra_subnote_yearly', `Tương đương ${eq} (Hiệu lực 365 ngày)`, { eq });
+      } else {
+        ultraPlanSubnote.textContent = t('pricing_ultra_subnote_monthly', 'Thanh toán linh hoạt từng tháng (30 ngày)');
+      }
+    }
+
+    if (ultraPlanDiscountBadge) {
+      if (currentCycle === 'yearly' && (activePlan.discount_percent > 0 || activePlan.badge)) {
+        ultraPlanDiscountBadge.textContent = isEn
+          ? t('pricing_ultra_discount_badge', 'SAVE 24%')
+          : (activePlan.badge || t('pricing_ultra_discount_badge', `TIẾT KIỆM ${activePlan.discount_percent}%`));
+        ultraPlanDiscountBadge.style.display = 'inline-flex';
+      } else {
+        ultraPlanDiscountBadge.style.display = 'none';
+      }
+    }
+
+    if (btnUpgradeUltra) {
+      btnUpgradeUltra.setAttribute('data-plan-code', activePlan.code || (currentCycle === 'yearly' ? 'ultra_yearly' : 'ultra_monthly'));
     }
   }
 
@@ -401,11 +533,18 @@
       (catalogData && catalogData.free_tier) || DEFAULT_CATALOG.free_tier;
     const proTier =
       (catalogData && catalogData.pro_tier) || DEFAULT_CATALOG.pro_tier;
+    const ultraTier =
+      (catalogData && catalogData.ultra_tier) || DEFAULT_CATALOG.ultra_tier;
 
     const freeMaxFileSize = document.getElementById('freeMaxFileSize');
     const freeMaxOcrPages = document.getElementById('freeMaxOcrPages');
     const freeFeatureList = document.getElementById('freeFeatureList');
+    const proMaxFileSize = document.getElementById('proMaxFileSize');
+    const proMaxOcrPages = document.getElementById('proMaxOcrPages');
     const proFeatureList = document.getElementById('proFeatureList');
+    const ultraMaxFileSize = document.getElementById('ultraMaxFileSize');
+    const ultraMaxOcrPages = document.getElementById('ultraMaxOcrPages');
+    const ultraFeatureList = document.getElementById('ultraFeatureList');
     const billingSavePill = document.getElementById('billingSavePill');
 
     const proYearlyPlanName = document.getElementById('proYearlyPlanName');
@@ -426,35 +565,63 @@
     if (freeMaxOcrPages && freeTier.max_ocr_pages) {
       freeMaxOcrPages.textContent = t('pricing_quota_ocrpages_val', `${freeTier.max_ocr_pages} trang`, { pages: freeTier.max_ocr_pages });
     }
+    if (proMaxFileSize) {
+      proMaxFileSize.textContent = t('pricing_quota_filesize_val', '100 MB / tệp', { size: 100 });
+    }
+    if (proMaxOcrPages) {
+      proMaxOcrPages.textContent = t('pricing_quota_ocrpages_val', '300 trang', { pages: 300 });
+    }
+    if (ultraMaxFileSize) {
+      ultraMaxFileSize.textContent = t('pricing_quota_filesize_val', '300 MB / tệp', { size: 300 });
+    }
+    if (ultraMaxOcrPages) {
+      ultraMaxOcrPages.textContent = t('pricing_quota_ocrpages_val', '1.000 trang', { pages: '1.000' });
+    }
 
     const freeFeatures = isEn
       ? [
-          t('pricing_free_f1', 'Tải lên tệp PDF tối đa 20 MB'),
-          t('pricing_free_f2', 'Nhận diện OCR tối đa 100 trang'),
+          t('pricing_free_f1', 'Tải lên tệp PDF tối đa 10 MB'),
+          t('pricing_free_f2', 'Nhận diện OCR & dịch tối đa 20 trang'),
           t('pricing_free_f3', 'Dịch thuật song ngữ thông minh tiêu chuẩn'),
-          t('pricing_free_f4', 'Lưu trữ 5 tài liệu gần đây'),
+          t('pricing_free_f4', 'Lưu trữ 3 tài liệu gần nhất (7 ngày / 50 MB max) & 1 tệp / lượt'),
           t('pricing_free_f5', 'Hỗ trợ xuất tệp TXT và PDF Song ngữ'),
         ]
       : (Array.isArray(freeTier.features) ? freeTier.features : DEFAULT_CATALOG.free_tier.features);
 
     const proFeatures = isEn
       ? [
-          t('pricing_pro_f1', 'Tải lên tệp PDF siêu lớn đến 100 MB'),
-          t('pricing_pro_f2', 'Nhận dạng OCR chuyên sâu đến 500 trang'),
+          t('pricing_pro_f1', 'Tải lên tệp PDF dung lượng đến 100 MB'),
+          t('pricing_pro_f2', 'Nhận dạng OCR & dịch tối đa 300 trang'),
           t('pricing_pro_f3', 'Trợ lý AI Hỏi đáp (AI Copilot) 15 câu / ngày'),
-          t('pricing_pro_f4', 'Tóm tắt thông minh AI Summary & bảng thuật ngữ'),
+          t('pricing_pro_f4', 'Tóm tắt thông minh AI Summary & bảng thuật ngữ theo tài liệu'),
           t('pricing_pro_f5', 'Hàng đợi ưu tiên tốc độ cao (Fast-track Worker)'),
-          t('pricing_pro_f6', 'Kho lưu trữ tài liệu cá nhân không giới hạn'),
-          t('pricing_pro_f7', 'Huy hiệu VIP trên hồ sơ và giao diện'),
+          t('pricing_pro_f6', 'Lưu trữ tối đa 50 tài liệu (2 GB max) & xử lý 5 tệp / lượt'),
+          t('pricing_pro_f7', 'Huy hiệu Pro VIP trên hồ sơ và giao diện'),
           t('pricing_pro_f8', 'Hỗ trợ xuất tài liệu sang Microsoft Word (.docx)'),
         ]
       : (Array.isArray(proTier.shared_features) ? proTier.shared_features : DEFAULT_CATALOG.pro_tier.shared_features);
+
+    const ultraFeatures = isEn
+      ? [
+          t('pricing_ultra_f1', 'Tải lên tệp PDF siêu lớn đến 300 MB'),
+          t('pricing_ultra_f2', 'Nhận dạng OCR & dịch chuyên sâu đến 1.000 trang'),
+          t('pricing_ultra_f3', 'Trợ lý AI Hỏi đáp (AI Copilot) 50 câu / ngày'),
+          t('pricing_ultra_f4', 'AI Summary theo chương + Glossary tái sử dụng + RAG đọc sâu'),
+          t('pricing_ultra_f5', 'Hàng đợi ưu tiên tối đa (Ultra Priority)'),
+          t('pricing_ultra_f6', 'Kho lưu trữ không giới hạn số tệp (10 GB max) & 20 tệp / lượt'),
+          t('pricing_ultra_f7', 'Huy hiệu Ultra VIP trên hồ sơ và giao diện'),
+          t('pricing_ultra_f8', 'Hỗ trợ xuất tài liệu sang Microsoft Word (.docx)'),
+        ]
+      : (Array.isArray(ultraTier.shared_features) ? ultraTier.shared_features : DEFAULT_CATALOG.ultra_tier.shared_features);
 
     if (freeFeatureList) {
       renderFeatureItems(freeFeatureList, freeFeatures);
     }
     if (proFeatureList) {
       renderFeatureItems(proFeatureList, proFeatures);
+    }
+    if (ultraFeatureList) {
+      renderFeatureItems(ultraFeatureList, ultraFeatures);
     }
 
     // Render Card 3 (Pro Yearly) in 3-card layout if present in DOM
@@ -501,11 +668,12 @@
 
     if (billingSavePill) {
       billingSavePill.textContent = isEn
-        ? t('pricing_pro_discount_badge', 'SAVE 25%')
-        : ((proTier.yearly && proTier.yearly.badge) || t('pricing_pro_discount_badge', 'TIẾT KIỆM 25%'));
+        ? t('pricing_pro_discount_badge', 'BEST VALUE -25%')
+        : ((proTier.yearly && proTier.yearly.badge) || t('pricing_pro_discount_badge', 'TIẾT KIỆM NHẤT -25%'));
     }
 
     renderProCardForCycle();
+    renderUltraCardForCycle();
   }
 
   function renderUserSubscriptionState(user, subData) {
@@ -514,6 +682,9 @@
     const btnUpgradePro = document.getElementById('btnUpgradeProPlan');
     const btnUpgradeProText = document.getElementById('btnUpgradeProText');
     const proPlanCtaHint = document.getElementById('proPlanCtaHint');
+    const btnUpgradeUltra = document.getElementById('btnUpgradeUltraPlan');
+    const btnUpgradeUltraText = document.getElementById('btnUpgradeUltraText');
+    const ultraPlanCtaHint = document.getElementById('ultraPlanCtaHint');
     const btnUpgradeProYearly = document.getElementById('btnUpgradeProYearlyPlan');
     const btnUpgradeProYearlyText = document.getElementById('btnUpgradeProYearlyText');
     const proYearlyPlanCtaHint = document.getElementById('proYearlyPlanCtaHint');
@@ -524,9 +695,12 @@
     const btnAccountUpgradePro = document.getElementById('btnAccountUpgradePro');
     const dropzoneLimitText = document.getElementById('dropzoneLimitText');
 
-    const effectiveRole =
+    const rawEffectiveRole =
       (subData && subData.current_role) ||
-      (user && user.role ? String(user.role).toLowerCase() : null);
+      (user && user.role ? user.role : null);
+    const effectiveRole = rawEffectiveRole
+      ? String(rawEffectiveRole).trim().toLowerCase()
+      : null;
     const activeSub = subData ? subData.active_subscription : null;
 
     const isEn = isEnLanguage();
@@ -571,10 +745,25 @@
       if (proPlanCtaHint) {
         proPlanCtaHint.textContent = '';
       }
+      if (btnUpgradeUltra) {
+        btnUpgradeUltra.disabled = false;
+      }
+      if (btnUpgradeUltraText) {
+        btnUpgradeUltraText.textContent = currentCycle === 'yearly'
+          ? t('pricing_ultra_cta_yearly', 'Nâng cấp Ultra Năm')
+          : t('pricing_ultra_cta_monthly', 'Nâng cấp lên Ultra');
+      }
+      if (ultraPlanCtaHint) {
+        ultraPlanCtaHint.textContent = '';
+      }
       return;
     }
 
-    if (effectiveRole === 'pro' || effectiveRole === 'admin') {
+    if (effectiveRole === 'pro' || effectiveRole === 'ultra' || effectiveRole === 'admin') {
+      const isUltraOrAdmin =
+        effectiveRole === 'ultra' ||
+        effectiveRole === 'admin' ||
+        Boolean(subData && subData.is_ultra);
       if (btnAccountUpgradePro) btnAccountUpgradePro.style.display = 'none';
       if (dropzoneLimitText && dropzoneLimitText.classList) {
         dropzoneLimitText.classList.remove('dropzone-upgrade-clickable');
@@ -586,22 +775,29 @@
       if (effectiveRole === 'admin') {
         if (activeBannerTitle) {
           activeBannerTitle.textContent = isEn
-            ? t('pricing_active_admin_title', 'Admin Account: All Pro privileges unlocked')
-            : t('pricing_active_admin_title', 'Tài khoản Quản trị viên: Đã mở khóa toàn bộ đặc quyền Pro');
+            ? t('pricing_active_admin_title', 'Admin Account: All Ultra privileges unlocked')
+            : t('pricing_active_admin_title', 'Tài khoản Quản trị viên: Đã mở khóa toàn bộ đặc quyền Ultra');
         }
         if (activeBannerSub) {
           activeBannerSub.textContent = isEn
-            ? t('pricing_active_admin_sub', 'Maximum limit: 100 MB per file and 500 deep OCR pages.')
-            : t('pricing_active_admin_sub', 'Hạn mức tối đa: 100 MB mỗi tệp và 500 trang OCR chuyên sâu.');
+            ? t('pricing_active_admin_sub', 'Maximum limit: 300 MB per file and 1,000 deep OCR pages.')
+            : t('pricing_active_admin_sub', 'Hạn mức tối đa: 300 MB mỗi tệp và 1.000 trang OCR chuyên sâu.');
         }
         if (btnCancelAutoRenew) {
           btnCancelAutoRenew.style.display = 'none';
         }
       } else if (activeSub) {
         const expDateStr = formatShortDate(activeSub.expires_at);
+        const subPlanCode = String(activeSub.plan_code || '').toLowerCase();
         const subPlanName = isEn
-          ? (activeSub.plan_code === 'pro_yearly' ? t('pricing_pro_name_yearly', 'Pro Yearly Plan') : t('pricing_pro_name_monthly', 'Pro Monthly Plan'))
-          : (activeSub.plan_name || 'Gói Pro');
+          ? (subPlanCode === 'ultra_yearly'
+              ? t('pricing_ultra_name_yearly', 'Ultra Yearly Plan')
+              : subPlanCode === 'ultra_monthly'
+                ? t('pricing_ultra_name_monthly', 'Ultra Monthly Plan')
+                : subPlanCode === 'pro_yearly'
+                  ? t('pricing_pro_name_yearly', 'Pro Yearly Plan')
+                  : t('pricing_pro_name_monthly', 'Pro Monthly Plan'))
+          : (activeSub.plan_name || (isUltraOrAdmin ? 'Gói Ultra' : 'Gói Pro'));
         if (activeBannerTitle) {
           activeBannerTitle.textContent = t('pricing_active_using_title', `Đang sử dụng: ${subPlanName} (Còn ${activeSub.days_remaining} ngày)`, {
             name: subPlanName,
@@ -627,70 +823,146 @@
           qState = 'expiring';
         }
 
-        const maxOcr = (subData && typeof subData.max_ocr_pages === 'number') ? subData.max_ocr_pages : 500;
-        const maxFile = (subData && typeof subData.max_file_size_mb === 'number') ? subData.max_file_size_mb : 100;
+        const maxOcr = (subData && typeof subData.max_ocr_pages === 'number')
+          ? subData.max_ocr_pages
+          : (isUltraOrAdmin ? 1000 : 300);
+        const maxFile = (subData && typeof subData.max_file_size_mb === 'number')
+          ? subData.max_file_size_mb
+          : (isUltraOrAdmin ? 300 : 100);
+        const aiLimit = isUltraOrAdmin ? 50 : 15;
+        const tierDisplayLabel = isUltraOrAdmin ? 'Ultra' : 'Pro';
+        const formattedMaxOcr = maxOcr.toLocaleString(isEn ? 'en-US' : 'vi-VN');
 
         renderQuotaUsageDashboard(qState, {
-          plan_name: activeSub.plan_name || (currentCycle === 'yearly' ? 'Gói Pro Hàng Năm' : 'Gói Pro Hàng Tháng'),
-          plan_code: activeSub.plan_code || (currentCycle === 'yearly' ? 'pro_yearly' : 'pro_monthly'),
+          current_role: effectiveRole,
+          plan_name:
+            activeSub.plan_name ||
+            (isUltraOrAdmin
+              ? (currentCycle === 'yearly' ? t('pricing_ultra_name_yearly', 'Gói Ultra Hàng Năm') : t('pricing_ultra_name_monthly', 'Gói Ultra Hàng Tháng'))
+              : (currentCycle === 'yearly' ? t('pricing_pro_name_yearly', 'Gói Pro Hàng Năm') : t('pricing_pro_name_monthly', 'Gói Pro Hàng Tháng'))),
+          plan_code:
+            activeSub.plan_code ||
+            (isUltraOrAdmin
+              ? (currentCycle === 'yearly' ? 'ultra_yearly' : 'ultra_monthly')
+              : (currentCycle === 'yearly' ? 'pro_yearly' : 'pro_monthly')),
           days_remaining: days,
           started_at: activeSub.started_at || null,
           expires_at: activeSub.expires_at || null,
           ocr: {
             limit: maxOcr,
-            note: `Tối đa ${maxOcr} trang OCR / tài liệu theo gói Pro`,
+            note: isEn
+              ? `Up to ${formattedMaxOcr} OCR pages / document (${tierDisplayLabel} plan)`
+              : `Tối đa ${formattedMaxOcr} trang OCR / tài liệu theo gói ${tierDisplayLabel}`,
           },
           file_size: {
             limit: maxFile,
             display_limit: `${maxFile} MB`,
             display_used: `${maxFile} MB`,
-            note: `Tối đa ${maxFile} MB / tệp theo gói Pro`,
+            note: isEn
+              ? `Up to ${maxFile} MB / file (${tierDisplayLabel} plan)`
+              : `Tối đa ${maxFile} MB / tệp theo gói ${tierDisplayLabel}`,
           },
           ai_copilot: {
-            limit: 15,
-            note: 'Hồi phục 15 câu sau mỗi 24 giờ',
+            limit: aiLimit,
+            note: isEn
+              ? `Resets ${aiLimit} queries every 24 hours`
+              : `Hồi phục ${aiLimit} câu sau mỗi 24 giờ`,
           },
         });
       } else {
         if (activeBannerTitle) {
-          activeBannerTitle.textContent = t('pricing_active_fallback_title', 'Tài khoản của bạn đang kích hoạt đặc quyền Gói Pro');
+          activeBannerTitle.textContent = isUltraOrAdmin
+            ? t('pricing_active_ultra_title', 'Tài khoản của bạn đang kích hoạt đặc quyền Gói Ultra VIP')
+            : t('pricing_active_fallback_title', 'Tài khoản của bạn đang kích hoạt đặc quyền Gói Pro');
         }
         if (activeBannerSub) {
-          activeBannerSub.textContent = t('pricing_active_fallback_sub', 'Hạn mức: 100 MB mỗi tệp và 500 trang OCR chuyên sâu.');
+          activeBannerSub.textContent = isUltraOrAdmin
+            ? t('pricing_active_ultra_sub', 'Hạn mức: 300 MB mỗi tệp, 1.000 trang OCR và 50 câu AI Copilot / ngày.')
+            : t('pricing_active_fallback_sub', 'Hạn mức: 100 MB mỗi tệp và 300 trang OCR chuyên sâu.');
         }
         if (btnCancelAutoRenew) {
           btnCancelAutoRenew.style.display = 'none';
         }
-        const maxOcr = (subData && typeof subData.max_ocr_pages === 'number') ? subData.max_ocr_pages : 500;
-        const maxFile = (subData && typeof subData.max_file_size_mb === 'number') ? subData.max_file_size_mb : 100;
+        const maxOcr = (subData && typeof subData.max_ocr_pages === 'number')
+          ? subData.max_ocr_pages
+          : (isUltraOrAdmin ? 1000 : 300);
+        const maxFile = (subData && typeof subData.max_file_size_mb === 'number')
+          ? subData.max_file_size_mb
+          : (isUltraOrAdmin ? 300 : 100);
+        const aiLimit = isUltraOrAdmin ? 50 : 15;
+        const tierLabel = isUltraOrAdmin ? 'Ultra' : 'Pro';
+        const formattedMaxOcr = maxOcr.toLocaleString(isEn ? 'en-US' : 'vi-VN');
         renderQuotaUsageDashboard('pro', {
+          current_role: effectiveRole,
+          plan_name: isUltraOrAdmin
+            ? (currentCycle === 'yearly' ? t('pricing_ultra_name_yearly', 'Gói Ultra Hàng Năm') : t('pricing_ultra_name_monthly', 'Gói Ultra Hàng Tháng'))
+            : (currentCycle === 'yearly' ? t('pricing_pro_name_yearly', 'Gói Pro Hàng Năm') : t('pricing_pro_name_monthly', 'Gói Pro Hàng Tháng')),
+          plan_code: isUltraOrAdmin
+            ? (currentCycle === 'yearly' ? 'ultra_yearly' : 'ultra_monthly')
+            : (currentCycle === 'yearly' ? 'pro_yearly' : 'pro_monthly'),
           ocr: {
             limit: maxOcr,
-            note: `Tối đa ${maxOcr} trang OCR / tài liệu theo gói Pro`,
+            note: isEn
+              ? `Up to ${formattedMaxOcr} OCR pages / document (${tierLabel} plan)`
+              : `Tối đa ${formattedMaxOcr} trang OCR / tài liệu theo gói ${tierLabel}`,
           },
           file_size: {
             limit: maxFile,
             display_limit: `${maxFile} MB`,
             display_used: `${maxFile} MB`,
-            note: `Tối đa ${maxFile} MB / tệp theo gói Pro`,
+            note: isEn
+              ? `Up to ${maxFile} MB / file (${tierLabel} plan)`
+              : `Tối đa ${maxFile} MB / tệp theo gói ${tierLabel}`,
           },
           ai_copilot: {
-            limit: 15,
-            note: 'Hồi phục 15 câu sau mỗi 24 giờ',
+            limit: aiLimit,
+            note: isEn
+              ? `Resets ${aiLimit} queries every 24 hours`
+              : `Hồi phục ${aiLimit} câu sau mỗi 24 giờ`,
           },
         });
       }
 
       if (btnSelectFree) {
         btnSelectFree.disabled = true;
-        btnSelectFree.textContent = t('pricing_btn_included_pro', 'Đã bao gồm trong gói Pro');
+        btnSelectFree.textContent = isUltraOrAdmin
+          ? t('pricing_btn_included_ultra', 'Đã bao gồm trong gói Ultra')
+          : t('pricing_btn_included_pro', 'Đã bao gồm trong gói Pro');
       }
       if (freePlanCtaHint) {
         freePlanCtaHint.textContent = t('pricing_hint_higher_quota', 'Bạn đang sở hữu hạn mức cao hơn gói Miễn phí');
       }
 
       if (btnUpgradePro) btnUpgradePro.disabled = false;
+      if (btnUpgradeUltra) btnUpgradeUltra.disabled = false;
       if (btnUpgradeProYearly) btnUpgradeProYearly.disabled = false;
+
+      if (btnUpgradeUltra) {
+        const selectedUltraCode =
+          currentCycle === 'yearly' ? 'ultra_yearly' : 'ultra_monthly';
+        if (activeSub && activeSub.plan_code === selectedUltraCode) {
+          if (btnUpgradeUltraText) {
+            btnUpgradeUltraText.textContent = t('pricing_btn_extend_current', 'Đang sử dụng gói này (Gia hạn thêm)');
+          }
+        } else if (isUltraOrAdmin) {
+          if (btnUpgradeUltraText) {
+            btnUpgradeUltraText.textContent = currentCycle === 'yearly'
+              ? t('pricing_btn_extend_ultra_yearly', 'Gia hạn Ultra Năm (900.000đ)')
+              : t('pricing_btn_extend_ultra_monthly', 'Gia hạn Ultra Tháng (99.000đ)');
+          }
+        } else {
+          if (btnUpgradeUltraText) {
+            btnUpgradeUltraText.textContent = currentCycle === 'yearly'
+              ? t('pricing_ultra_cta_yearly', 'Nâng cấp Ultra Năm')
+              : t('pricing_ultra_cta_monthly', 'Nâng cấp lên Ultra');
+          }
+        }
+      }
+      if (ultraPlanCtaHint) {
+        ultraPlanCtaHint.textContent = isUltraOrAdmin
+          ? t('pricing_hint_extend_accumulate', 'Số ngày gia hạn mới sẽ được cộng dồn vào thời hạn hiện tại')
+          : '';
+      }
 
       if (btnUpgradeProYearly) {
         if (activeSub && activeSub.plan_code === 'pro_yearly') {
@@ -752,10 +1024,21 @@
         btnSelectFree.textContent = t('pricing_btn_current_plan', 'Gói hiện tại của bạn');
       }
       if (freePlanCtaHint) {
-        freePlanCtaHint.textContent = t('pricing_hint_free_using', 'Bạn đang sử dụng gói Miễn phí (20 MB / 100 trang)');
+        freePlanCtaHint.textContent = t('pricing_hint_free_using', 'Bạn đang sử dụng gói Miễn phí (10 MB / 20 trang)');
       }
       if (btnUpgradePro) {
         btnUpgradePro.disabled = false;
+      }
+      if (btnUpgradeUltra) {
+        btnUpgradeUltra.disabled = false;
+      }
+      if (btnUpgradeUltraText) {
+        btnUpgradeUltraText.textContent = currentCycle === 'yearly'
+          ? t('pricing_ultra_cta_yearly', 'Nâng cấp Ultra Năm')
+          : t('pricing_ultra_cta_monthly', 'Nâng cấp lên Ultra');
+      }
+      if (ultraPlanCtaHint) {
+        ultraPlanCtaHint.textContent = '';
       }
       if (btnUpgradeProYearly) {
         btnUpgradeProYearly.disabled = false;
@@ -776,8 +1059,8 @@
       if (proPlanCtaHint) {
         proPlanCtaHint.textContent = '';
       }
-      const maxOcr = (subData && typeof subData.max_ocr_pages === 'number') ? subData.max_ocr_pages : 100;
-      const maxFile = (subData && typeof subData.max_file_size_mb === 'number') ? subData.max_file_size_mb : 20;
+      const maxOcr = (subData && typeof subData.max_ocr_pages === 'number') ? subData.max_ocr_pages : 20;
+      const maxFile = (subData && typeof subData.max_file_size_mb === 'number') ? subData.max_file_size_mb : 10;
       renderQuotaUsageDashboard('free', {
         ocr: {
           limit: maxOcr,
@@ -835,12 +1118,126 @@
   let subscriptionLoading = false;
   let subscriptionError = null;
   let pricingEventsBound = false;
+  let isSyncingRoleFromSubscription = false;
+
+  function resolveSubscriptionProfileByRole(rawRole) {
+    const normalizedRole = rawRole ? String(rawRole).trim().toLowerCase() : 'free';
+    const isUltra = normalizedRole === 'ultra' || normalizedRole === 'admin';
+    const isPro = normalizedRole === 'pro' || isUltra;
+    const maxFileSizeMb = isUltra ? 300 : (isPro ? 100 : 10);
+    const maxOcrPages = isUltra ? 1000 : (isPro ? 300 : 20);
+    return {
+      role: normalizedRole,
+      isPro,
+      isUltra,
+      maxFileSizeMb,
+      maxOcrPages,
+    };
+  }
+
+  function normalizeSubscriptionPayload(rawSubData) {
+    if (!rawSubData || typeof rawSubData !== 'object') return null;
+    const activePlanCode =
+      rawSubData.active_subscription && rawSubData.active_subscription.plan_code
+        ? String(rawSubData.active_subscription.plan_code).trim().toLowerCase()
+        : '';
+    let normalizedRole = rawSubData.current_role
+      ? String(rawSubData.current_role).trim().toLowerCase()
+      : '';
+    if (!normalizedRole) {
+      if (rawSubData.is_ultra || activePlanCode.startsWith('ultra')) {
+        normalizedRole = 'ultra';
+      } else if (rawSubData.is_pro || activePlanCode.startsWith('pro')) {
+        normalizedRole = 'pro';
+      } else {
+        normalizedRole = 'free';
+      }
+    }
+    const profile = resolveSubscriptionProfileByRole(normalizedRole);
+    const isUltra =
+      typeof rawSubData.is_ultra === 'boolean'
+        ? (rawSubData.is_ultra || profile.isUltra)
+        : profile.isUltra;
+    const isPro =
+      typeof rawSubData.is_pro === 'boolean'
+        ? (rawSubData.is_pro || isUltra || profile.isPro)
+        : (isUltra || profile.isPro);
+    const maxFileSizeMb =
+      typeof rawSubData.max_file_size_mb === 'number'
+        ? rawSubData.max_file_size_mb
+        : profile.maxFileSizeMb;
+    const maxOcrPages =
+      typeof rawSubData.max_ocr_pages === 'number'
+        ? rawSubData.max_ocr_pages
+        : profile.maxOcrPages;
+
+    return Object.assign({}, rawSubData, {
+      current_role: profile.role,
+      is_pro: isPro,
+      is_ultra: isUltra,
+      max_file_size_mb: maxFileSizeMb,
+      max_ocr_pages: maxOcrPages,
+    });
+  }
+
+  function syncStoredUserFromSubscription(subData) {
+    const storedUser = getStoredUser();
+    const token = getStoredToken();
+    if (!subData || !subData.current_role || !storedUser || !token) {
+      return storedUser;
+    }
+
+    const subRole = String(subData.current_role).trim().toLowerCase();
+    const storedRole = String(storedUser.role || '').trim().toLowerCase();
+    if (!subRole || storedRole === subRole) {
+      return storedUser;
+    }
+
+    const syncedUser = Object.assign({}, storedUser, { role: subRole });
+    isSyncingRoleFromSubscription = true;
+    try {
+      if (
+        typeof window !== 'undefined' &&
+        window.pdfLinguaAuth &&
+        typeof window.pdfLinguaAuth.setStoredSession === 'function'
+      ) {
+        window.pdfLinguaAuth.setStoredSession(token, syncedUser);
+      } else {
+        try {
+          localStorage.setItem('pdfl_user', JSON.stringify(syncedUser));
+        } catch (_e) {}
+        try {
+          sessionStorage.setItem('pdfl_user', JSON.stringify(syncedUser));
+        } catch (_e) {}
+      }
+
+      if (
+        typeof window !== 'undefined' &&
+        window.pdfLinguaAuth &&
+        typeof window.pdfLinguaAuth.updateHeaderAuthState === 'function'
+      ) {
+        window.pdfLinguaAuth.updateHeaderAuthState(syncedUser);
+      } else if (
+        typeof window !== 'undefined' &&
+        typeof window.dispatchEvent === 'function' &&
+        typeof CustomEvent === 'function'
+      ) {
+        window.dispatchEvent(
+          new CustomEvent('pdfl:auth-change', { detail: { user: syncedUser } })
+        );
+      }
+    } finally {
+      isSyncingRoleFromSubscription = false;
+    }
+    return syncedUser;
+  }
 
   function bindGlobalSyncEvents() {
     if (pricingEventsBound || typeof window === 'undefined') return;
     pricingEventsBound = true;
 
     window.addEventListener('pdfl:auth-change', (e) => {
+      if (isSyncingRoleFromSubscription) return;
       const user = e && e.detail ? e.detail.user : null;
       if (!user) {
         mySubscriptionData = null;
@@ -924,8 +1321,9 @@
       }
 
       if (body && body.success && body.data) {
-        mySubscriptionData = body.data;
-        renderUserSubscriptionState(getStoredUser(), mySubscriptionData);
+        mySubscriptionData = normalizeSubscriptionPayload(body.data);
+        const syncedUser = syncStoredUserFromSubscription(mySubscriptionData);
+        renderUserSubscriptionState(syncedUser || getStoredUser(), mySubscriptionData);
         return mySubscriptionData;
       } else {
         subscriptionError = (body && body.message) ? body.message : 'Dữ liệu phản hồi không hợp lệ.';
@@ -1040,14 +1438,16 @@
     if (btnCycleMonthly) {
       btnCycleMonthly.addEventListener('click', (e) => {
         e.preventDefault();
-        switchCheckoutPlan('pro_monthly');
+        const code = btnCycleMonthly.getAttribute('data-plan-code') || 'pro_monthly';
+        switchCheckoutPlan(code);
       });
     }
 
     if (btnCycleYearly) {
       btnCycleYearly.addEventListener('click', (e) => {
         e.preventDefault();
-        switchCheckoutPlan('pro_yearly');
+        const code = btnCycleYearly.getAttribute('data-plan-code') || 'pro_yearly';
+        switchCheckoutPlan(code);
       });
     }
 
@@ -1195,14 +1595,34 @@
     }
   }
 
-  function renderCheckoutOrderSummary(planCode) {
-    const isYearly = planCode === 'pro_yearly';
-    const proTier =
-      (catalogData && catalogData.pro_tier) || DEFAULT_CATALOG.pro_tier;
-    const planObj = isYearly ? proTier.yearly : proTier.monthly;
+  function resolveCheckoutPlanObj(planCode) {
+    const code = String(planCode || '').toLowerCase();
+    const isUltra = code.startsWith('ultra');
+    const isYearly = code.endsWith('yearly');
+    const tier = isUltra
+      ? ((catalogData && catalogData.ultra_tier) || DEFAULT_CATALOG.ultra_tier)
+      : ((catalogData && catalogData.pro_tier) || DEFAULT_CATALOG.pro_tier);
+    return {
+      isUltra,
+      isYearly,
+      planObj: isYearly ? tier.yearly : tier.monthly,
+    };
+  }
 
+  function renderCheckoutOrderSummary(planCode) {
+    const { isUltra, isYearly, planObj } = resolveCheckoutPlanObj(planCode);
+    const tierCatalog = isUltra
+      ? ((catalogData && catalogData.ultra_tier) || DEFAULT_CATALOG.ultra_tier)
+      : ((catalogData && catalogData.pro_tier) || DEFAULT_CATALOG.pro_tier);
+
+    const modalTitleEl = document.getElementById('checkoutModalTitle');
+    const modalSubtitleEl = document.getElementById('checkoutModalSubtitle');
     const btnCycleMonthly = document.getElementById('btnCheckoutCycleMonthly');
     const btnCycleYearly = document.getElementById('btnCheckoutCycleYearly');
+    const cycleMonthlyPriceEl = document.getElementById('checkoutCycleMonthlyPrice');
+    const cycleYearlyPriceEl = document.getElementById('checkoutCycleYearlyPrice');
+    const cycleYearlyBadgeEl = document.getElementById('checkoutCycleYearlyBadge');
+    const unlockedLimitsEl = document.getElementById('checkoutUnlockedLimits');
     const planNameEl = document.getElementById('checkoutPlanName');
     const durationEl = document.getElementById('checkoutDurationDays');
     const expiryPreviewEl = document.getElementById('checkoutExpiryPreview');
@@ -1210,22 +1630,53 @@
     const savingsAmountEl = document.getElementById('checkoutSavingsAmount');
     const totalAmountEl = document.getElementById('checkoutTotalAmount');
 
+    if (modalTitleEl) {
+      modalTitleEl.textContent = isUltra
+        ? t('checkout_modal_title_ultra', 'Nâng Cấp Tài Khoản Ultra VIP')
+        : t('checkout_modal_title', 'Nâng Cấp Tài Khoản Pro VIP');
+    }
+    if (modalSubtitleEl) {
+      modalSubtitleEl.textContent = isUltra
+        ? t('checkout_modal_subtitle_ultra', 'Mở khóa hạn mức 300 MB mỗi tệp, 1.000 trang OCR chuyên sâu và Trợ lý AI Copilot 50 câu / ngày.')
+        : t('checkout_modal_subtitle', 'Mở khóa hạn mức 100 MB mỗi tệp, 300 trang OCR chuyên sâu và Trợ lý AI Copilot 15 câu / ngày.');
+    }
+    if (cycleMonthlyPriceEl) {
+      const mPrice = (tierCatalog && tierCatalog.monthly && tierCatalog.monthly.price_display) || (isUltra ? '99.000đ' : '39.000đ');
+      cycleMonthlyPriceEl.textContent = mPrice;
+    }
+    if (cycleYearlyPriceEl) {
+      const yPrice = (tierCatalog && tierCatalog.yearly && tierCatalog.yearly.price_display) || (isUltra ? '900.000đ' : '350.000đ');
+      cycleYearlyPriceEl.textContent = yPrice;
+    }
+    if (cycleYearlyBadgeEl) {
+      cycleYearlyBadgeEl.textContent = isUltra
+        ? t('pricing_discount_badge_24', '-24%')
+        : t('pricing_discount_badge_25', '-25%');
+    }
+    if (unlockedLimitsEl) {
+      unlockedLimitsEl.textContent = isUltra
+        ? t('checkout_unlocked_limits_ultra', '300 MB / 1.000 trang')
+        : t('checkout_unlocked_limits_pro', '100 MB / 300 trang');
+    }
+
     if (btnCycleMonthly) {
       btnCycleMonthly.classList.toggle('active', !isYearly);
+      btnCycleMonthly.setAttribute('data-plan-code', isUltra ? 'ultra_monthly' : 'pro_monthly');
     }
     if (btnCycleYearly) {
       btnCycleYearly.classList.toggle('active', isYearly);
+      btnCycleYearly.setAttribute('data-plan-code', isUltra ? 'ultra_yearly' : 'pro_yearly');
     }
 
     const durationDays = planObj.duration_days || (isYearly ? 365 : 30);
-    const amountVnd = planObj.price_vnd || (isYearly ? 350000 : 39000);
+    const amountVnd = planObj.price_vnd || (isUltra ? (isYearly ? 900000 : 99000) : (isYearly ? 350000 : 39000));
 
     const isEn = isEnLanguage();
 
     if (planNameEl) {
-      const defaultName = isYearly
-        ? t('pricing_pro_name_yearly', 'Gói Pro Hàng Năm')
-        : t('pricing_pro_name_monthly', 'Gói Pro Hàng Tháng');
+      const defaultName = isUltra
+        ? (isYearly ? t('pricing_ultra_name_yearly', 'Gói Ultra Hàng Năm') : t('pricing_ultra_name_monthly', 'Gói Ultra Hàng Tháng'))
+        : (isYearly ? t('pricing_pro_name_yearly', 'Gói Pro Hàng Năm') : t('pricing_pro_name_monthly', 'Gói Pro Hàng Tháng'));
       planNameEl.textContent = isEn ? defaultName : (planObj.name || defaultName);
     }
     if (durationEl) {
@@ -1236,9 +1687,9 @@
     }
     if (savingsRowEl) {
       if (isYearly) {
-        const savedVnd =
-          (planObj.original_price_vnd || 468000) - amountVnd;
-        const pct = planObj.discount_percent || 25;
+        const defaultOrig = isUltra ? 1188000 : 468000;
+        const savedVnd = (planObj.original_price_vnd || defaultOrig) - amountVnd;
+        const pct = planObj.discount_percent || (isUltra ? 24 : 25);
         if (savingsAmountEl) {
           savingsAmountEl.textContent = t('checkout_savings_format', `-${formatVnd(savedVnd)} (Tiết kiệm ${pct}%)`, {
             amount: formatVnd(savedVnd),
@@ -1263,16 +1714,19 @@
   };
 
   function buildFallbackCheckoutData(planCode) {
-    const isYearly = planCode === 'pro_yearly';
-    const amountVnd = isYearly ? 350000 : 39000;
-    const durationDays = isYearly ? 365 : 30;
+    const { isUltra, isYearly, planObj } = resolveCheckoutPlanObj(planCode);
+    const amountVnd = planObj.price_vnd || (isUltra ? (isYearly ? 900000 : 99000) : (isYearly ? 350000 : 39000));
+    const durationDays = planObj.duration_days || (isYearly ? 365 : 30);
     const txCode = `PDL-SUB-${String(Date.now()).slice(-6)}`;
     const transferNote = txCode.replace(/-/g, ' ');
+    const normalizedCode = isUltra
+      ? (isYearly ? 'ultra_yearly' : 'ultra_monthly')
+      : (isYearly ? 'pro_yearly' : 'pro_monthly');
 
     return {
       transaction_code: txCode,
-      plan_code: isYearly ? 'pro_yearly' : 'pro_monthly',
-      plan_name: isYearly ? 'Gói Pro Hàng Năm' : 'Gói Pro Hàng Tháng',
+      plan_code: normalizedCode,
+      plan_name: planObj.name || normalizedCode,
       duration_days: durationDays,
       amount_vnd: amountVnd,
       amount_display: `${amountVnd.toLocaleString('vi-VN').replace(/,/g, '.')} VNĐ`,
@@ -1402,18 +1856,21 @@
     }, 3500);
   }
 
+  function normalizePlanCodeInput(planCodeInput) {
+    const valid = ['pro_monthly', 'pro_yearly', 'ultra_monthly', 'ultra_yearly'];
+    const raw = String(planCodeInput || '').toLowerCase();
+    if (valid.indexOf(raw) !== -1) return raw;
+    return currentCycle === 'yearly' ? 'pro_yearly' : 'pro_monthly';
+  }
+
   async function openCheckoutModal(planCodeInput) {
     if (typeof document !== 'undefined' && document.activeElement) {
       lastCheckoutTrigger = document.activeElement;
     }
 
-    const normalizedCode =
-      planCodeInput === 'pro_yearly' ||
-      (!planCodeInput && currentCycle === 'yearly')
-        ? 'pro_yearly'
-        : 'pro_monthly';
+    const normalizedCode = normalizePlanCodeInput(planCodeInput);
 
-    setBillingCycle(normalizedCode === 'pro_yearly' ? 'yearly' : 'monthly');
+    setBillingCycle(normalizedCode.endsWith('yearly') ? 'yearly' : 'monthly');
 
     const modal = document.getElementById('pricingCheckoutModal');
     if (modal) {
@@ -1461,9 +1918,8 @@
   }
 
   async function switchCheckoutPlan(newPlanCode) {
-    const targetCode =
-      newPlanCode === 'pro_yearly' ? 'pro_yearly' : 'pro_monthly';
-    setBillingCycle(targetCode === 'pro_yearly' ? 'yearly' : 'monthly');
+    const targetCode = normalizePlanCodeInput(newPlanCode);
+    setBillingCycle(targetCode.endsWith('yearly') ? 'yearly' : 'monthly');
     stopCheckoutTimers();
     setCheckoutViewState('pending');
     renderCheckoutOrderSummary(targetCode);
@@ -1655,14 +2111,31 @@
       currentTransaction.payment_status = 'completed';
     }
 
-    const updatedRole = (txData && txData.user_role) || 'pro';
     const subInfo = txData ? txData.subscription : null;
+    const planCode = String(
+      (txData && txData.plan_code) ||
+      (subInfo && subInfo.plan_code) ||
+      (currentTransaction && currentTransaction.plan_code) ||
+      ''
+    ).trim().toLowerCase();
+    const isUltraPlan = planCode.startsWith('ultra');
+    const isYearlyPlan =
+      planCode.endsWith('_yearly') ||
+      (subInfo && String(subInfo.billing_cycle || '').trim().toLowerCase() === 'yearly');
+
+    const rawUpdatedRole =
+      txData && txData.user_role
+        ? String(txData.user_role).trim().toLowerCase()
+        : (isUltraPlan ? 'ultra' : 'pro');
 
     // 1. Update stored user session & broadcast role upgrade across Header, Sidebar, Account & Upload
     const currentUser = getStoredUser() || {};
     const token = getStoredToken();
+    const currentRoleLower = String(currentUser.role || '').trim().toLowerCase();
+    const finalRole = currentRoleLower === 'admin' ? 'admin' : rawUpdatedRole;
+    const resolvedProfile = resolveSubscriptionProfileByRole(finalRole);
     const upgradedUser = Object.assign({}, currentUser, {
-      role: currentUser.role === 'admin' ? 'admin' : updatedRole,
+      role: resolvedProfile.role,
     });
 
     if (
@@ -1675,6 +2148,9 @@
     } else {
       try {
         localStorage.setItem('pdfl_user', JSON.stringify(upgradedUser));
+      } catch (_e) {}
+      try {
+        sessionStorage.setItem('pdfl_user', JSON.stringify(upgradedUser));
       } catch (_e) {}
     }
 
@@ -1702,26 +2178,49 @@
       window.pdfLinguaAuth.renderAccountDetails(upgradedUser);
     }
 
-    // 2. Update subscription banner & CTA states on Pricing page
+    // 2. Update subscription banner & CTA states on Pricing page with accurate tier limits
     mySubscriptionData = {
-      current_role: upgradedUser.role,
-      is_pro: true,
-      max_file_size_mb: 100,
-      max_ocr_pages: 500,
+      current_role: resolvedProfile.role,
+      is_pro: resolvedProfile.isPro,
+      is_ultra: resolvedProfile.isUltra,
+      max_file_size_mb: resolvedProfile.maxFileSizeMb,
+      max_ocr_pages: resolvedProfile.maxOcrPages,
       active_subscription: subInfo || null,
     };
     renderUserSubscriptionState(upgradedUser, mySubscriptionData);
 
     // 3. Populate celebration receipt view
+    const successTitleEl = document.getElementById('checkoutSuccessTitle');
+    const successMsgEl = document.getElementById('checkoutSuccessMessage');
+    const doneBtnTextEl = document.getElementById('btnCheckoutDoneText');
     const receiptCodeEl = document.getElementById('checkoutSuccessTxCode');
     const receiptPlanEl = document.getElementById('checkoutSuccessPlanName');
     const receiptAmountEl = document.getElementById('checkoutSuccessAmount');
     const receiptExpEl = document.getElementById('checkoutSuccessExpiresAt');
 
+    if (successTitleEl) {
+      successTitleEl.textContent = resolvedProfile.isUltra
+        ? t('checkout_success_title_ultra', 'Chúc mừng! Bạn đã nâng cấp lên Gói Ultra VIP')
+        : t('checkout_success_title', 'Chúc mừng! Bạn đã nâng cấp lên Gói Pro VIP');
+    }
+    if (successMsgEl) {
+      successMsgEl.textContent = resolvedProfile.isUltra
+        ? t('checkout_success_desc_ultra', 'Tài khoản của bạn đã mở khóa toàn bộ đặc quyền xử lý PDF 300 MB, 1.000 trang OCR và Trợ lý AI Copilot 50 câu / ngày.')
+        : t('checkout_success_desc', 'Tài khoản của bạn đã mở khóa toàn bộ đặc quyền xử lý PDF 100 MB, 300 trang OCR và Trợ lý AI Copilot 15 câu / ngày.');
+    }
+    if (doneBtnTextEl) {
+      doneBtnTextEl.textContent = resolvedProfile.isUltra
+        ? t('checkout_btn_done_ultra', 'Bắt đầu sử dụng đặc quyền Ultra ngay')
+        : t('checkout_btn_done', 'Bắt đầu sử dụng đặc quyền Pro ngay');
+    }
+
+    const defaultAmountVnd = isUltraPlan
+      ? (isYearlyPlan ? 900000 : 99000)
+      : (isYearlyPlan ? 350000 : 39000);
     const amountVnd =
       (txData && txData.amount_vnd) ||
       (currentTransaction && currentTransaction.amount_vnd) ||
-      39000;
+      defaultAmountVnd;
 
     if (receiptCodeEl) {
       receiptCodeEl.textContent =
@@ -1734,7 +2233,7 @@
         (txData && txData.plan_name) ||
         (subInfo && subInfo.plan_name) ||
         (currentTransaction && currentTransaction.plan_name) ||
-        'Gói Pro VIP';
+        (resolvedProfile.isUltra ? 'Gói Ultra VIP' : 'Gói Pro VIP');
     }
     if (receiptAmountEl) {
       receiptAmountEl.textContent = `${Number(amountVnd)
@@ -1745,16 +2244,16 @@
       const expStr =
         subInfo && subInfo.expires_at
           ? formatShortDate(subInfo.expires_at)
-          : computeEstimatedExpiryDate(
-              txData && txData.plan_code === 'pro_yearly' ? 365 : 30
-            );
+          : computeEstimatedExpiryDate(isYearlyPlan ? 365 : 30);
       receiptExpEl.textContent = expStr;
     }
 
     setCheckoutViewState('success');
     triggerCheckoutConfetti();
     notifyUser(
-      t('toast_checkout_success', 'Chúc mừng! Tài khoản của bạn đã nâng cấp lên Gói Pro VIP thành công.'),
+      resolvedProfile.isUltra
+        ? t('toast_checkout_success_ultra', 'Chúc mừng! Tài khoản của bạn đã nâng cấp lên Gói Ultra VIP thành công.')
+        : t('toast_checkout_success', 'Chúc mừng! Tài khoản của bạn đã nâng cấp lên Gói Pro VIP thành công.'),
       'success'
     );
   }
@@ -1885,6 +2384,22 @@
   }
 
   function openPricingView(initialCycle, targetTab) {
+    if (
+      typeof window !== 'undefined' &&
+      window.pdfLinguaUploadNavGuard &&
+      typeof window.pdfLinguaUploadNavGuard.guardNavigation === 'function' &&
+      window.pdfLinguaUploadNavGuard.guardNavigation()
+    ) {
+      return;
+    }
+    if (
+      typeof window !== 'undefined' &&
+      window.pdfLinguaUploadLock &&
+      typeof window.pdfLinguaUploadLock.isLocked === 'function' &&
+      window.pdfLinguaUploadLock.isLocked()
+    ) {
+      return;
+    }
     if (initialCycle === 'monthly' || initialCycle === 'yearly') {
       setBillingCycle(initialCycle);
     }
@@ -1992,10 +2507,11 @@
     if (dropzoneLimitText) {
       dropzoneLimitText.addEventListener('click', (e) => {
         const user = getStoredUser();
-        const role =
+        const role = String(
           (mySubscriptionData && mySubscriptionData.current_role) ||
-          (user && user.role ? String(user.role).toLowerCase() : 'guest');
-        if (role === 'pro' || role === 'admin') return;
+          (user && user.role ? user.role : 'guest')
+        ).trim().toLowerCase();
+        if (role === 'pro' || role === 'ultra' || role === 'admin') return;
         if (e && typeof e.stopPropagation === 'function') {
           e.stopPropagation();
         }
@@ -2067,12 +2583,13 @@
 
   function openQuotaExceededModal(reasonMessage) {
     const user = getStoredUser();
-    const role =
+    const role = String(
       (mySubscriptionData && mySubscriptionData.current_role) ||
-      (user && user.role ? String(user.role).toLowerCase() : 'guest');
+      (user && user.role ? user.role : 'guest')
+    ).trim().toLowerCase();
 
     // Only show upsell modal for Guest / Free tier users
-    if (role === 'pro' || role === 'admin') return;
+    if (role === 'pro' || role === 'ultra' || role === 'admin') return;
 
     const modal = document.getElementById('quotaExceededModal');
     const reasonEl = document.getElementById('quotaExceededReason');
@@ -2391,6 +2908,7 @@
     // 2. Header Rows (Pro vs Free)
     const quotaProHeader = document.getElementById('quotaProHeader');
     const quotaFreeHeader = document.getElementById('quotaFreeHeader');
+    const badgeProVip = document.getElementById('badgeProVip');
     const quotaPlanName = document.getElementById('quotaPlanName');
     const quotaDaysRemainingBadge = document.getElementById('quotaDaysRemainingBadge');
     const quotaStartedAt = document.getElementById('quotaStartedAt');
@@ -2402,6 +2920,17 @@
     } else {
       if (quotaFreeHeader) quotaFreeHeader.style.display = 'none';
       if (quotaProHeader) quotaProHeader.style.display = 'flex';
+
+      if (badgeProVip) {
+        const isUltra = String(targetData.current_role || '').toLowerCase() === 'ultra' || String(targetData.plan_code || '').toLowerCase().startsWith('ultra');
+        if (badgeProVip.classList) {
+          badgeProVip.classList.toggle('badge-ultra-vip', isUltra);
+          badgeProVip.classList.toggle('badge-pro-vip', !isUltra);
+        }
+        badgeProVip.innerHTML = isUltra
+          ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2L20.66 7V17L12 22L3.34 17V7L12 2ZM12 6.5L13.6 10.4L17.5 12L13.6 13.6L12 17.5L10.4 13.6L6.5 12L10.4 10.4L12 6.5Z"></path></svg><span>ULTRA VIP</span>'
+          : `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2L4.5 13.5H11.5L10.5 22L19.5 10.5H12.5L13.5 2Z"></path></svg><span data-i18n="quota_badge_pro_vip">${t('quota_badge_pro_vip', 'PRO VIP')}</span>`;
+      }
 
       if (quotaPlanName) {
         quotaPlanName.textContent = targetData.plan_name || 'Gói Pro Hàng Tháng';
@@ -3305,10 +3834,18 @@
         }
 
         if (itemDescEl) {
-          itemDescEl.textContent =
-            tx.billing_cycle === 'yearly'
-              ? 'Đặc quyền Gói Pro Hàng Năm (100 MB / 500 trang OCR / AI Copilot)'
-              : 'Đặc quyền Gói Pro Hàng Tháng (100 MB / 500 trang OCR / AI Copilot)';
+          const isUltraTx = String(tx.plan_code || '').trim().toLowerCase().startsWith('ultra');
+          if (isUltraTx) {
+            itemDescEl.textContent =
+              tx.billing_cycle === 'yearly'
+                ? 'Đặc quyền Gói Ultra Hàng Năm (300 MB / 1.000 trang OCR / AI Copilot 50 câu/ngày)'
+                : 'Đặc quyền Gói Ultra Hàng Tháng (300 MB / 1.000 trang OCR / AI Copilot 50 câu/ngày)';
+          } else {
+            itemDescEl.textContent =
+              tx.billing_cycle === 'yearly'
+                ? 'Đặc quyền Gói Pro Hàng Năm (100 MB / 300 trang OCR / AI Copilot)'
+                : 'Đặc quyền Gói Pro Hàng Tháng (100 MB / 300 trang OCR / AI Copilot)';
+          }
         }
         if (itemSubEl) {
           itemSubEl.textContent = `Mã gói: ${tx.plan_code || 'pro'}`;
@@ -3408,10 +3945,14 @@
   function generateReceiptHtml(tx) {
     const displayDate = formatDisplayDate(tx.paid_at || tx.issued_at || tx.created_at);
     const cycleLabel = tx.billing_cycle === 'yearly' ? 'Theo năm (365 ngày)' : 'Theo tháng (30 ngày)';
-    const itemDesc =
-      tx.billing_cycle === 'yearly'
-        ? 'Đặc quyền Gói Pro Hàng Năm (100 MB / 500 trang OCR / AI Copilot)'
-        : 'Đặc quyền Gói Pro Hàng Tháng (100 MB / 500 trang OCR / AI Copilot)';
+    const isUltraTx = String(tx.plan_code || '').trim().toLowerCase().startsWith('ultra');
+    const itemDesc = isUltraTx
+      ? (tx.billing_cycle === 'yearly'
+          ? 'Đặc quyền Gói Ultra Hàng Năm (300 MB / 1.000 trang OCR / AI Copilot 50 câu/ngày)'
+          : 'Đặc quyền Gói Ultra Hàng Tháng (300 MB / 1.000 trang OCR / AI Copilot 50 câu/ngày)')
+      : (tx.billing_cycle === 'yearly'
+          ? 'Đặc quyền Gói Pro Hàng Năm (100 MB / 300 trang OCR / AI Copilot)'
+          : 'Đặc quyền Gói Pro Hàng Tháng (100 MB / 300 trang OCR / AI Copilot)');
     const methodDisplay =
       tx.payment_method === 'vietqr' ? 'VietQR Napas247' : (tx.payment_method || 'VietQR Napas247');
     const noteDisplay = tx.payment_note || 'Tự động đối soát hệ thống';

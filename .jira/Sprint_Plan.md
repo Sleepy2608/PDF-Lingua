@@ -10,10 +10,10 @@
   - Product Backlog chi tiết: [PDF_Lingua_Jira_Backlog.md](./PDF_Lingua_Jira_Backlog.md)
   - Bảng phân công nhiệm vụ chi tiết: [Assignment.md](./Assignment.md)
 - **Thời gian thực hiện toàn dự án**: `13/10/2026 - 30/11/2026` (8 Sprint liên tục)
-- **Ngày cập nhật lần cuối**: `28/11/2026` (Đồng bộ hóa 100% Sprint 1 đến Sprint 8 theo Jira Cloud và mã nguồn dự án)
+- **Ngày cập nhật lần cuối**: `01/12/2026` (Đồng bộ hóa 100% Sprint 1 đến Sprint 8 theo Jira Cloud và mã nguồn dự án)
 - **Tiến độ tổng quan**:
-  - **Sprint 1, 2, 3, 4, 5, 6, 8**: Đã hoàn thành 100% trọn vẹn (Kiến trúc, Auth, PDF/OCR, Dịch thuật, Xuất file, Lịch sử, Admin, Gói Free/Pro, AI RAG, Avatar, Billing, CI/CD, Test Suite 36 files và Cấu hình máy chủ).
-  - **Sprint 7**: Hoàn thành 20/31 work items (67/95 SP Done), 7 items đang triển khai (20 SP In Progress) và 4 items kế hoạch mở rộng (8 SP To Do) phục vụ nghiệm thu và bảo vệ đồ án.
+  - **Sprint 1, 2, 3, 4, 5, 6, 7**: Đã hoàn thành 100% trọn vẹn (Kiến trúc, Auth, PDF/OCR, Dịch thuật, Xuất file, Lịch sử, Admin, Gói Free/Pro/Ultra, AI RAG, Avatar, Billing, CI/CD, Visitors Tracking và Triển khai website).
+  - **Sprint 8**: Hoàn thành 42/46 work items (87/98 SP Done), 4 items đang hoàn thiện (11 SP In Progress) cho nhóm kiểm thử toàn diện, sửa lỗi biên và chuẩn bị demo bảo vệ đồ án.
 
 ---
 
@@ -66,8 +66,8 @@ Hệ thống được phát triển theo mô hình Scrum/Agile với chu kỳ **
 | **Sprint 4** | 03/11/2026 - 10/11/2026 | **10/11/2026** | Dịch Thuật Fallback, Xuất File, Lịch Sử Xử Lý, Quản Trị Admin Cơ Bản & Quyền Lợi Gói | **EPIC 08, EPIC 11, EPIC 12, EPIC 13, EPIC 14, EPIC 15, EPIC 16** | 31 tasks | **90 SP** | ✅ Đã hoàn thành (100% Done) |
 | **Sprint 5** | 10/11/2026 - 17/11/2026 | **17/11/2026** | Lịch Sử Pro, Quản Trị Admin Nâng Cao, Hạn Mức Free/Pro, Mở Rộng, Thiết Kế Đồ Án, Avatar & Billing | **EPIC 03, EPIC 04, EPIC 12, EPIC 13, EPIC 14, EPIC 16, EPIC 17** | 41 tasks | **111 SP** | ✅ Đã hoàn thành (100% Done) |
 | **Sprint 6** | 17/11/2026 - 24/11/2026 | **24/11/2026** | Tích Hợp AI: Tóm Tắt Văn Bản & Trợ Lý Hỏi Đáp Tài Liệu, Tính Năng Mở Rộng & Triển Khai | **EPIC 03, EPIC 09, EPIC 10, EPIC 11, EPIC 15, EPIC 16** | 37 tasks | **114 SP** | ✅ Đã hoàn thành (100% Done) |
-| **Sprint 7** | 22/11/2026 - 29/11/2026 | **28/11/2026** | Nghiệm Thu Triển Khai Website, Theo Dõi Khách Truy Cập (Admin Visitors), Báo Cáo Đồ Án & Vá Lỗi | **EPIC 13, EPIC 14, EPIC 15, EPIC 16, EPIC 17, EPIC 18** | 31 tasks | **95 SP** | 📋 Nghiệm thu đồ án (20 Done / 7 In Progress / 4 To Do) |
-| **Sprint 8** | 23/11/2026 - 30/11/2026 | **28/11/2026** | Kiểm Thử Toàn Diện (Unit, Integration, Security Matrix, Benchmark) & Cấu Hình An Toàn Môi Trường Triển Khai | **EPIC 15, EPIC 16** | 35 tasks | **99 SP** | ✅ Đã hoàn thành (35/35 Done - 100%) |
+| **Sprint 7** | 23/11/2026 - 30/11/2026 | **30/11/2026** | Nghiệm Thu Triển Khai Website, Theo Dõi Khách Truy Cập (Admin Visitors), Gói Ultra, Báo Cáo Đồ Án & Vá Lỗi | **EPIC 13, EPIC 14, EPIC 15, EPIC 16, EPIC 17, EPIC 18** | 26 tasks | **83 SP** | ✅ Đã hoàn thành (26/26 Done - 100%) |
+| **Sprint 8** | 01/12/2026 - 07/12/2026 | **Đang thực hiện** | Kiểm Thử Toàn Diện (Unit, Integration, Security Matrix, Benchmark), Cấu Hình An Toàn & Demo Bảo Vệ | **EPIC 15, EPIC 16, EPIC 17, EPIC 18** | 46 tasks | **98 SP** | 🚀 Đang triển khai (42 Done / 4 In Progress) |
 
 ---
 
@@ -460,6 +460,25 @@ Các Epic tổng quan và công việc dự kiến mở rộng chưa xếp vào 
 | `PDFL-266` | Tích hợp thư viện dịch thuật `deep-translator` | Task | 3 | Medium | Nguyễn Lê Huy Tâm | 21/10/2026 | **Done** |
 | `PDFL-268` | EPIC 17: Tính năng mở rộng & Nâng cao trải nghiệm người dùng | Epic | - | Medium | Chưa phân công | 03/11/2026 | `In Progress` |
 | `PDFL-290` | EPIC 18: Các hình thức quảng cáo cho người dùng và kiếm tiền | Epic | - | Medium | Chưa phân công | 25/11/2026 | `In Progress` |
+
+---
+
+## 🔒 Ghi Chú Phân Bổ Nhóm Kiểm Thử & Triển Khai (PDFL-199 đến PDFL-245) - Không Đẩy Nhầm Vào Sprint 7
+
+> [!IMPORTANT]
+> **Quy tắc đồng bộ Jira cho các lần cập nhật sau**: Tuyệt đối không gom toàn bộ nhóm testing/triển khai/tài liệu (`PDFL-199` đến `PDFL-245`) vào chung Sprint 7. Dưới đây là phân bổ chuẩn đã đồng bộ trên Jira Cloud và Timeline (`Start date` / `Due date` đã gán cho toàn bộ 287 Tasks và 18 Epics):
+
+- **Nhóm đã khóa ở Sprint 4 & Sprint 6 (closed trên Jira)**:
+  - **Sprint 4**: `PDFL-207` (Kiểm thử PDF văn bản thông thường), `PDFL-214` (Kiểm tra an toàn file tải lên), `PDFL-240` (Viết README giới thiệu PDF Lingua).
+  - **Sprint 6**: `PDFL-205` (Kiểm thử giao diện trên các kích thước màn hình khác nhau).
+- **Nhóm giữ tại Sprint 7 (26 tasks / 83 SP - 100% Done, nghiệm thu triển khai & tính năng mở rộng)**:
+  - Testing/Security/Deploy cốt lõi của Sprint 7: `PDFL-199`, `PDFL-218`, `PDFL-222`, `PDFL-228`, `PDFL-229`, `PDFL-235`, `PDFL-238`, `PDFL-239`, `PDFL-282`, `PDFL-283`, `PDFL-284`, `PDFL-285`.
+  - Sản phẩm & Nghiệm thu Sprint 7: `PDFL-246`, `PDFL-248`, `PDFL-249`, `PDFL-250`, `PDFL-251`, `PDFL-264` (Dark mode), `PDFL-287`, `PDFL-288`, `PDFL-291`, `PDFL-292`, `PDFL-293`, `PDFL-294`, `PDFL-295`, `PDFL-304` (Ultra Plan).
+- **Nhóm thuộc Sprint 8 (35 tasks testing/hardening/docs từ `PDFL-200..245` + 11 tasks vá lỗi/demo = 46 tasks / 98 SP)**:
+  - **Testing & Security Matrix (23 tasks)**: `PDFL-200`, `PDFL-201`, `PDFL-202`, `PDFL-203`, `PDFL-204`, `PDFL-206`, `PDFL-208`, `PDFL-209`, `PDFL-210`, `PDFL-211`, `PDFL-212`, `PDFL-213`, `PDFL-215`, `PDFL-216`, `PDFL-217`, `PDFL-219`, `PDFL-220`, `PDFL-221`, `PDFL-223`, `PDFL-224`, `PDFL-225`, `PDFL-226`, `PDFL-227`.
+  - **Cấu hình Production & Tài liệu kỹ thuật (12 tasks)**: `PDFL-230`, `PDFL-231`, `PDFL-232`, `PDFL-233`, `PDFL-234`, `PDFL-236`, `PDFL-237`, `PDFL-241`, `PDFL-242`, `PDFL-243`, `PDFL-244`, `PDFL-245`.
+  - **Vá lỗi & Hoàn thiện bảo vệ (11 tasks)**: `PDFL-286`, `PDFL-289` (`In Progress`), `PDFL-296`, `PDFL-297`, `PDFL-298`, `PDFL-299`, `PDFL-300`, `PDFL-301`, `PDFL-302` (`In Progress`), `PDFL-303` (`In Progress`), `PDFL-305` (`In Progress`).
+- **Lưu ý giới hạn Jira Cloud REST API**: Jira Cloud không cho phép chuyển issue từ Sprint đang mở sang các Sprint đã đóng (`Sprint 1` - `Sprint 6`, trạng thái `closed`). Vì vậy trên Jira Cloud, 35 tasks testing/cấu hình/tài liệu nói trên được phân bổ chuẩn vào **Sprint 8** (`active`), tách biệt hoàn toàn khỏi **Sprint 7**.
 
 ---
 

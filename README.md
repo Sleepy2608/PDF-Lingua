@@ -33,7 +33,9 @@
    - [3. Cấu hình và khởi chạy Backend](#3-cấu-hình-và-khởi-chạy-backend)
    - [4. Khởi chạy Giao diện Frontend](#4-khởi-chạy-giao-diện-frontend)
    - [5. Chạy bộ kiểm thử tự động (Automated Tests)](#5-chạy-bộ-kiểm-thử-tự-động-automated-tests)
-7. [Hướng dẫn sử dụng & Quy chuẩn vận hành (User Guide & Guidelines)](Docs/USER_GUIDE.md)
+7. [Hướng dẫn sử dụng & Tài liệu kỹ thuật (User Guide & Docs)](Docs/user-guide/user-guide.md)
+   - [Danh mục tài liệu kỹ thuật đầy đủ](Docs/README.md)
+   - [Tài liệu API & Ví dụ Request/Response](Docs/api-reference/api-documentation.md)
 
 ---
 
@@ -109,24 +111,35 @@ Dự án được xây dựng và phát triển bởi nhóm sinh viên:
 
 ```text
 PDF-Lingua/
+├── .github/                  # Workflows CI/CD tự động hóa kiểm thử
 ├── .jira/                    # Kế hoạch Sprint và phân công nhiệm vụ (Agile/Scrum)
-├── .plan/                    # Tài liệu nghiên cứu kiến trúc & thiết kế giao diện
+├── Docs/                     # Bộ tài liệu kỹ thuật (Kiến trúc, SRS, API, Cài đặt, Bảo mật)
+│   ├── api-reference/        # Tài liệu API và ví dụ request/response
+│   ├── architecture-design/  # Thiết kế hệ thống & ADR
+│   ├── installation-guide/   # Hướng dẫn cài đặt Local, Cloud & Backup DB
+│   ├── security-and-threat-modeling/ # Phân tích bảo mật & chính sách lưu trữ dữ liệu
+│   └── user-guide/           # Hướng dẫn sử dụng cho người dùng cuối
 ├── Code/
 │   ├── backend/              # Máy chủ Backend (Python / FastAPI)
+│   │   ├── alembic/          # Migration cơ sở dữ liệu
 │   │   ├── app/
-│   │   │   ├── api/          # Định tuyến API endpoints (/process, /auth)
-│   │   │   ├── core/         # Cấu hình lõi (Database, Security bcrypt, Logger)
+│   │   │   ├── api/          # Endpoints (auth, process, documents, history, ai, pricing, admin, storage)
+│   │   │   ├── core/         # Cấu hình lõi (Config, Database, Security bcrypt, RateLimiter, Logger)
 │   │   │   ├── models/       # Mô hình dữ liệu ORM (SQLAlchemy)
 │   │   │   ├── schemas/      # Lược đồ chuẩn hóa DTO (Pydantic)
-│   │   │   ├── services/     # Nghiệp vụ bóc tách PDF, Tesseract OCR, dịch thuật & xuất file
-│   │   │   └── main.py       # Điểm khởi chạy ứng dụng FastAPI
-│   │   ├── tests/            # Bộ kiểm thử tự động (Unit test, E2E pipeline)
+│   │   │   ├── services/     # Nghiệp vụ PDF, OCR, Dịch thuật, AI Copilot, Storage & Subscription
+│   │   │   └── main.py       # Điểm khởi chạy ứng dụng FastAPI & Health Check
+│   │   ├── scripts/          # Công cụ quét secret, sao lưu DB & kiểm tra vận hành
+│   │   ├── tests/            # Bộ kiểm thử tự động Backend (Unit, E2E, Security, Benchmark)
+│   │   ├── Dockerfile        # Đóng gói container kèm Tesseract OCR & Poppler
 │   │   └── requirements.txt  # Danh sách thư viện phụ thuộc Python
-│   └── frontend/             # Giao diện người dùng Web (HTML5, CSS3, JavaScript)
-│       ├── assets/           # Tài nguyên tĩnh (Logo, icons liên hệ)
-│       ├── css/              # Bố cục giao diện, components và Dual-pane Workspace
-│       ├── js/               # Xử lý Dropzone kéo thả tệp, gọi API và xuất bản dịch
-│       └── index.html        # Trang giao diện chính của ứng dụng
+│   └── frontend/             # Giao diện người dùng Web (HTML5, CSS3, Vanilla JS SPA)
+│       ├── assets/           # Tài nguyên tĩnh (Logo, icons, hình ảnh)
+│       ├── css/              # Bố cục giao diện, components, theme và Dual-pane Workspace
+│       ├── js/               # Xử lý Auth, Dropzone, API, AI Copilot, Pricing & Admin
+│       ├── tests/            # Bộ kiểm thử tự động Frontend (Node.js)
+│       ├── index.html        # Trang làm việc chính của ứng dụng
+│       └── welcome.html      # Trang giới thiệu & điều hướng ban đầu
 ├── pyproject.toml            # Cấu hình công cụ kiểm thử Pytest
 └── README.md                 # Tài liệu tổng quan dự án
 ```
@@ -216,7 +229,7 @@ pytest Code/backend/tests -v
 
 Xem tài liệu hướng dẫn sử dụng chi tiết từng bước (Step-by-step User Manual), quy chuẩn tệp PDF đầu vào và giải quyết sự cố tại:
 
-👉 **[Docs/USER_GUIDE.md](Docs/USER_GUIDE.md)**
+👉 **[Docs/user-guide/user-guide.md](Docs/user-guide/user-guide.md)** | **[Tài liệu API & Request/Response](Docs/api-reference/api-documentation.md)**
 
 ---
 

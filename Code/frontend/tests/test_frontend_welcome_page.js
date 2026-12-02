@@ -420,23 +420,23 @@ runTest('Testimonials: Navigation and drawer links do not point to removed secti
 // -----------------------------------------------------------------------------
 console.log('\n--- 11. Pricing Plans & Billing Toggle ---');
 
-runTest('Pricing: 3-Tier Layout (Free, Pro Monthly, Pro Yearly) with discount badge', () => {
+runTest('Pricing: 3-Tier Layout (Free, Pro, Ultra) with billing toggle and discount badge', () => {
   assert.strictEqual(htmlContent.includes('Chi Phí Minh Bạch'), false, 'Tag "Chi Phí Minh Bạch" must be removed');
   assert.strictEqual(cssContent.includes('.welcome-section-tag'), false, '.welcome-section-tag must be removed from CSS');
   assert.ok(htmlContent.includes('id="pricingCardFree"'), 'Missing #pricingCardFree');
   assert.ok(htmlContent.includes('id="pricingCardPro"'), 'Missing #pricingCardPro');
-  assert.ok(htmlContent.includes('id="pricingCardProYearly"'), 'Missing #pricingCardProYearly');
-  assert.ok(htmlContent.includes('TIẾT KIỆM 25%') || htmlContent.includes('Tiết kiệm 25%'), 'Missing discount badge');
+  assert.ok(htmlContent.includes('id="pricingCardUltra"'), 'Missing #pricingCardUltra');
+  assert.ok(htmlContent.includes('TIẾT KIỆM NHẤT -25%') || htmlContent.includes('TIẾT KIỆM 25%'), 'Missing discount badge');
 });
 
-runTest('Pricing: Free and Pro cards exist with feature comparison', () => {
+runTest('Pricing: Free, Pro, and Ultra cards exist with feature comparison', () => {
   assert.ok(htmlContent.includes('id="pricingCardFree"'), 'Missing #pricingCardFree');
   assert.ok(htmlContent.includes('id="pricingCardPro"'), 'Missing #pricingCardPro');
-  assert.ok(htmlContent.includes('id="pricingCardProYearly"'), 'Missing #pricingCardProYearly');
+  assert.ok(htmlContent.includes('id="pricingCardUltra"'), 'Missing #pricingCardUltra');
   assert.ok(htmlContent.includes('pricing-featured-badge'), 'Missing featured badge on Pro card');
   assert.ok(htmlContent.includes('id="btnStartFree"'), 'Missing #btnStartFree');
   assert.ok(htmlContent.includes('id="btnUpgradePro"'), 'Missing #btnUpgradePro');
-  assert.ok(htmlContent.includes('id="btnUpgradeProYearlyPlan"'), 'Missing #btnUpgradeProYearlyPlan');
+  assert.ok(htmlContent.includes('id="btnUpgradeUltra"'), 'Missing #btnUpgradeUltra');
 });
 
 runTest('CSS: Pricing grid, featured border, and price figures styled', () => {
@@ -448,7 +448,7 @@ runTest('CSS: Pricing grid, featured border, and price figures styled', () => {
 runTest('JS: Billing toggle interaction defined for price adjustments', () => {
   assert.ok(jsContent.includes('btnBillingMonthly'), 'JS must reference btnBillingMonthly');
   assert.ok(jsContent.includes('btnBillingYearly'), 'JS must reference btnBillingYearly');
-  assert.ok(jsContent.includes('350.000 đ') || jsContent.includes('399.000 đ'), 'JS must toggle yearly price');
+  assert.ok(jsContent.includes('350.000đ') && jsContent.includes('900.000đ'), 'JS must toggle yearly prices for Pro and Ultra');
 });
 
 // -----------------------------------------------------------------------------
@@ -730,14 +730,16 @@ runTest('HTML: How It Works section binds title, subtitle and all 3 steps', () =
 runTest('HTML: Pricing section binds 3 tiers, discount badge, feature lists and CTAs', () => {
   const pricingKeys = [
     'welcome_pricing_title', 'welcome_pricing_subtitle',
+    'billing_monthly_opt', 'billing_yearly_opt', 'billing_save_pill',
     'pricing_free_name', 'pricing_free_tagline', 'pricing_free_pill', 'pricing_free_price', 'pricing_free_period',
     'pricing_free_f1', 'pricing_free_f2', 'pricing_free_f3', 'pricing_free_f4', 'pricing_free_f5',
     'pricing_free_cta',
-    'pricing_pro_name_monthly', 'pricing_pro_tagline_monthly', 'pricing_tier_flexible', 'pricing_pro_period_month',
+    'pricing_pro_name_monthly', 'pricing_pro_tagline_monthly', 'pricing_pro_ribbon', 'pricing_pro_period_month',
     'pricing_pro_f1', 'pricing_pro_f2', 'pricing_pro_f3', 'pricing_pro_f4', 'pricing_pro_f5', 'pricing_pro_f6', 'pricing_pro_f7', 'pricing_pro_f8',
     'pricing_pro_cta_monthly',
-    'pricing_pro_name_yearly', 'pricing_pro_tagline_yearly', 'pricing_pro_ribbon_yearly', 'pricing_pro_period_year',
-    'pricing_discount_badge_25', 'pricing_pro_yearly_f1', 'pricing_pro_yearly_f2', 'pricing_pro_cta_yearly'
+    'pricing_ultra_name_monthly', 'pricing_ultra_tagline_monthly', 'pricing_ultra_pill',
+    'pricing_ultra_f1', 'pricing_ultra_f2', 'pricing_ultra_f3', 'pricing_ultra_f4', 'pricing_ultra_f5', 'pricing_ultra_f6', 'pricing_ultra_f7', 'pricing_ultra_f8',
+    'pricing_ultra_cta_monthly'
   ];
   pricingKeys.forEach(k => {
     assert.ok(

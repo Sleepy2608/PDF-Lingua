@@ -147,12 +147,21 @@
     }
   }
 
-  // Check if current user is Pro or Admin
+  // Check if current user is Pro, Ultra, or Admin
   function isUserPro() {
     const user = getStoredUser();
     if (!user) return false;
-    const role = (user.role || '').toLowerCase();
-    return role === 'pro' || role === 'admin';
+    const role = String(user.role || '').trim().toLowerCase();
+    return role === 'pro' || role === 'ultra' || role === 'admin';
+  }
+
+  // Resolve daily Copilot question limit based on user tier (Pro: 15, Ultra: 50, Admin: unlimited)
+  function getDailyQuotaLimit() {
+    const user = getStoredUser();
+    const role = String((user && user.role) || '').trim().toLowerCase();
+    if (role === 'admin') return null;
+    if (role === 'ultra') return 50;
+    return 15;
   }
 
   // Update active document badge in Copilot header
@@ -200,6 +209,7 @@
     }
 
     updateCopilotDocBadge();
+    updateQuotaDisplay(state.dailyQuestionsRemaining);
 
     state.isOpen = true;
 
@@ -415,17 +425,20 @@
     const badge = document.getElementById('copilotQuotaBadge');
     if (!badge) return;
 
+    const user = getStoredUser();
+    const role = String((user && user.role) || '').trim().toLowerCase();
+    const dailyLimit = getDailyQuotaLimit();
+
+    if (role === 'admin' || dailyLimit === null) {
+      badge.textContent = 'Khong gioi han';
+      return;
+    }
+
     if (remaining === null || remaining === undefined) {
-      const user = getStoredUser();
-      const role = (user && user.role ? user.role : '').toLowerCase();
-      if (role === 'admin') {
-        badge.textContent = 'Khong gioi han';
-      } else {
-        badge.textContent = '15/15 cau hoi';
-      }
+      badge.textContent = `${dailyLimit}/${dailyLimit} cau hoi`;
     } else {
       state.dailyQuestionsRemaining = remaining;
-      badge.textContent = `${remaining}/15 cau hoi`;
+      badge.textContent = `${remaining}/${dailyLimit} cau hoi`;
     }
   }
 
@@ -565,8 +578,15 @@
           showProModal();
           appendErrorMessage('Tinh nang AI Copilot yeu cau tai khoan Pro VIP.', trimmed);
         } else if (resData.error_code === 'DAILY_QUOTA_EXCEEDED') {
-          showToast('Ban da su dung het 15 cau hoi/ngay cho goi Pro.', 'warning');
-          appendErrorMessage('Ban da dat den han ngach 15 cau hoi/ngay cho goi Pro. Vui long quay lai vao ngay mai hoac nang cap goi khong gioi han.', null);
+          const user = getStoredUser();
+          const isUltra = String((user && user.role) || '').trim().toLowerCase() === 'ultra';
+          const dailyLimit = (resData.details && resData.details.daily_limit) || getDailyQuotaLimit() || 15;
+          const tierLabel = isUltra ? 'Ultra' : 'Pro';
+          showToast(`Ban da su dung het ${dailyLimit} cau hoi/ngay cho goi ${tierLabel}.`, 'warning');
+          appendErrorMessage(
+            `Ban da dat den han ngach ${dailyLimit} cau hoi/ngay cho goi ${tierLabel}. Vui long quay lai vao ngay mai hoac nang cap goi cao hon.`,
+            null
+          );
         } else {
           appendErrorMessage(resData.message || 'Khong co quyen thuc hien yeu cau.', trimmed);
         }
@@ -683,6 +703,15 @@
         if (input && input.value.trim()) {
           sendUserQuery(input.value);
         }
+      });
+    }
+
+    // 7. Sync quota badge on init and whenever auth role changes
+    updateQuotaDisplay(state.dailyQuestionsRemaining);
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('pdfl:auth-change', function () {
+        state.dailyQuestionsRemaining = null;
+        updateQuotaDisplay(null);
       });
     }
   }

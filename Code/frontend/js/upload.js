@@ -10,6 +10,7 @@ const ROLE_LIMITS = {
   guest: { maxFileSizeMb: 20, maxPages: 100, maxOcrPages: 100, label: 'Khách' },
   free: { maxFileSizeMb: 20, maxPages: 100, maxOcrPages: 100, label: 'Miễn phí' },
   pro: { maxFileSizeMb: 100, maxPages: 500, maxOcrPages: 500, label: 'Pro' },
+  ultra: { maxFileSizeMb: 300, maxPages: 1000, maxOcrPages: 1000, label: 'Ultra' },
   admin: { maxFileSizeMb: 100, maxPages: 500, maxOcrPages: 500, label: 'Quản trị viên' },
 };
 
@@ -33,15 +34,81 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+function isUploadPageLocked() {
+  if (
+    typeof window !== 'undefined' &&
+    window.pdfLinguaUploadLock &&
+    typeof window.pdfLinguaUploadLock.isLocked === 'function' &&
+    window.pdfLinguaUploadLock.isLocked()
+  ) {
+    return true;
+  }
+  if (
+    typeof window !== 'undefined' &&
+    window.pdfLinguaBatchOrchestrator &&
+    window.pdfLinguaBatchOrchestrator.isProcessing
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function notifyUploadLocked() {
+  const msg = (typeof window !== 'undefined' && window.i18n && typeof window.i18n.t === 'function')
+    ? window.i18n.t('upload_lock_queue_blocked')
+    : 'Hàng đợi đang được xử lý. Không thể thay đổi tệp lúc này.';
+  if (typeof showToast === 'function') {
+    showToast(msg, 'warning');
+  }
+}
+
+function syncUploadLockControls() {
+  if (typeof document === 'undefined' || !document) return;
+  const locked = isUploadPageLocked();
+  const controlIds = [
+    'btnSelectPdf',
+    'btnRemoveFile',
+    'btnAddMoreFiles',
+    'btnClearBatchQueue',
+    'pdfFileInput',
+  ];
+  controlIds.forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = locked;
+  });
+
+  const dropzone = document.getElementById('dropzoneCard');
+  if (dropzone && dropzone.classList) {
+    if (locked) dropzone.classList.add('is-upload-locked');
+    else dropzone.classList.remove('is-upload-locked');
+  }
+
+  if (typeof document.querySelectorAll === 'function') {
+    const removeButtons = document.querySelectorAll('.btn-queue-remove');
+    if (removeButtons && typeof removeButtons.forEach === 'function') {
+      removeButtons.forEach((btn) => {
+        btn.disabled = locked;
+      });
+    }
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   initDropzone();
   updateUploadLimitsUI();
+  syncUploadLockControls();
 });
 
-// Listen to custom auth change events fired by auth.js or workspace.js
+// Listen to custom auth & upload lock change events
 if (typeof window !== 'undefined') {
   window.addEventListener('pdfl:auth-change', (e) => {
     updateUploadLimitsUI(e && e.detail ? e.detail.user : null);
+  });
+  window.addEventListener('pdfl:upload-lock-change', () => {
+    syncUploadLockControls();
+    if (typeof renderBatchQueueUI === 'function') {
+      renderBatchQueueUI();
+    }
   });
   if (typeof document !== 'undefined') {
     document.addEventListener('languageChanged', () => {
@@ -68,8 +135,10 @@ function getCurrentUserLimits(user) {
     try {
       if (typeof window !== 'undefined' && window.pdfLinguaAuth && typeof window.pdfLinguaAuth.getStoredUser === 'function') {
         targetUser = window.pdfLinguaAuth.getStoredUser();
-      } else if (typeof localStorage !== 'undefined' && localStorage) {
-        const raw = localStorage.getItem('pdfl_user');
+      } else {
+        const raw =
+          (typeof localStorage !== 'undefined' && localStorage ? localStorage.getItem('pdfl_user') : null) ||
+          (typeof sessionStorage !== 'undefined' && sessionStorage ? sessionStorage.getItem('pdfl_user') : null);
         targetUser = raw ? JSON.parse(raw) : null;
       }
     } catch (e) {
@@ -90,6 +159,7 @@ function getCurrentUserLimits(user) {
     if (role === 'guest') label = window.i18n.t('role_guest');
     else if (role === 'free') label = window.i18n.t('role_free');
     else if (role === 'pro') label = window.i18n.t('role_pro');
+    else if (role === 'ultra') label = window.i18n.t('role_ultra');
     else if (role === 'admin') label = window.i18n.t('role_admin');
   }
   return {
@@ -111,11 +181,17 @@ function updateUploadLimitsUI(user) {
   const limits = getCurrentUserLimits(user);
 
   if (dropzoneLimitEl) {
-    const isEn = (typeof i18n !== 'undefined' && typeof i18n.getLanguage === 'function')
-      ? i18n.getLanguage() === 'en'
-      : false;
+    const isEn = (typeof window !== 'undefined' && window.i18n && typeof window.i18n.getLanguage === 'function')
+      ? window.i18n.getLanguage() === 'en'
+      : ((typeof i18n !== 'undefined' && typeof i18n.getLanguage === 'function')
+        ? i18n.getLanguage() === 'en'
+        : false);
 
-    if (limits.role === 'pro') {
+    if (limits.role === 'ultra') {
+      dropzoneLimitEl.innerHTML = isEn
+        ? '<span class="badge-role role-ultra" style="font-size: 0.6875rem; padding: 0.1rem 0.4rem; vertical-align: middle; margin-right: 4px;">ULTRA</span> Max <strong>300 MB</strong>, up to <strong>1,000 pages</strong> / file'
+        : '<span class="badge-role role-ultra" style="font-size: 0.6875rem; padding: 0.1rem 0.4rem; vertical-align: middle; margin-right: 4px;">ULTRA</span> Tệp tối đa <strong>300 MB</strong>, xử lý tối đa <strong>1.000 trang</strong> / tệp';
+    } else if (limits.role === 'pro') {
       dropzoneLimitEl.innerHTML = isEn
         ? '<span class="badge-role role-pro" style="font-size: 0.6875rem; padding: 0.1rem 0.4rem; vertical-align: middle; margin-right: 4px;">PRO</span> Max <strong>100 MB</strong>, up to <strong>500 pages</strong> / file'
         : '<span class="badge-role role-pro" style="font-size: 0.6875rem; padding: 0.1rem 0.4rem; vertical-align: middle; margin-right: 4px;">PRO</span> Tệp tối đa <strong>100 MB</strong>, xử lý tối đa <strong>500 trang</strong> / tệp';
@@ -136,17 +212,20 @@ function updateUploadLimitsUI(user) {
   }
 
   // If a file was selected or queue contains files exceeding new role limits (e.g. user logged out from Pro)
-  const oversizedItem = batchQueue.find(item => item.size > limits.maxFileSizeBytes);
-  if (oversizedItem || (selectedFile && selectedFile.size > limits.maxFileSizeBytes)) {
-    const prevSize = formatFileSize(oversizedItem ? oversizedItem.size : selectedFile.size);
-    resetFileSelection();
-    const msg = (window.i18n && typeof window.i18n.t === 'function')
-      ? window.i18n.t('upload_file_deselected_toast', { size: prevSize, max: limits.maxFileSizeMb })
-      : `Tệp đã chọn (${prevSize}) vượt quá giới hạn ${limits.maxFileSizeMb}MB của tài khoản hiện tại nên đã được hủy chọn.`;
-    if (typeof showToast === 'function') {
-      showToast(msg, 'info');
-    } else if (typeof alert === 'function') {
-      alert(msg);
+  // Do not reset or drop files while an upload/batch lock is active.
+  if (!isUploadPageLocked()) {
+    const oversizedItem = batchQueue.find(item => item.size > limits.maxFileSizeBytes);
+    if (oversizedItem || (selectedFile && selectedFile.size > limits.maxFileSizeBytes)) {
+      const prevSize = formatFileSize(oversizedItem ? oversizedItem.size : selectedFile.size);
+      resetFileSelection();
+      const msg = (window.i18n && typeof window.i18n.t === 'function')
+        ? window.i18n.t('upload_file_deselected_toast', { size: prevSize, max: limits.maxFileSizeMb })
+        : `Tệp đã chọn (${prevSize}) vượt quá giới hạn ${limits.maxFileSizeMb}MB của tài khoản hiện tại nên đã được hủy chọn.`;
+      if (typeof showToast === 'function') {
+        showToast(msg, 'info');
+      } else if (typeof alert === 'function') {
+        alert(msg);
+      }
     }
   }
 }
@@ -239,11 +318,7 @@ function initDropzone() {
     if (card) card.style.display = 'block';
 
     let html = '';
-    const isBatchActive = Boolean(
-      typeof window !== 'undefined' &&
-      window.pdfLinguaBatchOrchestrator &&
-      window.pdfLinguaBatchOrchestrator.isProcessing
-    );
+    const isBatchActive = isUploadPageLocked();
 
     batchQueue.forEach((item, index) => {
       const formattedSize = formatFileSize(item.size);
@@ -294,6 +369,10 @@ function initDropzone() {
   };
 
   addFilesToBatchQueue = function (fileList) {
+    if (isUploadPageLocked()) {
+      notifyUploadLocked();
+      return { added: 0, skipped: 0, errors: [], blocked: true };
+    }
     if (!fileList) return { added: 0, skipped: 0, errors: [] };
     const files = Array.isArray(fileList) ? fileList : Array.from(fileList);
     if (files.length === 0) return { added: 0, skipped: 0, errors: [] };
@@ -361,6 +440,10 @@ function initDropzone() {
   };
 
   removeFileFromBatchQueue = function (idOrIdx) {
+    if (isUploadPageLocked()) {
+      notifyUploadLocked();
+      return false;
+    }
     let index = -1;
     if (typeof idOrIdx === 'number') {
       index = idOrIdx;
@@ -395,10 +478,18 @@ function initDropzone() {
   };
 
   clearBatchQueue = function () {
-    resetFileSelection();
+    if (isUploadPageLocked()) {
+      notifyUploadLocked();
+      return false;
+    }
+    return resetFileSelection();
   };
 
   resetFileSelection = function () {
+    if (isUploadPageLocked()) {
+      notifyUploadLocked();
+      return false;
+    }
     batchQueue = [];
     selectedFile = null;
     if (fileInput) fileInput.value = '';
@@ -412,16 +503,25 @@ function initDropzone() {
     if (typeof window !== 'undefined' && window.pdfLinguaPageSelection && typeof window.pdfLinguaPageSelection.resetPageSelection === 'function') {
       window.pdfLinguaPageSelection.resetPageSelection();
     }
+    return true;
   };
 
   if (!dropzone || !fileInput) return;
 
   btnSelectPdf.addEventListener('click', (e) => {
     e.stopPropagation();
+    if (isUploadPageLocked()) {
+      notifyUploadLocked();
+      return;
+    }
     fileInput.click();
   });
 
   dropzone.addEventListener('click', () => {
+    if (isUploadPageLocked()) {
+      notifyUploadLocked();
+      return;
+    }
     if (!selectedFile && batchQueue.length === 0) {
       fileInput.click();
     }
@@ -430,6 +530,10 @@ function initDropzone() {
   if (btnAddMoreFiles) {
     btnAddMoreFiles.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (isUploadPageLocked()) {
+        notifyUploadLocked();
+        return;
+      }
       fileInput.click();
     });
   }
@@ -437,11 +541,20 @@ function initDropzone() {
   if (btnClearBatchQueue) {
     btnClearBatchQueue.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (isUploadPageLocked()) {
+        notifyUploadLocked();
+        return;
+      }
       clearBatchQueue();
     });
   }
 
   fileInput.addEventListener('change', (e) => {
+    if (isUploadPageLocked()) {
+      fileInput.value = '';
+      notifyUploadLocked();
+      return;
+    }
     if (e.target.files && e.target.files.length > 0) {
       addFilesToBatchQueue(e.target.files);
       fileInput.value = '';
@@ -452,6 +565,10 @@ function initDropzone() {
     dropzone.addEventListener(eventName, (e) => {
       e.preventDefault();
       e.stopPropagation();
+      if (isUploadPageLocked()) {
+        dropzone.classList.remove('dragover');
+        return;
+      }
       dropzone.classList.add('dragover');
     });
   });
@@ -465,6 +582,10 @@ function initDropzone() {
   });
 
   dropzone.addEventListener('drop', (e) => {
+    if (isUploadPageLocked()) {
+      notifyUploadLocked();
+      return;
+    }
     const dt = e.dataTransfer;
     if (dt && dt.files && dt.files.length > 0) {
       addFilesToBatchQueue(dt.files);
@@ -474,6 +595,10 @@ function initDropzone() {
   if (btnRemoveFile) {
     btnRemoveFile.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (isUploadPageLocked()) {
+        notifyUploadLocked();
+        return;
+      }
       resetFileSelection();
     });
   }
@@ -523,6 +648,10 @@ if (typeof window !== 'undefined') {
     resetFileSelection: () => resetFileSelection(),
     getSelectedFile: () => selectedFile,
     setSelectedFile: (f) => {
+      if (isUploadPageLocked()) {
+        notifyUploadLocked();
+        return false;
+      }
       selectedFile = f;
       if (f && batchQueue.length === 0) {
         batchQueue = [{
@@ -537,6 +666,7 @@ if (typeof window !== 'undefined') {
         }];
         renderBatchQueueUI();
       }
+      return true;
     },
     getBatchQueue: () => [...batchQueue],
     addFilesToQueue: (files) => addFilesToBatchQueue(files),

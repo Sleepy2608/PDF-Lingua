@@ -679,3 +679,76 @@ class TestAIChatLanguageSynchronization:
         assert body["success"] is True
         assert body["data"]["injection_detected"] is True
         assert "PWNED" not in body["data"]["answer"]
+
+
+class TestAIChatSystemKnowledge:
+    """Tests for PDF-Lingua system knowledge summary and offline FAQ fallback."""
+
+    def test_system_knowledge_summary_embedded_in_copilot_prompt(self):
+        prompt_vi = ai_service._build_copilot_system_prompt("vi")
+        assert "TOM TAT THONG TIN HE THONG PDF-LINGUA" in prompt_vi
+        assert "39.000d/thang" in prompt_vi
+        assert "99.000d/thang" in prompt_vi
+
+        prompt_en = ai_service._build_copilot_system_prompt("en")
+        assert "PDF-LINGUA SYSTEM KNOWLEDGE SUMMARY" in prompt_en
+        assert "39,000 VND/month" in prompt_en
+        assert "99,000 VND/month" in prompt_en
+
+    def test_chat_api_answers_pricing_question_in_vi_offline_fallback(self, ai_chat_env, monkeypatch):
+        async def fail_api(*args, **kwargs):
+            raise RuntimeError("Offline test mode")
+
+        monkeypatch.setattr(ai_service, "_call_bai_api", fail_api)
+        monkeypatch.setattr(ai_service, "_gemini_api_keys", [])
+        headers = {"Authorization": f"Bearer {ai_chat_env['pro_token']}"}
+        res = client.post(
+            "/api/ai/chat",
+            json={
+                "query": "Gói Pro và gói Ultra của PDF-Lingua giá bao nhiêu?",
+                "document_text": "Noi dung hop dong lao dong thu viec 60 ngay.",
+            },
+            headers=headers,
+        )
+        assert res.status_code == 200
+        answer = res.json()["data"]["answer"]
+        assert "39.000đ" in answer
+        assert "99.000đ" in answer
+        assert "100 MB" in answer
+        assert "300 MB" in answer
+
+    def test_chat_api_answers_system_limits_in_en_offline_fallback(self, ai_chat_env, monkeypatch):
+        async def fail_api(*args, **kwargs):
+            raise RuntimeError("Offline test mode")
+
+        monkeypatch.setattr(ai_service, "_call_bai_api", fail_api)
+        monkeypatch.setattr(ai_service, "_gemini_api_keys", [])
+        headers = {"Authorization": f"Bearer {ai_chat_env['pro_token']}"}
+        res = client.post(
+            "/api/ai/chat",
+            json={
+                "query": "What are the upload and page limits for Free, Pro, and Ultra plans?",
+                "document_text": "Sample employment agreement text.",
+            },
+            headers=headers,
+        )
+        assert res.status_code == 200
+        answer = res.json()["data"]["answer"]
+        assert "Free" in answer
+        assert "Pro" in answer
+        assert "Ultra" in answer
+        assert "39,000 VND" in answer
+        assert "99,000 VND" in answer
+
+    def test_chat_api_unrelated_query_still_refused(self, ai_chat_env):
+        headers = {"Authorization": f"Bearer {ai_chat_env['pro_token']}"}
+        res = client.post(
+            "/api/ai/chat",
+            json={
+                "query": "Gia xang hom nay bao nhieu tien?",
+                "document_text": "Noi dung hop dong lao dong thu viec 60 ngay.",
+            },
+            headers=headers,
+        )
+        assert res.status_code == 200
+        assert res.json()["data"]["answer"] == ai_service.NO_INFO_RESPONSE

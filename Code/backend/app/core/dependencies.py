@@ -148,11 +148,12 @@ def get_max_pages_by_role(role_or_user: Optional[Union[User, UserRole, str]] = N
     Chuẩn hóa chính sách giới hạn số trang PDF theo Role.
 
     Chính sách hạn mức:
-    - Guest (None hoặc 'guest'): 100 trang (settings.MAX_PAGES_FREE)
-    - FREE (UserRole.FREE hoặc 'free'): 100 trang (settings.MAX_PAGES_FREE)
-    - PRO (UserRole.PRO hoặc 'pro'): 500 trang (settings.MAX_PAGES_PRO)
-    - ADMIN (UserRole.ADMIN hoặc 'admin'): 500 trang (settings.MAX_PAGES_PRO)
-    - Giá trị role không hợp lệ / không nhận diện: An toàn fallback về 100 trang (FREE).
+    - Guest (None hoặc 'guest'): 20 trang (settings.MAX_PAGES_FREE)
+    - FREE (UserRole.FREE hoặc 'free'): 20 trang (settings.MAX_PAGES_FREE)
+    - PRO (UserRole.PRO hoặc 'pro'): 300 trang (settings.MAX_PAGES_PRO)
+    - ULTRA (UserRole.ULTRA hoặc 'ultra'): 1000 trang (settings.MAX_PAGES_ULTRA)
+    - ADMIN (UserRole.ADMIN hoặc 'admin'): 1000 trang (settings.MAX_PAGES_ULTRA)
+    - Giá trị role không hợp lệ / không nhận diện: An toàn fallback về 20 trang (FREE).
     """
     if role_or_user is None:
         return settings.MAX_PAGES_FREE
@@ -172,7 +173,9 @@ def get_max_pages_by_role(role_or_user: Optional[Union[User, UserRole, str]] = N
         return settings.MAX_PAGES_FREE
 
     normalized = raw_role.strip().lower()
-    if normalized in (UserRole.PRO.value, UserRole.ADMIN.value):
+    if normalized in (UserRole.ULTRA.value, UserRole.ADMIN.value):
+        return settings.MAX_PAGES_ULTRA
+    if normalized == UserRole.PRO.value:
         return settings.MAX_PAGES_PRO
 
     return settings.MAX_PAGES_FREE

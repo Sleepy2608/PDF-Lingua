@@ -124,10 +124,13 @@ def get_user_limits(user: Optional[User]) -> tuple[int, int]:
     Determine (max_upload_size_mb, max_ocr_pages) based on authenticated user role.
 
     Limits:
-    - Guest (None) & Free (UserRole.FREE): 20 MB, 100 pages
-    - Pro (UserRole.PRO) & Admin (UserRole.ADMIN): 100 MB, 500 pages
+    - Guest (None) & Free (UserRole.FREE): 10 MB, 20 pages
+    - Pro (UserRole.PRO): 100 MB, 300 pages
+    - Ultra (UserRole.ULTRA) & Admin (UserRole.ADMIN): 300 MB, 1000 pages
     """
     max_pages = get_max_pages_by_role(user)
+    if max_pages >= settings.MAX_PAGES_ULTRA:
+        return settings.MAX_UPLOAD_SIZE_ULTRA_MB, max_pages
     if max_pages >= settings.MAX_PAGES_PRO:
         return settings.MAX_UPLOAD_SIZE_PRO_MB, max_pages
     return settings.MAX_UPLOAD_SIZE_FREE_MB, max_pages
@@ -1444,8 +1447,8 @@ async def download_result(
     if ext == "docx":
         user_role = current_user.role if current_user else None
         is_pro_or_admin = (
-            user_role in (UserRole.PRO, UserRole.ADMIN)
-            or (isinstance(user_role, str) and user_role.lower() in ("pro", "admin"))
+            user_role in (UserRole.PRO, UserRole.ULTRA, UserRole.ADMIN)
+            or (isinstance(user_role, str) and user_role.lower() in ("pro", "ultra", "admin"))
             or getattr(current_user, "is_pro", False)
         )
         if not is_pro_or_admin:
@@ -1608,8 +1611,8 @@ async def batch_download_results(
     if fmt == "docx":
         user_role = current_user.role
         is_pro_or_admin = (
-            user_role in (UserRole.PRO, UserRole.ADMIN)
-            or (isinstance(user_role, str) and user_role.lower() in ("pro", "admin"))
+            user_role in (UserRole.PRO, UserRole.ULTRA, UserRole.ADMIN)
+            or (isinstance(user_role, str) and user_role.lower() in ("pro", "ultra", "admin"))
             or getattr(current_user, "is_pro", False)
         )
         if not is_pro_or_admin:

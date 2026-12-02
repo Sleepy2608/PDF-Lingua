@@ -67,7 +67,7 @@ def _migrate_db_schema(bind_engine=None) -> None:
             if is_postgres:
                 with target.connect() as conn:
                     autocommit_conn = conn.execution_options(isolation_level="AUTOCOMMIT")
-                    for val in ("free", "pro", "admin", "FREE", "PRO", "ADMIN"):
+                    for val in ("free", "pro", "ultra", "admin", "FREE", "PRO", "ULTRA", "ADMIN"):
                         try:
                             autocommit_conn.execute(text(f"ALTER TYPE user_role ADD VALUE IF NOT EXISTS '{val}'"))
                         except Exception:
@@ -75,6 +75,7 @@ def _migrate_db_schema(bind_engine=None) -> None:
             with target.begin() as conn:
                 conn.execute(text("UPDATE users SET role = 'free' WHERE LOWER(CAST(role AS TEXT)) = 'free' AND CAST(role AS TEXT) != 'free'"))
                 conn.execute(text("UPDATE users SET role = 'pro' WHERE LOWER(CAST(role AS TEXT)) = 'pro' AND CAST(role AS TEXT) != 'pro'"))
+                conn.execute(text("UPDATE users SET role = 'ultra' WHERE LOWER(CAST(role AS TEXT)) = 'ultra' AND CAST(role AS TEXT) != 'ultra'"))
                 conn.execute(text("UPDATE users SET role = 'admin' WHERE LOWER(CAST(role AS TEXT)) = 'admin' AND CAST(role AS TEXT) != 'admin'"))
             logger.info("[DB Migration] Đã đồng bộ chuẩn hóa role người dùng sang chữ thường.")
         except Exception as e:

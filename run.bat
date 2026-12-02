@@ -9,8 +9,11 @@ if not exist "%ROOT_DIR%Code\backend\venv\Scripts\python.exe" (
     )
 )
 set BACKEND_DIR=%ROOT_DIR%Code\backend
-set FRONTEND_WELCOME=%ROOT_DIR%Code\frontend\welcome.html
-set FRONTEND_WORKSPACE=%ROOT_DIR%Code\frontend\index.html
+set FRONTEND_DIR=%ROOT_DIR%Code\frontend
+set FRONTEND_WELCOME=%FRONTEND_DIR%\welcome.html
+set FRONTEND_WORKSPACE=%FRONTEND_DIR%\index.html
+set FRONTEND_URL_WELCOME=http://localhost:5500/welcome.html
+set FRONTEND_URL_WORKSPACE=http://localhost:5500/index.html
 set FRONTEND_FILE=%FRONTEND_WELCOME%
 set VENV_PYTHON=%BACKEND_DIR%\venv\Scripts\python.exe
 set VENV_PIP=%BACKEND_DIR%\venv\Scripts\pip.exe
@@ -59,8 +62,15 @@ if not exist "%VENV_PYTHON%" (
     goto MENU
 )
 
-echo [*] Dang mo trang Welcome Landing Page tren trinh duyet...
-start "" "%FRONTEND_WELCOME%"
+echo [*] Dang khoi dong Frontend HTTP Server tai http://localhost:5500 ...
+netstat -ano | findstr ":5500 " | findstr "LISTENING" > nul
+if errorlevel 1 (
+    start "PDF-Lingua Frontend (5500)" /min "%VENV_PYTHON%" -m http.server 5500 --directory "%FRONTEND_DIR%"
+    timeout /t 1 /nobreak > nul
+)
+
+echo [*] Dang mo trang Welcome Landing Page tai %FRONTEND_URL_WELCOME% ...
+start "" "%FRONTEND_URL_WELCOME%"
 
 echo [*] Khoi dong Backend API Server tai http://127.0.0.1:8000 ...
 echo [*] Nhan Ctrl + C tren cua so nay de dung server khi hoan tat.
@@ -74,8 +84,18 @@ goto MENU
 
 :OPEN_WORKSPACE
 cls
-echo [*] Dang mo truc tiep Workspace Ung dung (index.html) tren trinh duyet...
-start "" "%FRONTEND_WORKSPACE%"
+echo [*] Dang dam bao Frontend HTTP Server chay tai http://localhost:5500 ...
+netstat -ano | findstr ":5500 " | findstr "LISTENING" > nul
+if errorlevel 1 (
+    if exist "%VENV_PYTHON%" (
+        start "PDF-Lingua Frontend (5500)" /min "%VENV_PYTHON%" -m http.server 5500 --directory "%FRONTEND_DIR%"
+    ) else (
+        start "PDF-Lingua Frontend (5500)" /min python -m http.server 5500 --directory "%FRONTEND_DIR%"
+    )
+    timeout /t 1 /nobreak > nul
+)
+echo [*] Dang mo Workspace Ung dung tai %FRONTEND_URL_WORKSPACE% ...
+start "" "%FRONTEND_URL_WORKSPACE%"
 timeout /t 2 > nul
 goto MENU
 
