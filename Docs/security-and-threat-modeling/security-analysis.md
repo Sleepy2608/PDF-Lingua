@@ -65,7 +65,7 @@ Hệ thống được rà soát toàn diện theo 6 khía cạnh của khung đ�
 | **T - Tampering (Can thiệp sửa đổi)** | Giả mạo tín hiệu Webhook chuyển khoản ngân hàng hoặc sửa đổi tham số giá tiền gói cước khi gửi đơn hàng. | Pricing Webhook | **Nghiêm trọng (Critical)** | Xác thực `X-Webhook-Secret` bắt buộc; kiểm tra số tiền thực tế trong Webhook khớp chính xác với bảng giá hệ thống; cơ chế Idempotency chống ghi đè giao dịch. |
 | **R - Repudiation (Chối bỏ trách nhiệm)** | Người dùng chối bỏ việc thực hiện thao tác xóa tài liệu hoặc gian lận hạn mức sử dụng. | History API, Admin Service | **Trung bình (Medium)** | Ghi log kiểm toán tự động mọi hành vi vào bảng `ProcessingHistory` với đầy đủ `user_id`, thời gian UTC, địa chỉ IP và mã trạng thái. |
 | **I - Information Disclosure (Lộ lọt thông tin)** | Kẻ tấn công dò quét ID tài liệu của người khác (IDOR) hoặc kích hoạt ngoại lệ để đọc stack trace nội bộ server. | Document Download, Error Handler | **Cao (High)** | Trả về mã lỗi HTTP 404 (thay vì 403) khi truy cập tài liệu không sở hữu để chống liệt kê tài nguyên; chuẩn hóa định dạng lỗi JSON không để lộ stack trace. |
-| **D - Denial of Service (Từ chối dịch vụ)** | Upload tệp PDF nén dung lượng khủng (PDF Bomb), tệp hỏng, hoặc spam hàng nghìn trang OCR làm treo CPU máy chủ. | OCR Engine, Task Queue | **Cao (High)** | Giới hạn dung lượng theo Role (20MB/100MB), giới hạn số trang (100 trang/500 trang); phát hiện và loại bỏ tệp 0-byte, tệp mã hóa mật khẩu trước khi xử lý. |
+| **D - Denial of Service (Từ chối dịch vụ)** | Upload tệp PDF nén dung lượng khủng (PDF Bomb), tệp hỏng, hoặc spam hàng nghìn trang OCR làm treo CPU máy chủ. | OCR Engine, Task Queue | **Cao (High)** | Giới hạn dung lượng theo Role (10MB/100MB/300MB), giới hạn số trang (20/300/1000 trang) và `RateLimiter`; phát hiện và loại bỏ tệp 0-byte, tệp mã hóa mật khẩu trước khi xử lý. |
 | **E - Elevation of Privilege (Leo thang đặc quyền)** | Tài khoản Free tự gửi request nâng cấp role thành `PRO` hoặc `ADMIN` để vượt hạn mức. | RBAC Middleware | **Nghiêm trọng (Critical)** | Bộ lọc phân quyền `require_roles([UserRole.ADMIN])` chặn đứng mọi truy cập trái phép tại tầng API Gateway trước khi vào tầng logic. |
 
 ---
@@ -129,7 +129,7 @@ Hệ thống được rà soát toàn diện theo 6 khía cạnh của khung đ�
      Endpoint tiếp nhận Webhook tại `POST /api/pricing/webhook` bắt buộc phải chứa header `X-Webhook-Secret` (hoặc `Authorization: Apikey <secret>`) khớp chính xác với cấu hình bí mật `PAYMENT_WEBHOOK_SECRET` trên máy chủ. Mọi request thiếu khóa hoặc sai khóa đều bị chặn đứng với mã lỗi HTTP 401 `INVALID_WEBHOOK_SECRET`.
   2. **Xác thực định dạng & Toàn vẹn số tiền**:
      - Phân tích cú pháp nội dung chuyển khoản theo chuẩn hệ thống: `SUB-11-XXXXX-XX`.
-     - So khớp số tiền chuyển khoản thực tế với giá niêm yết của hệ thống: Gói Tháng (49.000 VNĐ) hoặc Gói Năm (399.000 VNĐ). Nếu số tiền không đủ, giao dịch sẽ không được kích hoạt Pro.
+     - So khớp số tiền chuyển khoản thực tế với giá niêm yết của hệ thống: Pro (39.000 VNĐ/tháng hoặc 350.000 VNĐ/năm) và Ultra (99.000 VNĐ/tháng hoặc 900.000 VNĐ/năm). Nếu số tiền không đủ, giao dịch sẽ không được kích hoạt gói nâng cấp.
   3. **Chống tấn công phát lại giao dịch (Idempotency & Replay Attack Defense)**:
      Mỗi mã giao dịch ngân hàng (`transaction_id`) sau khi xử lý thành công được ghi nhận trạng thái vào cơ sở dữ liệu. Nếu gateway gửi lại webhook trùng lặp, hệ thống nhận diện giao dịch đã hoàn tất và bỏ qua, ngăn chặn việc kích hoạt nhân đôi thời hạn sử dụng.
 

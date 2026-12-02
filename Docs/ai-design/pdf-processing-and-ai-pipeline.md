@@ -125,3 +125,10 @@ Tính năng **Hỏi đáp AI Copilot** hoạt động theo mô hình RAG rút g�
 - **Chống ảo giác (Anti-Hallucination Guardrail)**: Nếu câu hỏi nằm ngoài phạm vi tài liệu, trợ lý AI sẽ phản hồi rõ ràng: *"Thông tin này không được đề cập trong nội dung tài liệu hiện tại."*
 - **Hỗ trợ đa ngôn ngữ đối chiếu**: Người dùng có thể hỏi bằng tiếng Việt về một tài liệu gốc viết bằng tiếng Anh, tiếng Nhật hoặc tiếng Pháp.
 
+---
+
+## 7. Tri Thức Hệ Thống Động & Hỗ Trợ Phân Hạng Pro / Ultra
+
+- **Phân quyền truy cập AI**: Cả hai vai trò `pro` (15 câu AI Copilot/ngày) và `ultra` (50 câu AI Copilot/ngày, tóm tắt theo chương và Deep RAG) đều được cấp quyền đầy đủ vào `/api/ai/chat` và `/api/ai/summarize`.
+- **Tóm tắt tri thức hệ thống (`Code/backend/app/services/system_knowledge.py`)**: Khi người dùng đặt câu hỏi về bảng giá, hạn mức gói Free/Pro/Ultra, định dạng xuất tệp, thanh toán VietQR hoặc hướng dẫn sử dụng PDF-Lingua, hệ thống tự động nạp bản tóm tắt cấu hình động từ `settings` vào ngữ cảnh LLM, đồng thời cung cấp bộ trả lời Offline FAQ Fallback chính xác ngay cả khi chưa cấu hình API key.
+
