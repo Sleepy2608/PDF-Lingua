@@ -5134,11 +5134,50 @@
                                 <strong class="checkout-savings-val" id="checkoutSavingsAmount">-118.000đ (Tiết kiệm
                                     25%)</strong>
                             </div>
+                            <div class="checkout-summary-row checkout-promo-discount-row" id="checkoutPromoDiscountRow"
+                                style="display: none;">
+                                <span class="checkout-summary-label">
+                                    <span data-i18n="checkout_promo_discount_label">Mã giảm giá</span>
+                                    <code class="checkout-promo-inline-code" id="checkoutPromoDiscountCode"></code>
+                                </span>
+                                <strong class="checkout-promo-discount-val" id="checkoutPromoDiscountAmount">-0đ</strong>
+                            </div>
+                            <!-- Promo Code Input & Applied Chip -->
+                            <div class="checkout-promo-section" id="checkoutPromoBox">
+                                <div class="checkout-promo-input-row" id="checkoutPromoInputRow">
+                                    <input type="text" class="checkout-promo-input" id="checkoutPromoInput"
+                                        maxlength="50" autocomplete="off" spellcheck="false"
+                                        placeholder="Nhập mã giảm giá..."
+                                        aria-label="Nhập mã giảm giá"
+                                        data-i18n-attr="placeholder:checkout_promo_placeholder,aria-label:checkout_promo_placeholder">
+                                    <button type="button" class="btn-checkout-promo-apply" id="btnApplyCheckoutPromo"
+                                        data-i18n="checkout_promo_btn_apply">Áp dụng</button>
+                                </div>
+                                <div class="checkout-promo-applied-bar" id="checkoutPromoAppliedBar"
+                                    style="display: none;">
+                                    <span class="checkout-promo-applied-chip">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="20 6 9 17 4 12"></polyline>
+                                        </svg>
+                                        <code id="checkoutPromoAppliedCode"></code>
+                                    </span>
+                                    <button type="button" class="btn-checkout-promo-remove"
+                                        id="btnRemoveCheckoutPromo" data-i18n="checkout_promo_btn_remove">Gỡ bỏ</button>
+                                </div>
+                                <div class="checkout-promo-feedback" id="checkoutPromoFeedback" role="status"
+                                    aria-live="polite" style="display: none;"></div>
+                            </div>
                             <div class="checkout-summary-divider"></div>
                             <div class="checkout-summary-total-row">
                                 <span class="checkout-total-label" data-i18n="checkout_total_label">Tổng thanh
                                     toán</span>
-                                <strong class="checkout-total-amount" id="checkoutTotalAmount">39.000 VNĐ</strong>
+                                <div class="checkout-total-price-group">
+                                    <span class="checkout-total-orig" id="checkoutOriginalTotalAmount"
+                                        style="display: none;"></span>
+                                    <strong class="checkout-total-amount" id="checkoutTotalAmount">39.000 VNĐ</strong>
+                                </div>
                             </div>
                         </div>
                     </div>
