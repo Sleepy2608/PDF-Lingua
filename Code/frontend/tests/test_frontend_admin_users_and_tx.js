@@ -383,7 +383,7 @@ test('Access Audit Logs: Renders badges, login/register pills, and filters by us
     ],
   });
 
-  assert.strictEqual(env.elements.adminUniqueIps24hBadge.textContent, 'IP duy nhất (24h): 3');
+  assert.strictEqual(env.elements.adminUniqueIps24hBadge.textContent, 'IP khác nhau (24h): 3');
   assert.strictEqual(env.elements.adminMultiIpUsersBadge.textContent, 'Cảnh báo đa IP: 1');
   assert.strictEqual(env.elements.adminTabMultiIpBadge.textContent, '1');
   assert.strictEqual(env.elements.adminTabMultiIpBadge.style.display, 'inline-flex');
@@ -545,7 +545,7 @@ test('i18n Live Switch: Changing VI -> EN updates Users, IP Logs, and VietQR tab
 
   assert(env.elements.adminUsersTableBody.innerHTML.includes('Not recorded'), 'Users table must re-render in English');
   assert(env.elements.adminUsersTableBody.innerHTML.includes('Edit Plan'), 'Role action button must switch to English');
-  assert.strictEqual(env.elements.adminUniqueIps24hBadge.textContent, 'Unique IPs (24h): 2');
+  assert.strictEqual(env.elements.adminUniqueIps24hBadge.textContent, 'Distinct IPs (24h): 2');
   assert(env.elements.adminAccessLogsTableBody.innerHTML.includes('Login'), 'Access logs pill must switch to English');
   assert.strictEqual(env.elements.adminTxRevenueBadge.textContent, 'Revenue: 49.000đ');
   assert.strictEqual(env.elements.adminTxPendingBadge.textContent, 'Pending: 1');
@@ -581,7 +581,10 @@ test('Traffic Graphs: Renders 14-day Total Visits & Distinct-IP Unique Visitors 
   });
 
   assert.strictEqual(env.elements.adminTrafficTotalCount.textContent, '19 Lượt truy cập');
-  assert.strictEqual(env.elements.adminTrafficUniqueCount.textContent, '4 IP duy nhất');
+  assert.strictEqual(env.elements.adminTrafficUniqueCount.textContent, '4 IP khác nhau');
+  assert.strictEqual(env.i18n.t('admin_traffic_unique_title'), 'Tổng số lượng khách truy cập');
+  assert.strictEqual(env.i18n.t('admin_traffic_unique_yaxis'), 'Số IP');
+  assert.strictEqual(env.i18n.t('admin_traffic_unique_series'), 'Khách');
 
   const totalSvg = env.elements.adminTrafficTotalSvg.innerHTML;
   const uniqueSvg = env.elements.adminTrafficUniqueSvg.innerHTML;
@@ -594,7 +597,7 @@ test('Traffic Graphs: Renders 14-day Total Visits & Distinct-IP Unique Visitors 
   (env.docListeners.languageChanged || []).forEach((fn) => fn({ type: 'languageChanged', detail: { lang: 'en' } }));
 
   assert.strictEqual(env.elements.adminTrafficTotalCount.textContent, '19 Visits');
-  assert.strictEqual(env.elements.adminTrafficUniqueCount.textContent, '4 Unique visitors');
+  assert.strictEqual(env.elements.adminTrafficUniqueCount.textContent, '4 Distinct IPs');
   assert(env.elements.adminTrafficUniqueSvg.innerHTML.includes('11/23'), 'English locale must switch date ticks to MM/DD');
 
   // Fallback aggregation when backend omits `traffic`
@@ -607,7 +610,7 @@ test('Traffic Graphs: Renders 14-day Total Visits & Distinct-IP Unique Visitors 
     ],
   });
   assert.strictEqual(env.elements.adminTrafficTotalCount.textContent, '3 Visits');
-  assert.strictEqual(env.elements.adminTrafficUniqueCount.textContent, '2 Unique visitors');
+  assert.strictEqual(env.elements.adminTrafficUniqueCount.textContent, '2 Distinct IPs');
 });
 
 test('Confirm Modal: Custom confirm button text for transaction approval and rejection', () => {
