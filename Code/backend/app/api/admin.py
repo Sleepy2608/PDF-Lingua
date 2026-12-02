@@ -13,7 +13,7 @@ Protected by: require_roles(UserRole.ADMIN)
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_db, require_roles
@@ -23,6 +23,11 @@ from app.schemas.admin import (
     AdminAccessLogListResponse,
     AdminFeedbackDetailResponse,
     AdminFeedbackListResponse,
+    AdminPromoCodeCreateRequest,
+    AdminPromoCodeDeleteResponse,
+    AdminPromoCodeItem,
+    AdminPromoCodeListResponse,
+    AdminPromoCodeUpdateRequest,
     AdminStatsResponse,
     AdminTransactionListResponse,
     AdminUserListItem,
@@ -351,5 +356,111 @@ async def update_feedback_status(
     return ApiResponse(
         data=updated,
         message=f"Đã cập nhật trạng thái phản hồi #{feedback_id} thành '{updated.status.value}'.",
+    )
+
+
+# ── Promo Code & Discount Campaign Management ──────────────────────
+
+@router.get("/promo-codes", response_model=ApiResponse[AdminPromoCodeListResponse])
+async def list_promo_codes(
+    page: int = Query(1, ge=1, description="Page number (1-based index)."),
+    limit: int = Query(10, ge=1, le=100, description="Items per page (1 to 100)."),
+    search: Optional[str] = Query(None, description="Search by promo code or description."),
+    status: Optional[str] = Query(
+        None,
+        description="Filter by lifecycle status: active | disabled | scheduled | expired | exhausted | all.",
+    ),
+    applicable_plan: Optional[str] = Query(
+        None,
+        description="Filter by plan scope: all | pro | ultra | pro_monthly | pro_yearly | ultra_monthly | ultra_yearly.",
+    ),
+    current_admin: User = Depends(require_roles(UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+):
+    """
+    Retrieve paginated promotional discount codes with lifecycle status counters
+    and search/status/plan filters.
+    """
+    logger.info(
+        f"[Admin] Admin {current_admin.email} querying promo codes "
+        f"(page={page}, limit={limit}, search={search}, status={status}, applicable_plan={applicable_plan})."
+    )
+    result = AdminService.list_promo_codes(
+        db=db,
+        page=page,
+        limit=limit,
+        search=search,
+        status=status,
+        applicable_plan=applicable_plan,
+    )
+    return ApiResponse(
+        data=result,
+        message=f"Lấy danh sách mã giảm giá thành công ({result.total_count} mã).",
+    )
+
+
+@router.post(
+    "/promo-codes",
+    response_model=ApiResponse[AdminPromoCodeItem],
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_promo_code(
+    body: AdminPromoCodeCreateRequest,
+    current_admin: User = Depends(require_roles(UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+):
+    """Create a new promotional discount code for Pro / Ultra subscriptions."""
+    logger.info(
+        f"[Admin] Admin {current_admin.email} creating promo code {body.code} "
+        f"(type={body.discount_type.value}, value={body.discount_value}, plan={body.applicable_plan.value})."
+    )
+    created = AdminService.create_promo_code(db=db, payload=body)
+    return ApiResponse(
+        data=created,
+        message=f"Đã tạo mã giảm giá '{created.code}' thành công.",
+    )
+
+
+@router.patch("/promo-codes/{promo_id}", response_model=ApiResponse[AdminPromoCodeItem])
+async def update_promo_code(
+    promo_id: int,
+    body: AdminPromoCodeUpdateRequest,
+    current_admin: User = Depends(require_roles(UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+):
+    """Update an existing promotional code's rules, schedule, limits, or active toggle."""
+    logger.info(
+        f"[Admin] Admin {current_admin.email} updating promo code ID {promo_id} "
+        f"(fields={sorted(body.model_fields_set)})."
+    )
+    updated = AdminService.update_promo_code(db=db, promo_id=promo_id, payload=body)
+    return ApiResponse(
+        data=updated,
+        message=f"Đã cập nhật mã giảm giá '{updated.code}' thành công.",
+    )
+
+
+@router.delete("/promo-codes/{promo_id}", response_model=ApiResponse[AdminPromoCodeDeleteResponse])
+async def delete_promo_code(
+    promo_id: int,
+    current_admin: User = Depends(require_roles(UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+):
+    """
+    Delete an unused promotional code, or soft-deactivate it when linked to existing
+    payment transactions to preserve billing audit integrity.
+    """
+    logger.info(f"[Admin] Admin {current_admin.email} deleting promo code ID {promo_id}.")
+    outcome = AdminService.delete_promo_code(db=db, promo_id=promo_id)
+    if outcome.action == "deactivated":
+        msg = (
+            f"Mã giảm giá '{outcome.code}' đã phát sinh giao dịch nên đã được chuyển sang "
+            f"trạng thái vô hiệu hóa để bảo toàn lịch sử đối soát."
+        )
+    else:
+        msg = f"Đã xóa vĩnh viễn mã giảm giá '{outcome.code}' thành công."
+    return ApiResponse(
+        data=outcome,
+        message=msg,
     )
 
