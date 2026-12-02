@@ -1141,6 +1141,7 @@
     const sideNavAdminUsers = document.getElementById('sideNavAdminUsers');
     const sideNavAdminAccessLogs = document.getElementById('sideNavAdminAccessLogs');
     const sideNavAdminTransactions = document.getElementById('sideNavAdminTransactions');
+    const sideNavAdminPromoCodes = document.getElementById('sideNavAdminPromoCodes');
     const sideNavAdminFeedbacks = document.getElementById('sideNavAdminFeedbacks');
 
     if (sideNavAdminChevron) {
@@ -1177,6 +1178,7 @@
       { el: sideNavAdminUsers, tab: 'users' },
       { el: sideNavAdminAccessLogs, tab: 'access-logs' },
       { el: sideNavAdminTransactions, tab: 'transactions' },
+      { el: sideNavAdminPromoCodes, tab: 'promo-codes' },
       { el: sideNavAdminFeedbacks, tab: 'feedbacks' },
     ].forEach(({ el, tab }) => {
       if (!el) return;
@@ -1311,16 +1313,18 @@
     const subUsers = document.getElementById('sideNavAdminUsers');
     const subAccessLogs = document.getElementById('sideNavAdminAccessLogs');
     const subTransactions = document.getElementById('sideNavAdminTransactions');
+    const subPromoCodes = document.getElementById('sideNavAdminPromoCodes');
     const subFeedbacks = document.getElementById('sideNavAdminFeedbacks');
     const map = {
       overview: subOverview,
       users: subUsers,
       'access-logs': subAccessLogs,
       transactions: subTransactions,
+      'promo-codes': subPromoCodes,
       feedbacks: subFeedbacks,
     };
 
-    [subOverview, subUsers, subAccessLogs, subTransactions, subFeedbacks].forEach((el) => {
+    [subOverview, subUsers, subAccessLogs, subTransactions, subPromoCodes, subFeedbacks].forEach((el) => {
       if (!el) return;
       if (el.classList) el.classList.remove('active');
       if (typeof el.removeAttribute === 'function') el.removeAttribute('aria-current');
@@ -1391,6 +1395,7 @@
       subTab === 'users' ||
       subTab === 'access-logs' ||
       subTab === 'transactions' ||
+      subTab === 'promo-codes' ||
       subTab === 'feedbacks'
     ) ? subTab : 'overview';
     const sideNavAdmin = document.getElementById('sideNavAdmin');
@@ -1423,11 +1428,13 @@
       const tabUsers = document.getElementById('adminTabUsers');
       const tabAccessLogs = document.getElementById('adminTabAccessLogs');
       const tabTransactions = document.getElementById('adminTabTransactions');
+      const tabPromoCodes = document.getElementById('adminTabPromoCodes');
       const tabFeedbacks = document.getElementById('adminTabFeedbacks');
       if (tabOverview) tabOverview.style.display = targetTab === 'overview' ? 'block' : 'none';
       if (tabUsers) tabUsers.style.display = targetTab === 'users' ? 'block' : 'none';
       if (tabAccessLogs) tabAccessLogs.style.display = targetTab === 'access-logs' ? 'block' : 'none';
       if (tabTransactions) tabTransactions.style.display = targetTab === 'transactions' ? 'block' : 'none';
+      if (tabPromoCodes) tabPromoCodes.style.display = targetTab === 'promo-codes' ? 'block' : 'none';
       if (tabFeedbacks) tabFeedbacks.style.display = targetTab === 'feedbacks' ? 'block' : 'none';
     }
 
@@ -4127,6 +4134,7 @@
           navKey === 'admin-users' ||
           navKey === 'admin-access-logs' ||
           navKey === 'admin-transactions' ||
+          navKey === 'admin-promo-codes' ||
           navKey === 'admin-feedbacks'
         ) {
           const user = getStoredUser();
@@ -4156,6 +4164,8 @@
               ? 'access-logs'
               : navKey === 'admin-transactions'
               ? 'transactions'
+              : navKey === 'admin-promo-codes'
+              ? 'promo-codes'
               : navKey === 'admin-feedbacks'
               ? 'feedbacks'
               : 'overview';

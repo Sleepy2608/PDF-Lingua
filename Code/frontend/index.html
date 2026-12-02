@@ -300,8 +300,16 @@
                                     <a href="#admin-transactions" class="sidebar-submenu-item"
                                         id="sideNavAdminTransactions" data-admin-tab="transactions" role="menuitem">
                                         <span class="submenu-dot" aria-hidden="true"></span>
-                                        <span class="submenu-item-text" data-i18n="admin_tab_transactions">Giao dịch</span>
+                                        <span class="submenu-item-text" data-i18n="admin_tab_transactions">Doanh thu &amp; Giao dịch</span>
                                         <span class="admin-tab-badge pending font-mono" id="adminTabPendingTxBadge" style="display: none;">0</span>
+                                    </a>
+                                </li>
+                                <li role="none">
+                                    <a href="#admin-promo-codes" class="sidebar-submenu-item"
+                                        id="sideNavAdminPromoCodes" data-admin-tab="promo-codes" role="menuitem">
+                                        <span class="submenu-dot" aria-hidden="true"></span>
+                                        <span class="submenu-item-text" data-i18n="admin_tab_promo_codes">Mã giảm giá</span>
+                                        <span class="admin-tab-badge promo font-mono" id="adminTabActivePromoBadge" style="display: none;">0</span>
                                     </a>
                                 </li>
                                 <li role="none">
@@ -3751,7 +3759,7 @@
                         </div>
                         </div> <!-- End #adminTabAccessLogs -->
 
-                        <!-- TAB 4: VietQR Transactions & Pro Approval -->
+                        <!-- TAB 4: Revenue & VietQR Transactions -->
                         <div class="admin-tab-panel" id="adminTabTransactions" role="tabpanel" style="display: none;">
                         <!-- 14-Day Revenue Chart Section -->
                         <section class="admin-traffic-section" id="adminTxRevenueSection" aria-labelledby="adminTxRevenueHeading">
@@ -3793,7 +3801,7 @@
                             </div>
                         </section>
 
-                        <!-- VietQR Transactions & Pro Approval Card -->
+                        <!-- Revenue & VietQR Transactions Card -->
                         <div class="admin-table-card admin-tx-card" id="adminTxCard">
                             <div class="admin-table-header">
                                 <div class="table-title-group">
@@ -3806,8 +3814,8 @@
                                         </svg>
                                     </div>
                                     <div>
-                                        <h3 class="table-title" data-i18n="admin_tx_title">Giao dịch & Duyệt nâng cấp Pro (VietQR)</h3>
-                                        <p class="table-subtitle" data-i18n="admin_tx_subtitle">Theo dõi doanh thu, đối soát mã chuyển khoản và kích hoạt gói Pro cho người dùng</p>
+                                        <h3 class="table-title" data-i18n="admin_tx_title">Quản lý Doanh thu &amp; Giao dịch (VietQR)</h3>
+                                        <p class="table-subtitle" data-i18n="admin_tx_subtitle">Theo dõi biểu đồ doanh thu, đối soát chuyển khoản VietQR và kích hoạt gói Pro / Ultra</p>
                                     </div>
                                 </div>
                                 <div class="admin-tx-summary-pills">
@@ -3863,7 +3871,7 @@
                                 </table>
                                 <div class="admin-table-empty" id="adminTxTableEmpty" style="display: none;">
                                     <h4 class="empty-title" data-i18n="admin_tx_empty_title">Chưa có giao dịch thanh toán nào</h4>
-                                    <p class="empty-text" data-i18n="admin_tx_empty_desc">Các giao dịch nâng cấp gói Pro qua VietQR sẽ hiển thị tại đây để bạn đối soát và duyệt.</p>
+                                    <p class="empty-text" data-i18n="admin_tx_empty_desc">Các giao dịch nâng cấp gói Pro / Ultra qua VietQR sẽ hiển thị tại đây để bạn đối soát và duyệt.</p>
                                 </div>
                             </div>
 
@@ -3894,7 +3902,133 @@
                         </div>
                         </div> <!-- End #adminTabTransactions -->
 
-                        <!-- TAB 5: User Feedbacks & Bug Reports Moderation -->
+                        <!-- TAB 5: Promo Codes & Discount Campaigns Management -->
+                        <div class="admin-tab-panel" id="adminTabPromoCodes" role="tabpanel" style="display: none;">
+                        <div class="admin-table-card admin-promo-card" id="adminPromoCard">
+                            <div class="admin-table-header">
+                                <div class="table-title-group">
+                                    <div class="table-icon-pill">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                            stroke-linejoin="round">
+                                            <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+                                            <line x1="7" y1="7" x2="7.01" y2="7"></line>
+                                        </svg>
+                                    </div>
+                                    <div>
+                                        <h3 class="table-title" data-i18n="admin_promo_title">Quản lý Mã giảm giá</h3>
+                                        <p class="table-subtitle" data-i18n="admin_promo_subtitle">Tạo chiến dịch khuyến mãi, cấu hình mức giảm, giới hạn lượt dùng và thời hạn áp dụng cho gói Pro / Ultra</p>
+                                    </div>
+                                </div>
+                                <div class="admin-tx-summary-pills" id="adminPromoSummaryPills">
+                                    <span class="tx-summary-pill revenue font-mono" id="adminPromoActiveBadge"
+                                        data-i18n="admin_promo_active_default">Hoạt động: 0</span>
+                                    <span class="tx-summary-pill pending font-mono" id="adminPromoInactiveBadge"
+                                        data-i18n="admin_promo_inactive_default">Tạm ngưng / Hết hạn: 0</span>
+                                    <span class="table-count-badge font-mono" id="adminPromoTotalBadge"
+                                        data-i18n="admin_promo_total_default">0 mã</span>
+                                    <button type="button" class="btn btn-gradient btn-promo-create" id="btnOpenCreatePromoModal">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                                        </svg>
+                                        <span data-i18n="admin_promo_btn_create">Tạo mã giảm giá</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Promo Codes Toolbar -->
+                            <div class="admin-toolbar">
+                                <div class="admin-search-wrap">
+                                    <svg class="search-icon-svg" width="15" height="15" viewBox="0 0 24 24" fill="none"
+                                        stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                        stroke-linejoin="round">
+                                        <circle cx="11" cy="11" r="8"></circle>
+                                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                                    </svg>
+                                    <input type="text" class="admin-search-input" id="adminPromoSearchInput"
+                                        placeholder="Tìm theo mã giảm giá hoặc mô tả chiến dịch..."
+                                        data-i18n-attr="placeholder:admin_promo_search_placeholder">
+                                </div>
+                                <div class="admin-filter-wrap">
+                                    <select class="admin-filter-select" id="adminPromoStatusFilter" aria-label="Lọc trạng thái mã giảm giá"
+                                        data-i18n-attr="aria-label:admin_promo_status_filter_aria">
+                                        <option value="all" data-i18n="admin_promo_filter_status_all">Tất cả trạng thái</option>
+                                        <option value="active" data-i18n="admin_promo_status_active">Đang hoạt động</option>
+                                        <option value="scheduled" data-i18n="admin_promo_status_scheduled">Sắp diễn ra</option>
+                                        <option value="disabled" data-i18n="admin_promo_status_disabled">Tạm ngưng</option>
+                                        <option value="expired" data-i18n="admin_promo_status_expired">Hết hạn</option>
+                                        <option value="exhausted" data-i18n="admin_promo_status_exhausted">Hết lượt</option>
+                                    </select>
+                                </div>
+                                <div class="admin-filter-wrap">
+                                    <select class="admin-filter-select" id="adminPromoPlanFilter" aria-label="Lọc theo gói áp dụng"
+                                        data-i18n-attr="aria-label:admin_promo_plan_filter_aria">
+                                        <option value="all" data-i18n="admin_promo_plan_all">Tất cả gói dịch vụ</option>
+                                        <option value="pro" data-i18n="admin_promo_plan_pro">Gói Pro (Tháng &amp; Năm)</option>
+                                        <option value="ultra" data-i18n="admin_promo_plan_ultra">Gói Ultra (Tháng &amp; Năm)</option>
+                                        <option value="pro_monthly" data-i18n="admin_tx_plan_monthly">Gói Pro Hàng Tháng</option>
+                                        <option value="pro_yearly" data-i18n="admin_tx_plan_yearly">Gói Pro Hàng Năm</option>
+                                        <option value="ultra_monthly" data-i18n="admin_tx_plan_ultra_monthly">Gói Ultra Hàng Tháng</option>
+                                        <option value="ultra_yearly" data-i18n="admin_tx_plan_ultra_yearly">Gói Ultra Hàng Năm</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Promo Codes Table -->
+                            <div class="admin-table-wrapper">
+                                <table class="admin-users-table" id="adminPromoTable">
+                                    <thead>
+                                        <tr>
+                                            <th data-i18n="admin_promo_th_code">Mã giảm giá</th>
+                                            <th data-i18n="admin_promo_th_discount">Mức giảm</th>
+                                            <th data-i18n="admin_promo_th_plan">Gói áp dụng</th>
+                                            <th data-i18n="admin_promo_th_usage">Lượt dùng</th>
+                                            <th data-i18n="admin_promo_th_schedule">Thời hạn</th>
+                                            <th data-i18n="admin_promo_th_status">Trạng thái</th>
+                                            <th class="text-right" data-i18n="admin_promo_th_actions">Thao tác</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="adminPromoTableBody">
+                                        <!-- Populated dynamically by admin.js -->
+                                    </tbody>
+                                </table>
+                                <div class="admin-table-empty" id="adminPromoTableEmpty" style="display: none;">
+                                    <h4 class="empty-title" id="adminPromoEmptyTitle" data-i18n="admin_promo_empty_title">Chưa có mã giảm giá nào</h4>
+                                    <p class="empty-text" id="adminPromoEmptyDesc" data-i18n="admin_promo_empty_desc">Bấm "Tạo mã giảm giá" để khởi tạo chiến dịch ưu đãi đầu tiên cho gói Pro / Ultra.</p>
+                                </div>
+                            </div>
+
+                            <!-- Promo Pagination Footer -->
+                            <div class="admin-pagination-footer" id="adminPromoPagination">
+                                <div class="pagination-info font-mono" id="adminPromoPaginationInfo"
+                                    data-i18n="admin_page_default">Trang 1 / 1</div>
+                                <div class="pagination-controls">
+                                    <button type="button" class="btn btn-admin-pager" id="btnAdminPromoPrevPage" disabled>
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                                            stroke-linejoin="round">
+                                            <polyline points="15 18 9 12 15 6"></polyline>
+                                        </svg>
+                                        <span data-i18n="admin_btn_prev">Trước</span>
+                                    </button>
+                                    <span class="pagination-current-page font-mono" id="adminPromoCurrentPageBadge">1</span>
+                                    <button type="button" class="btn btn-admin-pager" id="btnAdminPromoNextPage" disabled>
+                                        <span data-i18n="admin_btn_next">Sau</span>
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                                            stroke-linejoin="round">
+                                            <polyline points="9 18 15 12 9 6"></polyline>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        </div> <!-- End #adminTabPromoCodes -->
+
+                        <!-- TAB 6: User Feedbacks & Bug Reports Moderation -->
                         <div class="admin-tab-panel" id="adminTabFeedbacks" role="tabpanel" style="display: none;">
                         <div class="admin-table-card admin-fb-card" id="adminFbCard">
                             <div class="admin-table-header">
@@ -4240,6 +4374,124 @@
                             data-i18n="common_close">Đóng</button>
                         <button type="button" class="btn btn-gradient" id="btnSaveAdminFbStatus">
                             <span data-i18n="admin_fb_btn_save">Lưu cập nhật</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Admin Promo Code Create / Edit Modal -->
+            <div class="modal-overlay" id="adminPromoCodeModal" style="display: none;" role="dialog"
+                aria-modal="true" aria-labelledby="adminPromoModalTitle">
+                <div class="admin-fb-modal-card admin-promo-modal-card">
+                    <div class="admin-fb-modal-header">
+                        <div class="admin-fb-modal-title-group">
+                            <h3 class="admin-fb-modal-title" id="adminPromoModalTitle"
+                                data-i18n="admin_promo_modal_create_title">Tạo mã giảm giá mới</h3>
+                            <span class="tx-code-chip font-mono" id="adminPromoModalCodeBadge"
+                                style="display: none;"></span>
+                        </div>
+                        <button type="button" class="admin-fb-modal-close" id="btnCloseAdminPromoModal"
+                            aria-label="Đóng" data-i18n-attr="aria-label:common_close">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="18" y1="6" x2="6" y2="18"></line>
+                                <line x1="6" y1="6" x2="18" y2="18"></line>
+                            </svg>
+                        </button>
+                    </div>
+
+                    <div class="admin-fb-modal-body">
+                        <form id="adminPromoForm" class="promo-form" novalidate>
+                            <div class="promo-form-grid">
+                                <div class="promo-form-field">
+                                    <label for="promoFormCode" class="promo-form-label"
+                                        data-i18n="admin_promo_form_code">Mã giảm giá *</label>
+                                    <input type="text" id="promoFormCode" class="promo-form-input font-mono"
+                                        maxlength="50" required autocomplete="off" spellcheck="false"
+                                        placeholder="VD: SALE25"
+                                        data-i18n-attr="placeholder:admin_promo_form_code_ph">
+                                </div>
+                                <div class="promo-form-field">
+                                    <label for="promoFormApplicablePlan" class="promo-form-label"
+                                        data-i18n="admin_promo_form_plan">Gói áp dụng</label>
+                                    <select id="promoFormApplicablePlan" class="promo-form-input">
+                                        <option value="all" data-i18n="admin_promo_plan_all">Tất cả gói dịch vụ</option>
+                                        <option value="pro" data-i18n="admin_promo_plan_pro">Gói Pro (Tháng &amp; Năm)</option>
+                                        <option value="ultra" data-i18n="admin_promo_plan_ultra">Gói Ultra (Tháng &amp; Năm)</option>
+                                        <option value="pro_monthly" data-i18n="admin_tx_plan_monthly">Gói Pro Hàng Tháng</option>
+                                        <option value="pro_yearly" data-i18n="admin_tx_plan_yearly">Gói Pro Hàng Năm</option>
+                                        <option value="ultra_monthly" data-i18n="admin_tx_plan_ultra_monthly">Gói Ultra Hàng Tháng</option>
+                                        <option value="ultra_yearly" data-i18n="admin_tx_plan_ultra_yearly">Gói Ultra Hàng Năm</option>
+                                    </select>
+                                </div>
+                                <div class="promo-form-field">
+                                    <label for="promoFormDiscountType" class="promo-form-label"
+                                        data-i18n="admin_promo_form_type">Loại giảm giá</label>
+                                    <select id="promoFormDiscountType" class="promo-form-input">
+                                        <option value="percent" data-i18n="admin_promo_type_percent">Phần trăm (%)</option>
+                                        <option value="fixed_vnd" data-i18n="admin_promo_type_fixed">Số tiền cố định (VNĐ)</option>
+                                    </select>
+                                </div>
+                                <div class="promo-form-field">
+                                    <label for="promoFormDiscountValue" class="promo-form-label"
+                                        data-i18n="admin_promo_form_value">Giá trị giảm *</label>
+                                    <input type="number" id="promoFormDiscountValue" class="promo-form-input font-mono"
+                                        min="1" step="1" required placeholder="20">
+                                </div>
+                                <div class="promo-form-field" id="promoFormMaxDiscountWrap">
+                                    <label for="promoFormMaxDiscount" class="promo-form-label"
+                                        data-i18n="admin_promo_form_max_discount">Giảm tối đa (VNĐ)</label>
+                                    <input type="number" id="promoFormMaxDiscount" class="promo-form-input font-mono"
+                                        min="1000" step="1000" placeholder="Không giới hạn"
+                                        data-i18n-attr="placeholder:admin_promo_form_unlimited_ph">
+                                </div>
+                                <div class="promo-form-field">
+                                    <label for="promoFormMaxUses" class="promo-form-label"
+                                        data-i18n="admin_promo_form_max_uses">Tổng lượt dùng tối đa</label>
+                                    <input type="number" id="promoFormMaxUses" class="promo-form-input font-mono"
+                                        min="1" step="1" placeholder="Không giới hạn"
+                                        data-i18n-attr="placeholder:admin_promo_form_unlimited_ph">
+                                </div>
+                                <div class="promo-form-field">
+                                    <label for="promoFormPerUserLimit" class="promo-form-label"
+                                        data-i18n="admin_promo_form_per_user">Giới hạn mỗi tài khoản</label>
+                                    <input type="number" id="promoFormPerUserLimit" class="promo-form-input font-mono"
+                                        min="1" max="100" step="1" value="1">
+                                </div>
+                                <div class="promo-form-field">
+                                    <label for="promoFormStartsAt" class="promo-form-label"
+                                        data-i18n="admin_promo_form_starts_at">Bắt đầu từ (tùy chọn)</label>
+                                    <input type="datetime-local" id="promoFormStartsAt" class="promo-form-input font-mono">
+                                </div>
+                                <div class="promo-form-field">
+                                    <label for="promoFormExpiresAt" class="promo-form-label"
+                                        data-i18n="admin_promo_form_expires_at">Hết hạn lúc (tùy chọn)</label>
+                                    <input type="datetime-local" id="promoFormExpiresAt" class="promo-form-input font-mono">
+                                </div>
+                                <div class="promo-form-field promo-form-field-full">
+                                    <label for="promoFormDescription" class="promo-form-label"
+                                        data-i18n="admin_promo_form_desc">Mô tả chiến dịch</label>
+                                    <input type="text" id="promoFormDescription" class="promo-form-input"
+                                        maxlength="255" placeholder="VD: Ưu đãi khai giảng giảm 25% cho sinh viên"
+                                        data-i18n-attr="placeholder:admin_promo_form_desc_ph">
+                                </div>
+                                <div class="promo-form-field promo-form-field-full promo-form-checkbox-row">
+                                    <label class="promo-checkbox-label">
+                                        <input type="checkbox" id="promoFormIsActive" checked>
+                                        <span data-i18n="admin_promo_form_is_active">Kích hoạt mã giảm giá ngay sau khi lưu</span>
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="form-alert alert-error" id="promoFormModalAlert" role="alert"
+                                style="display: none; margin-top: 0.75rem;"></div>
+                        </form>
+                    </div>
+
+                    <div class="admin-fb-modal-footer">
+                        <button type="button" class="btn btn-secondary" id="btnCancelAdminPromoModal"
+                            data-i18n="common_cancel">Hủy bỏ</button>
+                        <button type="button" class="btn btn-gradient" id="btnSaveAdminPromo">
+                            <span id="btnSaveAdminPromoText" data-i18n="admin_promo_btn_save">Lưu mã giảm giá</span>
                         </button>
                     </div>
                 </div>
@@ -5134,11 +5386,50 @@
                                 <strong class="checkout-savings-val" id="checkoutSavingsAmount">-118.000đ (Tiết kiệm
                                     25%)</strong>
                             </div>
+                            <div class="checkout-summary-row checkout-promo-discount-row" id="checkoutPromoDiscountRow"
+                                style="display: none;">
+                                <span class="checkout-summary-label">
+                                    <span data-i18n="checkout_promo_discount_label">Mã giảm giá</span>
+                                    <code class="checkout-promo-inline-code" id="checkoutPromoDiscountCode"></code>
+                                </span>
+                                <strong class="checkout-promo-discount-val" id="checkoutPromoDiscountAmount">-0đ</strong>
+                            </div>
+                            <!-- Promo Code Input & Applied Chip -->
+                            <div class="checkout-promo-section" id="checkoutPromoBox">
+                                <div class="checkout-promo-input-row" id="checkoutPromoInputRow">
+                                    <input type="text" class="checkout-promo-input" id="checkoutPromoInput"
+                                        maxlength="50" autocomplete="off" spellcheck="false"
+                                        placeholder="Nhập mã giảm giá..."
+                                        aria-label="Nhập mã giảm giá"
+                                        data-i18n-attr="placeholder:checkout_promo_placeholder,aria-label:checkout_promo_placeholder">
+                                    <button type="button" class="btn-checkout-promo-apply" id="btnApplyCheckoutPromo"
+                                        data-i18n="checkout_promo_btn_apply">Áp dụng</button>
+                                </div>
+                                <div class="checkout-promo-applied-bar" id="checkoutPromoAppliedBar"
+                                    style="display: none;">
+                                    <span class="checkout-promo-applied-chip">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="20 6 9 17 4 12"></polyline>
+                                        </svg>
+                                        <code id="checkoutPromoAppliedCode"></code>
+                                    </span>
+                                    <button type="button" class="btn-checkout-promo-remove"
+                                        id="btnRemoveCheckoutPromo" data-i18n="checkout_promo_btn_remove">Gỡ bỏ</button>
+                                </div>
+                                <div class="checkout-promo-feedback" id="checkoutPromoFeedback" role="status"
+                                    aria-live="polite" style="display: none;"></div>
+                            </div>
                             <div class="checkout-summary-divider"></div>
                             <div class="checkout-summary-total-row">
                                 <span class="checkout-total-label" data-i18n="checkout_total_label">Tổng thanh
                                     toán</span>
-                                <strong class="checkout-total-amount" id="checkoutTotalAmount">39.000 VNĐ</strong>
+                                <div class="checkout-total-price-group">
+                                    <span class="checkout-total-orig" id="checkoutOriginalTotalAmount"
+                                        style="display: none;"></span>
+                                    <strong class="checkout-total-amount" id="checkoutTotalAmount">39.000 VNĐ</strong>
+                                </div>
                             </div>
                         </div>
                     </div>

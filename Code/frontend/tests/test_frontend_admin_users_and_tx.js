@@ -577,6 +577,20 @@ test('i18n Live Switch: Changing VI -> EN updates Users, IP Logs, and VietQR tab
   assert(env.elements.adminTxTableBody.innerHTML.includes('Pro Yearly Plan'), 'VietQR plan name must localize to English');
   assert(env.elements.adminTxTableBody.innerHTML.includes('Complete'), 'VietQR complete button must localize to English');
   assert(env.elements.adminTxTableBody.innerHTML.includes('Processed'), 'VietQR completed transaction status must localize to Processed');
+
+  // Verify Revenue & Billing renamed labels in EN & VI and HTML fallback
+  assert.strictEqual(env.i18n.t('admin_tab_transactions'), 'Revenue & Billing');
+  assert.strictEqual(env.i18n.t('admin_tx_title'), 'Revenue & VietQR Transactions');
+  assert(env.i18n.t('admin_tx_subtitle').includes('Pro / Ultra'), 'EN subtitle must cover Pro / Ultra');
+  assert(env.i18n.t('admin_tx_empty_desc').includes('Pro / Ultra'), 'EN empty state must cover Pro / Ultra');
+
+  env.i18n.setLanguage('vi');
+  assert.strictEqual(env.i18n.t('admin_tab_transactions'), 'Doanh thu & Giao dịch');
+  assert.strictEqual(env.i18n.t('admin_tx_title'), 'Quản lý Doanh thu & Giao dịch (VietQR)');
+  assert(env.i18n.t('admin_tx_subtitle').includes('Pro / Ultra'), 'VI subtitle must cover Pro / Ultra');
+  assert(env.i18n.t('admin_tx_empty_desc').includes('Pro / Ultra'), 'VI empty state must cover Pro / Ultra');
+  assert(htmlSource.includes('data-i18n="admin_tab_transactions">Doanh thu &amp; Giao dịch</span>'), 'HTML sidebar fallback must use Doanh thu & Giao dịch');
+  assert(htmlSource.includes('data-i18n="admin_tx_title">Quản lý Doanh thu &amp; Giao dịch (VietQR)</h3>'), 'HTML title fallback must use Quản lý Doanh thu & Giao dịch (VietQR)');
 });
 
 test('Traffic Graphs: Renders 14-day Total Visits & Distinct-IP Unique Visitors SVG series and i18n labels', () => {

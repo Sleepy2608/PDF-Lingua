@@ -17,6 +17,11 @@ from app.models.processing_history import (  # noqa: F401
     ProcessingHistory,
     ProcessingStatus,
 )
+from app.models.promo_code import (  # noqa: F401
+    PromoCode,
+    PromoDiscountType,
+    PromoPlanScope,
+)
 from app.models.subscription import (  # noqa: F401
     PaymentTransaction,
     PricingPlan,
@@ -39,6 +44,9 @@ __all__ = [
     "PricingPlan",
     "Subscription",
     "PaymentTransaction",
+    "PromoCode",
+    "PromoDiscountType",
+    "PromoPlanScope",
     "seed_pricing_plans",
     "seed_default_admin",
 ]

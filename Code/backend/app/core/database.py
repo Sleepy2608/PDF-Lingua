@@ -81,6 +81,25 @@ def _migrate_db_schema(bind_engine=None) -> None:
         except Exception as e:
             logger.warning(f"[DB Migration] Bỏ qua chuẩn hóa role tự động: {e}")
 
+    if "payment_transactions" in existing_tables:
+        tx_columns = [col["name"] for col in inspector.get_columns("payment_transactions")]
+        tx_additions = [
+            ("promo_code_id", "INTEGER DEFAULT NULL"),
+            ("promo_code_snapshot", "VARCHAR(50) DEFAULT NULL"),
+            ("original_amount_vnd", "INTEGER DEFAULT NULL"),
+            ("discount_amount_vnd", "INTEGER NOT NULL DEFAULT 0"),
+        ]
+        missing_tx_cols = [(col, ddl) for col, ddl in tx_additions if col not in tx_columns]
+        if missing_tx_cols:
+            logger.info(
+                "[DB Migration] Bổ sung các cột mã giảm giá vào bảng payment_transactions: "
+                + ", ".join(col for col, _ in missing_tx_cols)
+            )
+            with target.begin() as conn:
+                for col, ddl in missing_tx_cols:
+                    conn.execute(text(f"ALTER TABLE payment_transactions ADD COLUMN {col} {ddl}"))
+            logger.info("[DB Migration] Đã bổ sung các cột mã giảm giá vào payment_transactions thành công.")
+
 
 def init_db() -> None:
     """

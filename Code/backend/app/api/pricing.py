@@ -35,6 +35,8 @@ from app.schemas.pricing import (
     MySubscriptionResponse,
     PaymentWebhookRequest,
     PricingCatalogResponse,
+    PromoCodeValidateRequest,
+    PromoCodeValidateResponse,
     SubscribeRequest,
     SubscribeResponse,
     SubscriptionDetailSchema,
@@ -80,6 +82,35 @@ async def get_my_subscription(
 
 
 @router.post(
+    "/promo-codes/validate",
+    response_model=ApiResponse[PromoCodeValidateResponse],
+)
+async def validate_promo_code(
+    body: PromoCodeValidateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Validate a promotional discount code against the selected pricing plan and
+    return the server-calculated price breakdown before generating VietQR.
+    """
+    logger.info(
+        f"[Pricing] User {current_user.email} validating promo_code={body.promo_code!r} "
+        f"for plan={body.plan_code}."
+    )
+    breakdown = SubscriptionService.validate_promo_code(
+        db=db,
+        user=current_user,
+        plan_code=body.plan_code,
+        promo_code=body.promo_code,
+    )
+    return ApiResponse(
+        data=breakdown,
+        message=f"Áp dụng mã giảm giá '{breakdown.promo_code}' thành công.",
+    )
+
+
+@router.post(
     "/subscribe",
     response_model=ApiResponse[SubscribeResponse],
     status_code=status.HTTP_201_CREATED,
@@ -90,22 +121,23 @@ async def subscribe_to_plan(
     db: Session = Depends(get_db),
 ):
     """
-    Initiate a subscription upgrade order for `pro_monthly` (39,000 VND) or `pro_yearly` (350,000 VND)
+    Initiate a subscription upgrade order for Pro / Ultra plans (with optional promo code)
     and generate a dynamic Napas247 VietQR payment payload.
     """
     logger.info(
         f"[Pricing] User {current_user.email} initiating subscription for plan={body.plan_code} "
-        f"via method={body.payment_method}."
+        f"via method={body.payment_method} promo={body.promo_code!r}."
     )
     checkout = SubscriptionService.create_subscription_transaction(
         db=db,
         user=current_user,
         plan_code=body.plan_code,
         payment_method=body.payment_method,
+        promo_code=body.promo_code,
     )
     return ApiResponse(
         data=checkout,
-        message="Khởi tạo đơn hàng nâng cấp gói Pro và mã VietQR thành công.",
+        message=f"Khởi tạo đơn hàng nâng cấp {checkout.plan_name} và mã VietQR thành công.",
     )
 
 
@@ -169,7 +201,7 @@ async def simulate_transaction_payment(
     )
     return ApiResponse(
         data=result,
-        message="Xác nhận thanh toán nâng cấp gói Pro thành công.",
+        message=f"Xác nhận thanh toán nâng cấp {result.plan_name} thành công.",
     )
 
 
@@ -234,7 +266,7 @@ async def cancel_my_subscription(
     cancelled_sub = SubscriptionService.cancel_subscription(db=db, user=current_user)
     return ApiResponse(
         data=cancelled_sub,
-        message="Đã hủy gia hạn tự động gói dịch vụ Pro thành công.",
+        message=f"Đã hủy gia hạn tự động {cancelled_sub.plan_name} thành công.",
     )
 
 

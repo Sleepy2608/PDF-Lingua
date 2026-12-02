@@ -3825,6 +3825,41 @@ body.dark-mode #registerModal .modal-footer-text a {
   white-space: nowrap;
 }
 
+.tx-amount-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  align-items: flex-start;
+}
+
+.tx-promo-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: nowrap;
+}
+
+.tx-promo-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.42rem;
+  border-radius: 5px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background: #ECFDF5;
+  color: #065F46;
+  border: 1px solid #A7F3D0;
+  white-space: nowrap;
+}
+
+.tx-amount-orig {
+  font-size: 0.72rem;
+  color: #94A3B8;
+  text-decoration: line-through;
+  white-space: nowrap;
+}
+
 .tx-status-pill {
   display: inline-flex;
   align-items: center;
@@ -3886,6 +3921,169 @@ body.dark-mode #registerModal .modal-footer-text a {
 .btn-tx-approve:hover {
   background: #047857;
   transform: translateY(-1px);
+}
+
+/* ==========================================================================
+   Admin Promo Codes & Discount Campaigns Management Panel & Modal
+   ========================================================================== */
+.admin-promo-card {
+  margin-top: 1.5rem;
+}
+
+.admin-tab-badge.promo {
+  background: #ECFDF5;
+  color: #047857;
+  border: 1px solid #A7F3D0;
+}
+
+.btn-promo-create {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 34px;
+  padding: 0 0.9rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border-radius: 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.promo-code-cell,
+.promo-discount-cell,
+.promo-usage-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  align-items: flex-start;
+}
+
+.promo-code-desc {
+  font-size: 0.74rem;
+  color: #64748B;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.promo-sub-meta {
+  font-size: 0.72rem;
+  color: #64748B;
+  white-space: nowrap;
+}
+
+.promo-schedule-cell {
+  font-size: 0.74rem;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.promo-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  padding: 0.24rem 0.62rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.promo-status-pill.active {
+  background: #ECFDF5;
+  color: #047857;
+  border: 1px solid #A7F3D0;
+}
+
+.promo-status-pill.scheduled {
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border: 1px solid #BFDBFE;
+}
+
+.promo-status-pill.disabled {
+  background: #F1F5F9;
+  color: #475569;
+  border: 1px solid #CBD5E1;
+}
+
+.promo-status-pill.expired,
+.promo-status-pill.exhausted {
+  background: #FEF2F2;
+  color: #B91C1C;
+  border: 1px solid #FECACA;
+}
+
+.admin-promo-modal-card {
+  max-width: 680px;
+}
+
+.promo-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem 1rem;
+}
+
+.promo-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.promo-form-field-full {
+  grid-column: 1 / -1;
+}
+
+.promo-form-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.promo-form-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 0.75rem;
+  border-radius: 8px;
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #0F172A;
+  font-size: 0.84rem;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.promo-form-input:focus {
+  border-color: #DC2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+}
+
+.promo-form-input:disabled {
+  background: #F1F5F9;
+  color: #64748B;
+  cursor: not-allowed;
+}
+
+.promo-form-checkbox-row {
+  padding-top: 0.25rem;
+}
+
+.promo-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.83rem;
+  font-weight: 500;
+  color: #334155;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .promo-form-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ==========================================================================
@@ -6939,10 +7137,57 @@ body.dark-mode #registerModal .modal-footer-text a {
 }
 
 [data-theme="dark"] .admin-search-input,
-[data-theme="dark"] .admin-fb-notes-input {
+[data-theme="dark"] .admin-fb-notes-input,
+[data-theme="dark"] .promo-form-input {
   background-color: #0f172a;
   border-color: #334155;
   color: #f8fafc;
+}
+
+[data-theme="dark"] .promo-form-input:disabled {
+  background-color: #1e293b;
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .promo-form-label,
+[data-theme="dark"] .promo-checkbox-label {
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .promo-code-desc,
+[data-theme="dark"] .promo-sub-meta {
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .tx-amount-mono {
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .tx-promo-chip,
+[data-theme="dark"] .admin-tab-badge.promo,
+[data-theme="dark"] .promo-status-pill.active {
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+[data-theme="dark"] .promo-status-pill.scheduled {
+  background: rgba(59, 130, 246, 0.16);
+  color: #93c5fd;
+  border-color: rgba(96, 165, 250, 0.35);
+}
+
+[data-theme="dark"] .promo-status-pill.disabled {
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+  border-color: #475569;
+}
+
+[data-theme="dark"] .promo-status-pill.expired,
+[data-theme="dark"] .promo-status-pill.exhausted {
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.35);
 }
 
 [data-theme="dark"] .admin-users-table th {

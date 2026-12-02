@@ -49,8 +49,19 @@
   let lastUsersItems = null;
   let lastAccessLogsData = null;
   let lastTransactionsData = null;
+  let lastPromoCodesData = null;
   let lastFeedbacksData = null;
   let lastFeedbackDetailData = null;
+
+  // Promo codes table & modal state
+  let promoPage = 1;
+  let promoTotalPages = 1;
+  let promoSearch = '';
+  let promoStatusFilter = 'all';
+  let promoPlanFilter = 'all';
+  let promoSearchDebounceTimer = null;
+  let editingPromoId = null;
+  let isSavingPromo = false;
 
   // Feedback moderation table & detail modal state
   let fbPage = 1;
@@ -873,7 +884,7 @@
 
   // ── Master Loader ───────────────────────────────────────────────────────────
   function switchAdminTab(tabName) {
-    const validTabs = ['overview', 'users', 'access-logs', 'transactions', 'feedbacks'];
+    const validTabs = ['overview', 'users', 'access-logs', 'transactions', 'promo-codes', 'feedbacks'];
     const targetTab = validTabs.includes(tabName) ? tabName : 'overview';
     activeAdminTab = targetTab;
 
@@ -882,6 +893,7 @@
       users: document.getElementById('adminTabUsers'),
       'access-logs': document.getElementById('adminTabAccessLogs'),
       transactions: document.getElementById('adminTabTransactions'),
+      'promo-codes': document.getElementById('adminTabPromoCodes'),
       feedbacks: document.getElementById('adminTabFeedbacks'),
     };
     const btnMap = {
@@ -889,6 +901,7 @@
       users: document.getElementById('sideNavAdminUsers'),
       'access-logs': document.getElementById('sideNavAdminAccessLogs'),
       transactions: document.getElementById('sideNavAdminTransactions'),
+      'promo-codes': document.getElementById('sideNavAdminPromoCodes'),
       feedbacks: document.getElementById('sideNavAdminFeedbacks'),
     };
 
@@ -917,6 +930,7 @@
     fetchAdminUsers(1);
     fetchAdminAccessLogs(1);
     fetchAdminTransactions(1);
+    fetchAdminPromoCodes(1);
     fetchAdminFeedbacks(1);
   }
 
@@ -1551,13 +1565,22 @@
         `;
       }
 
+      const safePromoCode = tx.promo_code ? escapeHtml(tx.promo_code) : '';
+      const hasPromoDiscount = Boolean(safePromoCode);
+      const origAmtText = tx.original_amount_display && Number(tx.discount_amount_vnd || 0) > 0
+        ? `<span class="tx-amount-orig font-mono">${escapeHtml(tx.original_amount_display)}</span>`
+        : '';
+      const amountCellHtml = hasPromoDiscount
+        ? `<div class="tx-amount-cell"><span class="tx-amount-mono">${escapeHtml(tx.amount_display || '')}</span><div class="tx-promo-meta"><span class="tx-promo-chip font-mono">${safePromoCode}</span>${origAmtText}</div></div>`
+        : `<span class="tx-amount-mono">${escapeHtml(tx.amount_display || '')}</span>`;
+
       tr.innerHTML = `
         <td><span class="tx-code-chip font-mono">${safeCode}</span></td>
         <td>
           <div class="user-cell-email">${safeEmail}</div>
         </td>
         <td><span class="${planPillClasses}">${safePlan}</span></td>
-        <td><span class="tx-amount-mono">${escapeHtml(tx.amount_display || '')}</span></td>
+        <td>${amountCellHtml}</td>
         <td><span class="tx-status-pill ${st.cls}"><span class="tx-status-dot"></span>${st.label}</span></td>
         <td><span class="date-mono">${dateStr}</span></td>
         <td class="text-right">${actionsHtml}</td>
@@ -1611,6 +1634,568 @@
       }
     } catch (err) {
       notifyUser(t('admin_tx_reject_conn_error', 'Lỗi kết nối máy chủ khi từ chối giao dịch.'), 'error');
+    }
+  }
+
+  // ── API Fetch & Actions: Promo Codes & Discount Campaigns ──────────────────
+  function formatPromoVnd(amount) {
+    const num = Number(amount) || 0;
+    return `${num.toLocaleString('vi-VN').replace(/,/g, '.')}đ`;
+  }
+
+  function toDateTimeLocalValue(isoStr) {
+    if (!isoStr) return '';
+    try {
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return '';
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    } catch (_e) {
+      return '';
+    }
+  }
+
+  function fromDateTimeLocalValue(localVal) {
+    const trimmed = String(localVal || '').trim();
+    if (!trimmed) return null;
+    const d = new Date(trimmed);
+    if (isNaN(d.getTime())) return null;
+    return d.toISOString();
+  }
+
+  function getPromoPlanLabel(scope) {
+    const key = String(scope || 'all').toLowerCase();
+    const map = {
+      all: t('admin_promo_plan_all', 'Tất cả gói dịch vụ'),
+      pro: t('admin_promo_plan_pro', 'Gói Pro (Tháng & Năm)'),
+      ultra: t('admin_promo_plan_ultra', 'Gói Ultra (Tháng & Năm)'),
+      pro_monthly: t('admin_tx_plan_monthly', 'Gói Pro Hàng Tháng'),
+      pro_yearly: t('admin_tx_plan_yearly', 'Gói Pro Hàng Năm'),
+      ultra_monthly: t('admin_tx_plan_ultra_monthly', 'Gói Ultra Hàng Tháng'),
+      ultra_yearly: t('admin_tx_plan_ultra_yearly', 'Gói Ultra Hàng Năm'),
+    };
+    return map[key] || scope || map.all;
+  }
+
+  function getPromoStatusMeta(effectiveStatus) {
+    const key = String(effectiveStatus || 'active').toLowerCase();
+    const map = {
+      active: { label: t('admin_promo_status_active', 'Đang hoạt động'), cls: 'active' },
+      scheduled: { label: t('admin_promo_status_scheduled', 'Sắp diễn ra'), cls: 'scheduled' },
+      disabled: { label: t('admin_promo_status_disabled', 'Tạm ngưng'), cls: 'disabled' },
+      expired: { label: t('admin_promo_status_expired', 'Hết hạn'), cls: 'expired' },
+      exhausted: { label: t('admin_promo_status_exhausted', 'Hết lượt'), cls: 'exhausted' },
+    };
+    return map[key] || { label: key, cls: 'disabled' };
+  }
+
+  function setPromoModalAlert(message) {
+    const alertEl = document.getElementById('promoFormModalAlert');
+    if (!alertEl) return;
+    if (!message) {
+      alertEl.textContent = '';
+      alertEl.style.display = 'none';
+      return;
+    }
+    alertEl.textContent = message;
+    alertEl.style.display = 'block';
+  }
+
+  function syncPromoMaxDiscountVisibility() {
+    const typeEl = document.getElementById('promoFormDiscountType');
+    const wrapEl = document.getElementById('promoFormMaxDiscountWrap');
+    const valEl = document.getElementById('promoFormDiscountValue');
+    const isPercent = !typeEl || typeEl.value === 'percent';
+    if (wrapEl) {
+      wrapEl.style.display = isPercent ? '' : 'none';
+    }
+    if (valEl) {
+      valEl.placeholder = isPercent ? '20' : '20000';
+      valEl.min = isPercent ? '1' : '1000';
+      if (isPercent) {
+        valEl.max = '100';
+      } else if (typeof valEl.removeAttribute === 'function') {
+        valEl.removeAttribute('max');
+      }
+    }
+  }
+
+  function renderAdminPromoLoading() {
+    const tbody = document.getElementById('adminPromoTableBody');
+    const tableEl = document.getElementById('adminPromoTable');
+    const emptyEl = document.getElementById('adminPromoTableEmpty');
+    if (!tbody) return;
+    if (tableEl) tableEl.style.display = 'table';
+    if (emptyEl) emptyEl.style.display = 'none';
+    const loadingText = escapeHtml(t('admin_promo_loading', 'Đang tải danh sách mã giảm giá...'));
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center date-mono">${loadingText}</td></tr>`;
+  }
+
+  function renderAdminPromoLoadError(errorMsg) {
+    const tbody = document.getElementById('adminPromoTableBody');
+    const tableEl = document.getElementById('adminPromoTable');
+    const emptyEl = document.getElementById('adminPromoTableEmpty');
+    const emptyTitle = document.getElementById('adminPromoEmptyTitle');
+    const emptyDesc = document.getElementById('adminPromoEmptyDesc');
+    if (tbody) tbody.innerHTML = '';
+    if (tableEl) tableEl.style.display = 'none';
+    if (emptyEl) emptyEl.style.display = 'block';
+    if (emptyTitle) {
+      emptyTitle.textContent = t('admin_promo_load_error_title', 'Không thể tải danh sách mã giảm giá');
+    }
+    if (emptyDesc) {
+      emptyDesc.textContent = errorMsg || t(
+        'admin_promo_load_error_desc',
+        'Đã xảy ra lỗi kết nối khi tải dữ liệu mã giảm giá. Vui lòng thử lại.'
+      );
+    }
+  }
+
+  async function fetchAdminPromoCodes(page = 1) {
+    const token = getStoredToken();
+    if (!token) return;
+
+    promoPage = Math.max(1, page || 1);
+    const params = new URLSearchParams({
+      page: String(promoPage),
+      limit: String(currentLimit),
+    });
+    if (promoSearch && promoSearch.trim()) params.append('search', promoSearch.trim());
+    if (promoStatusFilter && promoStatusFilter !== 'all') params.append('status', promoStatusFilter);
+    if (promoPlanFilter && promoPlanFilter !== 'all') params.append('applicable_plan', promoPlanFilter);
+
+    if (!lastPromoCodesData) {
+      renderAdminPromoLoading();
+    }
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/admin/promo-codes?${params.toString()}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/json',
+        },
+      });
+      if (res.status === 200) {
+        const json = await res.json();
+        renderAdminPromoCodes(json.data);
+      } else if (res.status === 401 || res.status === 403) {
+        notifyUser(t('admin_session_expired_toast', 'Phiên làm việc hết hạn hoặc bạn không có quyền Admin.'), 'error');
+        closePromoCodeModal();
+        closeAdminView();
+      } else {
+        let errJson = null;
+        try { errJson = await res.json(); } catch (_e) {}
+        const msg = (errJson && errJson.message) || t('admin_promo_load_error_title', 'Không thể tải danh sách mã giảm giá');
+        renderAdminPromoLoadError(msg);
+      }
+    } catch (err) {
+      console.error('[PDF-Lingua Admin] Error loading promo codes:', err);
+      renderAdminPromoLoadError();
+    }
+  }
+
+  function renderAdminPromoCodes(data) {
+    if (!data) return;
+    lastPromoCodesData = data;
+
+    const activeCnt = Number(data.active_count) || 0;
+    const inactiveCnt =
+      (Number(data.disabled_count) || 0) +
+      (Number(data.expired_count) || 0) +
+      (Number(data.exhausted_count) || 0);
+    const totalCnt = Number(data.total_count) || 0;
+
+    const activeBadge = document.getElementById('adminPromoActiveBadge');
+    const inactiveBadge = document.getElementById('adminPromoInactiveBadge');
+    const totalBadge = document.getElementById('adminPromoTotalBadge');
+    const tabBadge = document.getElementById('adminTabActivePromoBadge');
+
+    if (activeBadge) {
+      activeBadge.textContent = t('admin_promo_active_badge', `Hoạt động: ${activeCnt}`, { count: activeCnt });
+    }
+    if (inactiveBadge) {
+      inactiveBadge.textContent = t('admin_promo_inactive_badge', `Tạm ngưng / Hết hạn: ${inactiveCnt}`, { count: inactiveCnt });
+    }
+    if (totalBadge) {
+      totalBadge.textContent = t('admin_promo_total_badge', `${totalCnt} mã`, { count: totalCnt });
+    }
+    if (tabBadge) {
+      tabBadge.textContent = String(activeCnt);
+      tabBadge.style.display = activeCnt > 0 ? 'inline-flex' : 'none';
+    }
+
+    const tbody = document.getElementById('adminPromoTableBody');
+    const emptyEl = document.getElementById('adminPromoTableEmpty');
+    const emptyTitle = document.getElementById('adminPromoEmptyTitle');
+    const emptyDesc = document.getElementById('adminPromoEmptyDesc');
+    const tableEl = document.getElementById('adminPromoTable');
+    const pageInfo = document.getElementById('adminPromoPaginationInfo');
+    const pageBadge = document.getElementById('adminPromoCurrentPageBadge');
+    const prevBtn = document.getElementById('btnAdminPromoPrevPage');
+    const nextBtn = document.getElementById('btnAdminPromoNextPage');
+
+    promoTotalPages = data.total_pages || 1;
+    const currentPg = data.page || 1;
+    if (pageInfo) {
+      pageInfo.textContent = t(
+        'admin_promo_pagination_info',
+        `Trang ${currentPg} / ${promoTotalPages} (Tổng ${totalCnt} mã)`,
+        { current: currentPg, total: promoTotalPages, count: totalCnt }
+      );
+    }
+    if (pageBadge) pageBadge.textContent = String(currentPg);
+    if (prevBtn) prevBtn.disabled = currentPg <= 1;
+    if (nextBtn) nextBtn.disabled = currentPg >= promoTotalPages;
+
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    const items = data.items || [];
+    if (items.length === 0) {
+      if (tableEl) tableEl.style.display = 'none';
+      if (emptyEl) emptyEl.style.display = 'block';
+      if (emptyTitle) emptyTitle.textContent = t('admin_promo_empty_title', 'Chưa có mã giảm giá nào');
+      if (emptyDesc) {
+        emptyDesc.textContent = t(
+          'admin_promo_empty_desc',
+          'Bấm "Tạo mã giảm giá" để khởi tạo chiến dịch ưu đãi đầu tiên cho gói Pro / Ultra.'
+        );
+      }
+      return;
+    }
+
+    if (tableEl) tableEl.style.display = 'table';
+    if (emptyEl) emptyEl.style.display = 'none';
+
+    const editLabel = escapeHtml(t('admin_promo_btn_edit', 'Sửa'));
+    const disableLabel = escapeHtml(t('admin_promo_btn_disable', 'Tắt'));
+    const enableLabel = escapeHtml(t('admin_promo_btn_enable', 'Bật'));
+    const deleteLabel = escapeHtml(t('admin_promo_btn_delete', 'Xóa'));
+    const unlimitedLabel = escapeHtml(t('admin_promo_unlimited', 'Không giới hạn'));
+    const noExpiryLabel = escapeHtml(t('admin_promo_no_expiry', 'Không hết hạn'));
+
+    items.forEach((promo) => {
+      const tr = document.createElement('tr');
+      const safeCode = escapeHtml(promo.code || '');
+      const safeDesc = promo.description ? `<div class="promo-code-desc">${escapeHtml(promo.description)}</div>` : '';
+
+      const isPercent = promo.discount_type === 'percent';
+      const mainDiscount = isPercent
+        ? `-${Number(promo.discount_value || 0)}%`
+        : `-${formatPromoVnd(promo.discount_value || 0)}`;
+      const capSub = isPercent && promo.max_discount_vnd
+        ? `<div class="promo-sub-meta">${escapeHtml(t('admin_promo_max_cap', `Tối đa ${formatPromoVnd(promo.max_discount_vnd)}`, { amount: formatPromoVnd(promo.max_discount_vnd) }))}</div>`
+        : '';
+
+      const planScope = String(promo.applicable_plan || 'all').toLowerCase();
+      const planCls = planScope.startsWith('ultra')
+        ? 'tx-plan-pill ultra'
+        : (planScope.startsWith('pro') ? 'tx-plan-pill yearly' : 'tx-plan-pill');
+      const safePlanLabel = escapeHtml(getPromoPlanLabel(planScope));
+
+      const usedCnt = Number(promo.used_count || 0);
+      const usageTop = promo.max_uses !== null && promo.max_uses !== undefined
+        ? `${usedCnt} / ${promo.max_uses}`
+        : `${usedCnt} / ${unlimitedLabel}`;
+      const perUserMeta = escapeHtml(
+        t('admin_promo_per_user', `${promo.per_user_limit || 1} lượt/user`, { count: promo.per_user_limit || 1 })
+      );
+
+      let scheduleHtml = `<span class="date-mono">${noExpiryLabel}</span>`;
+      if (promo.starts_at || promo.expires_at) {
+        const parts = [];
+        if (promo.starts_at) {
+          parts.push(
+            escapeHtml(t('admin_promo_schedule_from', `Từ ${formatDate(promo.starts_at)}`, { date: formatDate(promo.starts_at) }))
+          );
+        }
+        if (promo.expires_at) {
+          parts.push(
+            escapeHtml(t('admin_promo_schedule_until', `Đến ${formatDate(promo.expires_at)}`, { date: formatDate(promo.expires_at) }))
+          );
+        }
+        scheduleHtml = `<div class="promo-schedule-cell date-mono">${parts.join('<br>')}</div>`;
+      }
+
+      const stMeta = getPromoStatusMeta(promo.effective_status);
+      const toggleText = promo.is_active ? disableLabel : enableLabel;
+      const toggleNext = promo.is_active ? 'false' : 'true';
+
+      tr.innerHTML = `
+        <td>
+          <div class="promo-code-cell">
+            <span class="tx-code-chip font-mono">${safeCode}</span>
+            ${safeDesc}
+          </div>
+        </td>
+        <td>
+          <div class="promo-discount-cell">
+            <span class="tx-amount-mono">${escapeHtml(mainDiscount)}</span>
+            ${capSub}
+          </div>
+        </td>
+        <td><span class="${planCls}">${safePlanLabel}</span></td>
+        <td>
+          <div class="promo-usage-cell">
+            <span class="font-mono">${usageTop}</span>
+            <div class="promo-sub-meta">${perUserMeta}</div>
+          </div>
+        </td>
+        <td>${scheduleHtml}</td>
+        <td><span class="promo-status-pill ${stMeta.cls}"><span class="tx-status-dot"></span>${escapeHtml(stMeta.label)}</span></td>
+        <td class="text-right">
+          <div class="user-actions-group">
+            <button type="button" class="btn-action btn-promo-edit" data-promo-action="edit" data-promo-id="${promo.id}">${editLabel}</button>
+            <button type="button" class="btn-action btn-promo-toggle" data-promo-action="toggle" data-promo-id="${promo.id}" data-promo-next="${toggleNext}" data-promo-code="${safeCode}">${toggleText}</button>
+            <button type="button" class="btn-tx-reject btn-promo-delete" data-promo-action="delete" data-promo-id="${promo.id}" data-promo-code="${safeCode}">${deleteLabel}</button>
+          </div>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  function openPromoCodeModal(promoItem = null) {
+    const modal = document.getElementById('adminPromoCodeModal');
+    if (!modal) return;
+
+    const isEdit = Boolean(promoItem && promoItem.id);
+    editingPromoId = isEdit ? Number(promoItem.id) : null;
+
+    const titleEl = document.getElementById('adminPromoModalTitle');
+    const codeBadgeEl = document.getElementById('adminPromoModalCodeBadge');
+    const codeInput = document.getElementById('promoFormCode');
+    const planInput = document.getElementById('promoFormApplicablePlan');
+    const typeInput = document.getElementById('promoFormDiscountType');
+    const valueInput = document.getElementById('promoFormDiscountValue');
+    const maxDiscInput = document.getElementById('promoFormMaxDiscount');
+    const maxUsesInput = document.getElementById('promoFormMaxUses');
+    const perUserInput = document.getElementById('promoFormPerUserLimit');
+    const startsInput = document.getElementById('promoFormStartsAt');
+    const expiresInput = document.getElementById('promoFormExpiresAt');
+    const descInput = document.getElementById('promoFormDescription');
+    const activeInput = document.getElementById('promoFormIsActive');
+
+    if (titleEl) {
+      titleEl.textContent = isEdit
+        ? t('admin_promo_modal_edit_title', 'Chỉnh sửa mã giảm giá')
+        : t('admin_promo_modal_create_title', 'Tạo mã giảm giá mới');
+    }
+    if (codeBadgeEl) {
+      if (isEdit && promoItem.code) {
+        codeBadgeEl.textContent = promoItem.code;
+        codeBadgeEl.style.display = 'inline-flex';
+      } else {
+        codeBadgeEl.textContent = '';
+        codeBadgeEl.style.display = 'none';
+      }
+    }
+
+    if (codeInput) {
+      codeInput.value = isEdit ? (promoItem.code || '') : '';
+      codeInput.disabled = isEdit;
+    }
+    if (planInput) planInput.value = isEdit ? (promoItem.applicable_plan || 'all') : 'all';
+    if (typeInput) typeInput.value = isEdit ? (promoItem.discount_type || 'percent') : 'percent';
+    if (valueInput) valueInput.value = isEdit && promoItem.discount_value !== undefined ? String(promoItem.discount_value) : '';
+    if (maxDiscInput) maxDiscInput.value = isEdit && promoItem.max_discount_vnd ? String(promoItem.max_discount_vnd) : '';
+    if (maxUsesInput) maxUsesInput.value = isEdit && promoItem.max_uses ? String(promoItem.max_uses) : '';
+    if (perUserInput) perUserInput.value = isEdit && promoItem.per_user_limit ? String(promoItem.per_user_limit) : '1';
+    if (startsInput) startsInput.value = isEdit ? toDateTimeLocalValue(promoItem.starts_at) : '';
+    if (expiresInput) expiresInput.value = isEdit ? toDateTimeLocalValue(promoItem.expires_at) : '';
+    if (descInput) descInput.value = isEdit && promoItem.description ? promoItem.description : '';
+    if (activeInput) activeInput.checked = isEdit ? Boolean(promoItem.is_active) : true;
+
+    syncPromoMaxDiscountVisibility();
+    setPromoModalAlert('');
+    modal.style.display = 'flex';
+  }
+
+  function closePromoCodeModal() {
+    const modal = document.getElementById('adminPromoCodeModal');
+    if (modal) modal.style.display = 'none';
+    editingPromoId = null;
+    setPromoModalAlert('');
+  }
+
+  async function savePromoCodeForm(event) {
+    if (event && typeof event.preventDefault === 'function') {
+      event.preventDefault();
+    }
+    if (isSavingPromo) return;
+
+    const token = getStoredToken();
+    if (!token) return;
+
+    const codeInput = document.getElementById('promoFormCode');
+    const planInput = document.getElementById('promoFormApplicablePlan');
+    const typeInput = document.getElementById('promoFormDiscountType');
+    const valueInput = document.getElementById('promoFormDiscountValue');
+    const maxDiscInput = document.getElementById('promoFormMaxDiscount');
+    const maxUsesInput = document.getElementById('promoFormMaxUses');
+    const perUserInput = document.getElementById('promoFormPerUserLimit');
+    const startsInput = document.getElementById('promoFormStartsAt');
+    const expiresInput = document.getElementById('promoFormExpiresAt');
+    const descInput = document.getElementById('promoFormDescription');
+    const activeInput = document.getElementById('promoFormIsActive');
+
+    const normalizedCode = String(codeInput ? codeInput.value : '').trim().toUpperCase();
+    const discountType = typeInput ? typeInput.value : 'percent';
+    const discountValue = parseInt(valueInput ? valueInput.value : '', 10);
+    const maxDiscountRaw = String(maxDiscInput ? maxDiscInput.value : '').trim();
+    const maxUsesRaw = String(maxUsesInput ? maxUsesInput.value : '').trim();
+    const perUserLimit = parseInt(perUserInput ? perUserInput.value : '1', 10) || 1;
+
+    if (!editingPromoId && !/^[A-Z0-9_-]{3,50}$/.test(normalizedCode)) {
+      setPromoModalAlert(
+        t('admin_promo_validation_code', 'Vui lòng nhập mã giảm giá hợp lệ (3-50 ký tự chữ, số, _ hoặc -).')
+      );
+      return;
+    }
+    if (isNaN(discountValue) || discountValue < 1) {
+      setPromoModalAlert(t('admin_promo_validation_value', 'Vui lòng nhập giá trị giảm hợp lệ.'));
+      return;
+    }
+
+    const payload = {
+      description: descInput && descInput.value.trim() ? descInput.value.trim() : null,
+      discount_type: discountType,
+      discount_value: discountValue,
+      max_discount_vnd: discountType === 'percent' && maxDiscountRaw ? parseInt(maxDiscountRaw, 10) : null,
+      applicable_plan: planInput ? planInput.value : 'all',
+      max_uses: maxUsesRaw ? parseInt(maxUsesRaw, 10) : null,
+      per_user_limit: perUserLimit,
+      starts_at: fromDateTimeLocalValue(startsInput ? startsInput.value : ''),
+      expires_at: fromDateTimeLocalValue(expiresInput ? expiresInput.value : ''),
+      is_active: activeInput ? Boolean(activeInput.checked) : true,
+    };
+
+    const isEdit = Boolean(editingPromoId);
+    if (!isEdit) {
+      payload.code = normalizedCode;
+    }
+
+    const url = isEdit
+      ? `${API_BASE_URL}/api/admin/promo-codes/${encodeURIComponent(editingPromoId)}`
+      : `${API_BASE_URL}/api/admin/promo-codes`;
+    const method = isEdit ? 'PATCH' : 'POST';
+
+    const saveBtn = document.getElementById('btnSaveAdminPromo');
+    const saveBtnText = document.getElementById('btnSaveAdminPromoText');
+    isSavingPromo = true;
+    setPromoModalAlert('');
+    if (saveBtn) saveBtn.disabled = true;
+    if (saveBtnText) saveBtnText.textContent = t('admin_promo_btn_saving', 'Đang lưu...');
+
+    try {
+      const res = await fetch(url, {
+        method,
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json && json.success) {
+        const savedCode = (json.data && json.data.code) || normalizedCode;
+        closePromoCodeModal();
+        notifyUser(
+          isEdit
+            ? t('admin_promo_save_success_update', `Đã cập nhật mã giảm giá ${savedCode} thành công.`, { code: savedCode })
+            : t('admin_promo_save_success_create', `Đã tạo mã giảm giá ${savedCode} thành công.`, { code: savedCode }),
+          'success'
+        );
+        await fetchAdminPromoCodes(isEdit ? promoPage : 1);
+      } else {
+        const detailMsg =
+          (json && json.details && Array.isArray(json.details) && json.details[0] && json.details[0].message) ||
+          (json && (json.message || json.detail)) ||
+          t('admin_promo_save_failed', 'Không thể lưu mã giảm giá. Vui lòng kiểm tra lại thông tin.');
+        setPromoModalAlert(detailMsg);
+      }
+    } catch (err) {
+      console.error('[PDF-Lingua Admin] Error saving promo code:', err);
+      setPromoModalAlert(t('admin_promo_save_conn_error', 'Lỗi kết nối máy chủ khi lưu mã giảm giá.'));
+    } finally {
+      isSavingPromo = false;
+      if (saveBtn) saveBtn.disabled = false;
+      if (saveBtnText) saveBtnText.textContent = t('admin_promo_btn_save', 'Lưu mã giảm giá');
+    }
+  }
+
+  async function togglePromoCodeActive(promoId, nextActive, codeLabel) {
+    const token = getStoredToken();
+    if (!token) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/admin/promo-codes/${encodeURIComponent(promoId)}`, {
+        method: 'PATCH',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: JSON.stringify({ is_active: Boolean(nextActive) }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json && json.success) {
+        notifyUser(
+          t('admin_promo_toggle_success', `Đã cập nhật trạng thái mã giảm giá ${codeLabel}.`, { code: codeLabel }),
+          'success'
+        );
+        await fetchAdminPromoCodes(promoPage);
+      } else {
+        notifyUser((json && json.message) || t('admin_promo_toggle_failed', 'Không thể đổi trạng thái mã giảm giá.'), 'error');
+      }
+    } catch (err) {
+      console.error('[PDF-Lingua Admin] Error toggling promo code:', err);
+      notifyUser(t('admin_promo_toggle_failed', 'Không thể đổi trạng thái mã giảm giá.'), 'error');
+    }
+  }
+
+  function confirmDeletePromoCode(promoId, codeLabel) {
+    openConfirmModal({
+      title: t('admin_promo_delete_confirm_title', 'Xóa mã giảm giá'),
+      desc: t(
+        'admin_promo_delete_confirm_desc',
+        'Mã chưa có giao dịch sẽ bị xóa vĩnh viễn. Nếu mã đã phát sinh giao dịch, hệ thống sẽ tự động chuyển sang trạng thái tạm ngưng để bảo toàn lịch sử đối soát.'
+      ),
+      email: codeLabel,
+      actionType: 'lock',
+      confirmBtnText: t('admin_promo_delete_confirm_btn', 'Xác nhận xóa'),
+      onConfirm: () => executeDeletePromoCode(promoId, codeLabel),
+    });
+  }
+
+  async function executeDeletePromoCode(promoId, codeLabel) {
+    const token = getStoredToken();
+    if (!token) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/admin/promo-codes/${encodeURIComponent(promoId)}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/json',
+        },
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json && json.success) {
+        const wasDeactivated = json.data && json.data.action === 'deactivated';
+        notifyUser(
+          wasDeactivated
+            ? t('admin_promo_deactivated_success', `Mã ${codeLabel} đã có giao dịch nên đã được chuyển sang trạng thái tạm ngưng.`, { code: codeLabel })
+            : t('admin_promo_delete_success', `Đã xóa mã giảm giá ${codeLabel} thành công.`, { code: codeLabel }),
+          'success'
+        );
+        await fetchAdminPromoCodes(promoPage);
+      } else {
+        notifyUser((json && json.message) || t('admin_promo_delete_failed', 'Không thể xóa mã giảm giá.'), 'error');
+      }
+    } catch (err) {
+      console.error('[PDF-Lingua Admin] Error deleting promo code:', err);
+      notifyUser(t('admin_promo_delete_conn_error', 'Lỗi kết nối máy chủ khi xóa mã giảm giá.'), 'error');
     }
   }
 
@@ -2489,6 +3074,109 @@
       fbUpdateForm.addEventListener('submit', saveFeedbackStatusUpdate);
     }
 
+    // Promo Codes Tab & Modal Events
+    const btnOpenCreatePromo = document.getElementById('btnOpenCreatePromoModal');
+    if (btnOpenCreatePromo) {
+      btnOpenCreatePromo.addEventListener('click', () => openPromoCodeModal(null));
+    }
+
+    const promoSearchInput = document.getElementById('adminPromoSearchInput');
+    if (promoSearchInput) {
+      promoSearchInput.addEventListener('input', (e) => {
+        promoSearch = e.target.value;
+        clearTimeout(promoSearchDebounceTimer);
+        promoSearchDebounceTimer = setTimeout(() => fetchAdminPromoCodes(1), 350);
+      });
+    }
+
+    const promoStatusSel = document.getElementById('adminPromoStatusFilter');
+    if (promoStatusSel) {
+      promoStatusSel.addEventListener('change', (e) => {
+        promoStatusFilter = e.target.value;
+        fetchAdminPromoCodes(1);
+      });
+    }
+
+    const promoPlanSel = document.getElementById('adminPromoPlanFilter');
+    if (promoPlanSel) {
+      promoPlanSel.addEventListener('change', (e) => {
+        promoPlanFilter = e.target.value;
+        fetchAdminPromoCodes(1);
+      });
+    }
+
+    const btnPromoPrev = document.getElementById('btnAdminPromoPrevPage');
+    if (btnPromoPrev) {
+      btnPromoPrev.addEventListener('click', () => {
+        if (promoPage > 1) fetchAdminPromoCodes(promoPage - 1);
+      });
+    }
+
+    const btnPromoNext = document.getElementById('btnAdminPromoNextPage');
+    if (btnPromoNext) {
+      btnPromoNext.addEventListener('click', () => {
+        if (promoPage < promoTotalPages) fetchAdminPromoCodes(promoPage + 1);
+      });
+    }
+
+    const promoTableBody = document.getElementById('adminPromoTableBody');
+    if (promoTableBody) {
+      promoTableBody.addEventListener('click', (e) => {
+        const btn = e.target && typeof e.target.closest === 'function'
+          ? e.target.closest('[data-promo-action]')
+          : null;
+        if (!btn) return;
+        const action = btn.getAttribute('data-promo-action');
+        const promoId = Number(btn.getAttribute('data-promo-id'));
+        if (!promoId) return;
+
+        if (action === 'edit') {
+          const items = (lastPromoCodesData && lastPromoCodesData.items) || [];
+          const found = items.find((item) => Number(item.id) === promoId);
+          if (found) openPromoCodeModal(found);
+        } else if (action === 'toggle') {
+          const nextActive = btn.getAttribute('data-promo-next') === 'true';
+          const codeLabel = btn.getAttribute('data-promo-code') || '';
+          togglePromoCodeActive(promoId, nextActive, codeLabel);
+        } else if (action === 'delete') {
+          const codeLabel = btn.getAttribute('data-promo-code') || '';
+          confirmDeletePromoCode(promoId, codeLabel);
+        }
+      });
+    }
+
+    const promoTypeSelect = document.getElementById('promoFormDiscountType');
+    if (promoTypeSelect) {
+      promoTypeSelect.addEventListener('change', syncPromoMaxDiscountVisibility);
+    }
+
+    const btnClosePromoModal = document.getElementById('btnCloseAdminPromoModal');
+    if (btnClosePromoModal) {
+      btnClosePromoModal.addEventListener('click', closePromoCodeModal);
+    }
+
+    const btnCancelPromoModal = document.getElementById('btnCancelAdminPromoModal');
+    if (btnCancelPromoModal) {
+      btnCancelPromoModal.addEventListener('click', closePromoCodeModal);
+    }
+
+    const promoModal = document.getElementById('adminPromoCodeModal');
+    if (promoModal) {
+      promoModal.addEventListener('click', (e) => {
+        if (e.target === promoModal) closePromoCodeModal();
+      });
+    }
+
+    const btnSavePromo = document.getElementById('btnSaveAdminPromo');
+    if (btnSavePromo) {
+      btnSavePromo.addEventListener('click', savePromoCodeForm);
+    }
+
+    const promoForm = document.getElementById('adminPromoForm');
+    if (promoForm) {
+      promoForm.addEventListener('submit', savePromoCodeForm);
+    }
+
     // Re-render dynamic admin tables & stats immediately when language changes
     document.addEventListener('languageChanged', () => {
       if (lastStatsData) renderAdminStats(lastStatsData);
@@ -2498,6 +3186,7 @@
       }
       if (lastAccessLogsData) renderAdminAccessLogs(lastAccessLogsData);
       if (lastTransactionsData) renderAdminTransactions(lastTransactionsData);
+      if (lastPromoCodesData) renderAdminPromoCodes(lastPromoCodesData);
       if (lastFeedbacksData) renderAdminFeedbacks(lastFeedbacksData);
       if (lastFeedbackDetailData && activeFeedbackId) {
         renderFeedbackDetailModal(lastFeedbackDetailData, { preserveInputs: true });
@@ -2535,6 +3224,14 @@
     renderAdminTransactions,
     executeApproveTransaction,
     executeRejectTransaction,
+    fetchAdminPromoCodes,
+    renderAdminPromoCodes,
+    openPromoCodeModal,
+    closePromoCodeModal,
+    savePromoCodeForm,
+    togglePromoCodeActive,
+    confirmDeletePromoCode,
+    executeDeletePromoCode,
     fetchAdminFeedbacks,
     renderAdminFeedbacks,
     openFeedbackDetailModal,

@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 from urllib.parse import quote
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import settings
@@ -30,6 +31,7 @@ from app.core.exceptions import (
     NotFoundException,
 )
 from app.core.logger import logger
+from app.models.promo_code import PromoCode, PromoDiscountType
 from app.models.subscription import (
     PRO_SHARED_FEATURES,
     ULTRA_SHARED_FEATURES,
@@ -52,6 +54,7 @@ from app.schemas.pricing import (
     MySubscriptionResponse,
     PaymentWebhookRequest,
     PricingCatalogResponse,
+    PromoCodeValidateResponse,
     ProPlanItemSchema,
     ProTierCatalogSchema,
     SubscribeResponse,
@@ -451,26 +454,164 @@ class SubscriptionService:
         )
 
     @staticmethod
+    def _resolve_active_plan(db: Session, plan_code: str) -> PricingPlan:
+        """Resolve and validate an active PricingPlan by code."""
+        normalized_code = (plan_code or "").strip().lower()
+        plans_by_code = SubscriptionService.ensure_plans_seeded(db)
+        plan = plans_by_code.get(normalized_code)
+        if plan is None or not plan.is_active:
+            raise BadRequestException(
+                message=(
+                    f"Mã gói dịch vụ '{plan_code}' không hợp lệ. Chỉ hỗ trợ "
+                    "'pro_monthly', 'pro_yearly', 'ultra_monthly' hoặc 'ultra_yearly'."
+                ),
+                error_code="INVALID_PLAN_CODE",
+                details={"plan_code": plan_code, "allowed_plans": list(plans_by_code.keys())},
+            )
+        return plan
+
+    @staticmethod
+    def evaluate_promo_code(
+        db: Session,
+        user: User,
+        plan: PricingPlan,
+        raw_code: str,
+    ) -> tuple[PromoCode, int, int, int]:
+        """
+        Validate a promotional code for `(user, plan)` and calculate server-side amounts.
+
+        Returns `(promo, original_amount_vnd, discount_amount_vnd, final_amount_vnd)`.
+        """
+        normalized_code = (raw_code or "").strip().upper()
+        if not normalized_code:
+            raise BadRequestException(
+                message="Vui lòng nhập mã giảm giá hợp lệ.",
+                error_code="PROMO_CODE_EMPTY",
+            )
+
+        promo = (
+            db.query(PromoCode)
+            .filter(func.upper(PromoCode.code) == normalized_code)
+            .first()
+        )
+        if promo is None:
+            raise BadRequestException(
+                message=f"Mã giảm giá '{normalized_code}' không tồn tại hoặc không hợp lệ.",
+                error_code="PROMO_CODE_NOT_FOUND",
+                details={"promo_code": normalized_code},
+            )
+
+        now_utc = datetime.now(timezone.utc)
+        if not promo.is_active:
+            raise BadRequestException(
+                message=f"Mã giảm giá '{promo.code}' hiện đang tạm ngưng hoạt động.",
+                error_code="PROMO_CODE_DISABLED",
+                details={"promo_code": promo.code},
+            )
+
+        starts_utc = PromoCode._ensure_utc(promo.starts_at)
+        if starts_utc is not None and now_utc < starts_utc:
+            raise BadRequestException(
+                message=f"Mã giảm giá '{promo.code}' chưa đến thời gian áp dụng.",
+                error_code="PROMO_CODE_NOT_STARTED",
+                details={"promo_code": promo.code},
+            )
+
+        expires_utc = PromoCode._ensure_utc(promo.expires_at)
+        if expires_utc is not None and now_utc > expires_utc:
+            raise BadRequestException(
+                message=f"Mã giảm giá '{promo.code}' đã hết hạn sử dụng.",
+                error_code="PROMO_CODE_EXPIRED",
+                details={"promo_code": promo.code},
+            )
+
+        if not promo.applies_to_plan(plan.code):
+            raise BadRequestException(
+                message=f"Mã giảm giá '{promo.code}' không áp dụng cho {plan.name}.",
+                error_code="PROMO_CODE_PLAN_MISMATCH",
+                details={"promo_code": promo.code, "plan_code": plan.code, "applicable_plan": promo.applicable_plan},
+            )
+
+        if promo.max_uses is not None and int(promo.used_count or 0) >= int(promo.max_uses):
+            raise BadRequestException(
+                message=f"Mã giảm giá '{promo.code}' đã hết lượt sử dụng.",
+                error_code="PROMO_CODE_EXHAUSTED",
+                details={"promo_code": promo.code},
+            )
+
+        user_completed_uses = int(
+            db.query(func.count(PaymentTransaction.id))
+            .filter(
+                PaymentTransaction.user_id == user.id,
+                PaymentTransaction.promo_code_id == promo.id,
+                PaymentTransaction.payment_status == PaymentStatus.COMPLETED.value,
+            )
+            .scalar()
+            or 0
+        )
+        if user_completed_uses >= int(promo.per_user_limit or 1):
+            raise BadRequestException(
+                message=f"Bạn đã sử dụng hết số lượt cho phép của mã giảm giá '{promo.code}'.",
+                error_code="PROMO_CODE_USER_LIMIT_REACHED",
+                details={"promo_code": promo.code, "per_user_limit": int(promo.per_user_limit or 1)},
+            )
+
+        original_amount_vnd = int(plan.price_vnd)
+        if promo.discount_type == PromoDiscountType.PERCENT.value:
+            raw_discount = (original_amount_vnd * int(promo.discount_value)) // 100
+            if promo.max_discount_vnd is not None:
+                raw_discount = min(raw_discount, int(promo.max_discount_vnd))
+        else:
+            raw_discount = int(promo.discount_value)
+
+        discount_amount_vnd = max(0, min(raw_discount, original_amount_vnd))
+        final_amount_vnd = max(0, original_amount_vnd - discount_amount_vnd)
+        return promo, original_amount_vnd, discount_amount_vnd, final_amount_vnd
+
+    @staticmethod
+    def validate_promo_code(
+        db: Session,
+        user: User,
+        plan_code: str,
+        promo_code: str,
+    ) -> PromoCodeValidateResponse:
+        """Validate a promo code against a selected plan and return price breakdown."""
+        plan = SubscriptionService._resolve_active_plan(db, plan_code)
+        promo, original_vnd, discount_vnd, final_vnd = SubscriptionService.evaluate_promo_code(
+            db=db,
+            user=user,
+            plan=plan,
+            raw_code=promo_code,
+        )
+        return PromoCodeValidateResponse(
+            promo_code=promo.code,
+            description=promo.description,
+            plan_code=plan.code,
+            plan_name=plan.name,
+            discount_type=promo.discount_type,
+            discount_value=int(promo.discount_value),
+            max_discount_vnd=promo.max_discount_vnd,
+            original_amount_vnd=original_vnd,
+            original_amount_display=_format_vnd(original_vnd, suffix=" VNĐ"),
+            discount_amount_vnd=discount_vnd,
+            discount_amount_display=_format_vnd(discount_vnd, suffix=" VNĐ"),
+            final_amount_vnd=final_vnd,
+            final_amount_display=_format_vnd(final_vnd, suffix=" VNĐ"),
+        )
+
+    @staticmethod
     def create_subscription_transaction(
         db: Session,
         user: User,
         plan_code: str,
         payment_method: str = PaymentMethod.VIETQR.value,
+        promo_code: Optional[str] = None,
     ) -> SubscribeResponse:
         """
-        Validate the requested plan, generate a pending `PaymentTransaction` with
-        a dynamic Napas247 VietQR URL, and return the checkout payload.
+        Validate the requested plan and optional promo code, generate a pending
+        `PaymentTransaction` with a dynamic Napas247 VietQR URL, and return the checkout payload.
         """
-        normalized_code = (plan_code or "").strip().lower()
-        plans_by_code = SubscriptionService.ensure_plans_seeded(db)
-
-        plan = plans_by_code.get(normalized_code)
-        if plan is None or not plan.is_active:
-            raise BadRequestException(
-                message=f"Mã gói dịch vụ '{plan_code}' không hợp lệ. Chỉ hỗ trợ 'pro_monthly', 'pro_yearly', 'ultra_monthly' hoặc 'ultra_yearly'.",
-                error_code="INVALID_PLAN_CODE",
-                details={"plan_code": plan_code, "allowed_plans": list(plans_by_code.keys())},
-            )
+        plan = SubscriptionService._resolve_active_plan(db, plan_code)
 
         normalized_method = (payment_method or PaymentMethod.VIETQR.value).strip().lower()
         valid_methods = {m.value for m in PaymentMethod}
@@ -481,15 +622,34 @@ class SubscriptionService:
                 details={"payment_method": payment_method, "allowed_methods": sorted(valid_methods)},
             )
 
+        applied_promo: Optional[PromoCode] = None
+        original_amount_vnd = int(plan.price_vnd)
+        discount_amount_vnd = 0
+        final_amount_vnd = original_amount_vnd
+
+        if promo_code and promo_code.strip():
+            applied_promo, original_amount_vnd, discount_amount_vnd, final_amount_vnd = (
+                SubscriptionService.evaluate_promo_code(
+                    db=db,
+                    user=user,
+                    plan=plan,
+                    raw_code=promo_code,
+                )
+            )
+
         tx_code, transfer_note = SubscriptionService._generate_unique_transaction_code(db, user.id)
-        qr_url = SubscriptionService._build_vietqr_url(plan.price_vnd, transfer_note)
+        qr_url = SubscriptionService._build_vietqr_url(final_amount_vnd, transfer_note)
 
         transaction = PaymentTransaction(
             transaction_code=tx_code,
             user_id=user.id,
             plan_id=plan.id,
             subscription_id=None,
-            amount_vnd=plan.price_vnd,
+            promo_code_id=applied_promo.id if applied_promo else None,
+            promo_code_snapshot=applied_promo.code if applied_promo else None,
+            original_amount_vnd=original_amount_vnd,
+            discount_amount_vnd=discount_amount_vnd,
+            amount_vnd=final_amount_vnd,
             payment_method=normalized_method,
             payment_status=PaymentStatus.PENDING.value,
             qr_code_url=qr_url,
@@ -507,6 +667,13 @@ class SubscriptionService:
             duration_days=plan.duration_days,
             amount_vnd=transaction.amount_vnd,
             amount_display=_format_vnd(transaction.amount_vnd, suffix=" VNĐ"),
+            original_amount_vnd=original_amount_vnd,
+            original_amount_display=_format_vnd(original_amount_vnd, suffix=" VNĐ"),
+            discount_amount_vnd=discount_amount_vnd,
+            discount_amount_display=(
+                _format_vnd(discount_amount_vnd, suffix=" VNĐ") if discount_amount_vnd > 0 else None
+            ),
+            promo_code=transaction.promo_code_snapshot,
             payment_method=transaction.payment_method,
             payment_status=transaction.payment_status,
             qr_code_url=qr_url,
@@ -624,6 +791,8 @@ class SubscriptionService:
         for tx in transactions:
             plan = tx.plan or db.query(PricingPlan).filter(PricingPlan.id == tx.plan_id).first()
             invoice_num = f"INV-{tx.transaction_code}"
+            orig_amt = tx.original_amount_vnd if tx.original_amount_vnd is not None else tx.amount_vnd
+            disc_amt = int(tx.discount_amount_vnd or 0)
             items.append(
                 BillingTransactionItemSchema(
                     id=tx.id,
@@ -634,6 +803,11 @@ class SubscriptionService:
                     billing_cycle=plan.billing_cycle if plan else BillingCycle.MONTHLY.value,
                     amount_vnd=tx.amount_vnd,
                     amount_display=_format_vnd(tx.amount_vnd, suffix=" VNĐ"),
+                    original_amount_vnd=orig_amt,
+                    original_amount_display=_format_vnd(orig_amt, suffix=" VNĐ"),
+                    discount_amount_vnd=disc_amt,
+                    discount_amount_display=_format_vnd(disc_amt, suffix=" VNĐ") if disc_amt > 0 else None,
+                    promo_code=tx.promo_code_snapshot,
                     payment_method=tx.payment_method,
                     payment_status=tx.payment_status,
                     payment_note=tx.payment_note,
@@ -687,6 +861,9 @@ class SubscriptionService:
         purchaser = tx.user or db.query(User).filter(User.id == tx.user_id).first() or user
         invoice_num = f"INV-{tx.transaction_code}"
 
+        orig_amt = tx.original_amount_vnd if tx.original_amount_vnd is not None else tx.amount_vnd
+        disc_amt = int(tx.discount_amount_vnd or 0)
+
         return BillingInvoiceDetailSchema(
             buyer_name=purchaser.full_name or purchaser.email.split("@")[0],
             buyer_email=purchaser.email,
@@ -702,6 +879,11 @@ class SubscriptionService:
             payment_status=tx.payment_status,
             amount_vnd=tx.amount_vnd,
             amount_display=_format_vnd(tx.amount_vnd, suffix=" VNĐ"),
+            original_amount_vnd=orig_amt,
+            original_amount_display=_format_vnd(orig_amt, suffix=" VNĐ"),
+            discount_amount_vnd=disc_amt,
+            discount_amount_display=_format_vnd(disc_amt, suffix=" VNĐ") if disc_amt > 0 else None,
+            promo_code=tx.promo_code_snapshot,
             tax_rate_percent=0,
             tax_amount_vnd=0,
             total_amount_vnd=tx.amount_vnd,
@@ -821,6 +1003,16 @@ class SubscriptionService:
         tx.paid_at = now
         if override_payment_method:
             tx.payment_method = override_payment_method
+
+        # Atomically increment promo redemption count once on successful payment settlement
+        if tx.promo_code_id is not None:
+            db.query(PromoCode).filter(PromoCode.id == tx.promo_code_id).update(
+                {
+                    PromoCode.used_count: PromoCode.used_count + 1,
+                    PromoCode.updated_at: now,
+                },
+                synchronize_session=False,
+            )
 
         db.commit()
         db.refresh(target_sub)

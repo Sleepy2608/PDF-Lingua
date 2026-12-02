@@ -167,6 +167,18 @@ function createPricingTestEnv(initialStorage = {}, customFetch = null) {
     checkoutExpiryPreview: new MockElement('checkoutExpiryPreview', 'span'),
     checkoutSavingsRow: new MockElement('checkoutSavingsRow', 'div'),
     checkoutSavingsAmount: new MockElement('checkoutSavingsAmount', 'strong'),
+    checkoutPromoDiscountRow: new MockElement('checkoutPromoDiscountRow', 'div'),
+    checkoutPromoDiscountCode: new MockElement('checkoutPromoDiscountCode', 'code'),
+    checkoutPromoDiscountAmount: new MockElement('checkoutPromoDiscountAmount', 'strong'),
+    checkoutPromoBox: new MockElement('checkoutPromoBox', 'div'),
+    checkoutPromoInputRow: new MockElement('checkoutPromoInputRow', 'div'),
+    checkoutPromoInput: new MockElement('checkoutPromoInput', 'input'),
+    btnApplyCheckoutPromo: new MockElement('btnApplyCheckoutPromo', 'button'),
+    checkoutPromoAppliedBar: new MockElement('checkoutPromoAppliedBar', 'div'),
+    checkoutPromoAppliedCode: new MockElement('checkoutPromoAppliedCode', 'code'),
+    btnRemoveCheckoutPromo: new MockElement('btnRemoveCheckoutPromo', 'button'),
+    checkoutPromoFeedback: new MockElement('checkoutPromoFeedback', 'div'),
+    checkoutOriginalTotalAmount: new MockElement('checkoutOriginalTotalAmount', 'span'),
     checkoutTotalAmount: new MockElement('checkoutTotalAmount', 'strong'),
     checkoutPendingView: new MockElement('checkoutPendingView', 'div'),
     checkoutSuccessView: new MockElement('checkoutSuccessView', 'div'),
@@ -825,6 +837,133 @@ async function main() {
     assert.strictEqual(env.elements.quotaExceededModal.hasAttribute('hidden'), true);
     env.elements.dropzoneLimitText.click();
     assert.strictEqual(env.elements.pricingSection.style.display, 'none');
+  });
+
+  await runTest('VietQR Checkout Promo Code: Apply valid code updates price & VietQR, invalid code shows error, remove restores original price', async () => {
+    const subscribePayloads = [];
+    const customFetch = async (url, opts = {}) => {
+      const parsedBody = opts.body ? JSON.parse(opts.body) : null;
+      if (url.includes('/api/pricing/promo-codes/validate')) {
+        if (parsedBody && parsedBody.promo_code === 'SALE20') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              success: true,
+              data: {
+                promo_code: 'SALE20',
+                plan_code: parsedBody.plan_code,
+                plan_name: 'Gói Pro Hàng Tháng',
+                discount_type: 'percent',
+                discount_value: 20,
+                original_amount_vnd: 39000,
+                original_amount_display: '39.000 VNĐ',
+                discount_amount_vnd: 7800,
+                discount_amount_display: '7.800 VNĐ',
+                final_amount_vnd: 31200,
+                final_amount_display: '31.200 VNĐ',
+              },
+            }),
+          };
+        }
+        return {
+          ok: false,
+          status: 400,
+          json: async () => ({
+            success: false,
+            error_code: 'PROMO_CODE_EXPIRED',
+            message: 'Mã giảm giá đã hết hạn sử dụng.',
+          }),
+        };
+      }
+      if (url.includes('/api/pricing/subscribe')) {
+        subscribePayloads.push(parsedBody);
+        const isDiscounted = Boolean(parsedBody && parsedBody.promo_code === 'SALE20');
+        return {
+          ok: true,
+          status: 201,
+          json: async () => ({
+            success: true,
+            data: {
+              transaction_code: isDiscounted ? 'SUB-10-PROMO-01' : 'SUB-10-FULL-01',
+              plan_code: parsedBody.plan_code,
+              plan_name: 'Gói Pro Hàng Tháng',
+              duration_days: 30,
+              amount_vnd: isDiscounted ? 31200 : 39000,
+              amount_display: isDiscounted ? '31.200 VNĐ' : '39.000 VNĐ',
+              original_amount_vnd: 39000,
+              discount_amount_vnd: isDiscounted ? 7800 : 0,
+              promo_code: isDiscounted ? 'SALE20' : null,
+              payment_method: 'vietqr',
+              payment_status: 'pending',
+              qr_code_url: 'assets/images/qr-code-payment.png',
+              bank_info: {
+                bank_name: 'VietinBank',
+                account_number: '107882760609',
+                account_name: 'NGUYEN LE HUY TAM',
+                transfer_note: isDiscounted ? 'SUB 10 PROMO 01' : 'SUB 10 FULL 01',
+              },
+              expires_in_seconds: 900,
+            },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ success: true, data: {} }) };
+    };
+
+    const env = createPricingTestEnv(
+      {
+        pdfl_token: 'mock-jwt-promo',
+        pdfl_user: JSON.stringify({ id: 10, email: 'promo@test.com', role: 'free' }),
+      },
+      customFetch
+    );
+
+    await env.sandbox.window.PDFLinguaCheckout.openCheckout('pro_monthly');
+    assert.strictEqual(env.elements.checkoutTotalAmount.textContent, '39.000 VNĐ');
+
+    // Invalid code shows error feedback and preserves base total
+    const invalidRes = await env.sandbox.window.PDFLinguaCheckout.applyCheckoutPromoCode('EXPIRED99');
+    assert.strictEqual(invalidRes, null);
+    assert.strictEqual(env.elements.checkoutPromoFeedback.textContent, 'Mã giảm giá đã hết hạn sử dụng.');
+    assert.strictEqual(env.elements.checkoutTotalAmount.textContent, '39.000 VNĐ');
+
+    // Valid code updates breakdown, transfer amount, applied chip, and re-subscribes with promo_code
+    const validRes = await env.sandbox.window.PDFLinguaCheckout.applyCheckoutPromoCode('sale20');
+    assert.ok(validRes && validRes.promo_code === 'SALE20');
+    assert.strictEqual(env.elements.checkoutPromoDiscountRow.style.display, 'flex');
+    assert.strictEqual(env.elements.checkoutPromoDiscountCode.textContent, 'SALE20');
+    assert.strictEqual(env.elements.checkoutPromoDiscountAmount.textContent, '-7.800đ');
+    assert.strictEqual(env.elements.checkoutOriginalTotalAmount.textContent, '39.000 VNĐ');
+    assert.strictEqual(env.elements.checkoutTotalAmount.textContent, '31.200 VNĐ');
+    assert.strictEqual(env.elements.checkoutTransferAmount.textContent, '31.200đ');
+    assert.strictEqual(env.elements.checkoutPromoAppliedBar.style.display, 'flex');
+    assert.strictEqual(subscribePayloads[subscribePayloads.length - 1].promo_code, 'SALE20');
+
+    // Removing promo restores original price and creates full-price transaction
+    await env.sandbox.window.PDFLinguaCheckout.removeCheckoutPromoCode();
+    assert.strictEqual(env.sandbox.window.PDFLinguaCheckout.getAppliedPromoState(), null);
+    assert.strictEqual(env.elements.checkoutPromoDiscountRow.style.display, 'none');
+    assert.strictEqual(env.elements.checkoutTotalAmount.textContent, '39.000 VNĐ');
+    assert.strictEqual(env.elements.checkoutTransferAmount.textContent, '39.000đ');
+    assert.strictEqual(subscribePayloads[subscribePayloads.length - 1].promo_code, undefined);
+
+    // Invoice receipt HTML includes promo discount line when applied
+    const receiptHtml = env.sandbox.window.PDFLinguaPricing.generateReceiptHtml({
+      transaction_code: 'SUB-10-PROMO-01',
+      invoice_number: 'INV-SUB-10-PROMO-01',
+      plan_code: 'pro_monthly',
+      plan_name: 'Gói Pro Hàng Tháng',
+      billing_cycle: 'monthly',
+      duration_days: 30,
+      amount_display: '31.200 VNĐ',
+      original_amount_display: '39.000 VNĐ',
+      discount_amount_vnd: 7800,
+      discount_amount_display: '7.800 VNĐ',
+      promo_code: 'SALE20',
+      total_amount_display: '31.200 VNĐ',
+    });
+    assert.ok(receiptHtml.includes('SALE20') && receiptHtml.includes('-7.800 VNĐ'), 'Receipt HTML must show applied promo code and discount');
   });
 
   console.log('\n================================================================');

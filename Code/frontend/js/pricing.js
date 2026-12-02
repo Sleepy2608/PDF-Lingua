@@ -125,6 +125,9 @@
   let remainingSeconds = 900;
   let isSimulatingPayment = false;
   let lastCheckoutTrigger = null;
+  let activeCheckoutPlanCode = 'pro_monthly';
+  let appliedPromoState = null;
+  let isValidatingPromo = false;
 
   document.addEventListener('DOMContentLoaded', () => {
     initPricingModule();
@@ -1494,8 +1497,35 @@
     if (btnRetry) {
       btnRetry.addEventListener('click', (e) => {
         e.preventDefault();
-        const code = currentCycle === 'yearly' ? 'pro_yearly' : 'pro_monthly';
+        const code = activeCheckoutPlanCode || (currentCycle === 'yearly' ? 'pro_yearly' : 'pro_monthly');
         openCheckoutModal(code);
+      });
+    }
+
+    const btnApplyPromo = document.getElementById('btnApplyCheckoutPromo');
+    const promoInput = document.getElementById('checkoutPromoInput');
+    const btnRemovePromo = document.getElementById('btnRemoveCheckoutPromo');
+
+    if (btnApplyPromo) {
+      btnApplyPromo.addEventListener('click', (e) => {
+        e.preventDefault();
+        applyCheckoutPromoCode();
+      });
+    }
+
+    if (promoInput) {
+      promoInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          applyCheckoutPromoCode();
+        }
+      });
+    }
+
+    if (btnRemovePromo) {
+      btnRemovePromo.addEventListener('click', (e) => {
+        e.preventDefault();
+        removeCheckoutPromoCode();
       });
     }
 
@@ -1704,6 +1734,225 @@
     if (totalAmountEl) {
       totalAmountEl.textContent = `${amountVnd.toLocaleString('vi-VN').replace(/,/g, '.')} VNĐ`;
     }
+
+    renderCheckoutPromoSummary(planCode, amountVnd);
+  }
+
+  function setCheckoutPromoFeedback(message, type) {
+    const feedbackEl = document.getElementById('checkoutPromoFeedback');
+    if (!feedbackEl) return;
+    if (!message) {
+      feedbackEl.textContent = '';
+      feedbackEl.style.display = 'none';
+      if (feedbackEl.classList) {
+        feedbackEl.classList.remove('success', 'error');
+      }
+      return;
+    }
+    feedbackEl.textContent = message;
+    feedbackEl.style.display = 'block';
+    if (feedbackEl.classList) {
+      feedbackEl.classList.remove('success', 'error');
+      if (type === 'success' || type === 'error') {
+        feedbackEl.classList.add(type);
+      }
+    }
+  }
+
+  function renderCheckoutPromoSummary(planCode, baseAmountVnd) {
+    const inputRow = document.getElementById('checkoutPromoInputRow');
+    const appliedBar = document.getElementById('checkoutPromoAppliedBar');
+    const appliedCodeEl = document.getElementById('checkoutPromoAppliedCode');
+    const discountRow = document.getElementById('checkoutPromoDiscountRow');
+    const discountCodeEl = document.getElementById('checkoutPromoDiscountCode');
+    const discountAmtEl = document.getElementById('checkoutPromoDiscountAmount');
+    const origTotalEl = document.getElementById('checkoutOriginalTotalAmount');
+    const totalAmountEl = document.getElementById('checkoutTotalAmount');
+
+    const hasApplied = Boolean(
+      appliedPromoState &&
+      appliedPromoState.promo_code &&
+      (!appliedPromoState.plan_code || appliedPromoState.plan_code === planCode)
+    );
+
+    if (inputRow) {
+      inputRow.style.display = hasApplied ? 'none' : 'flex';
+    }
+    if (appliedBar) {
+      appliedBar.style.display = hasApplied ? 'flex' : 'none';
+    }
+    if (appliedCodeEl) {
+      appliedCodeEl.textContent = hasApplied ? appliedPromoState.promo_code : '';
+    }
+
+    if (hasApplied) {
+      const origVnd = typeof appliedPromoState.original_amount_vnd === 'number'
+        ? appliedPromoState.original_amount_vnd
+        : baseAmountVnd;
+      const discVnd = Math.max(0, Number(appliedPromoState.discount_amount_vnd) || 0);
+      const finalVnd = typeof appliedPromoState.final_amount_vnd === 'number'
+        ? appliedPromoState.final_amount_vnd
+        : Math.max(0, origVnd - discVnd);
+
+      if (discountRow) discountRow.style.display = discVnd > 0 ? 'flex' : 'none';
+      if (discountCodeEl) discountCodeEl.textContent = appliedPromoState.promo_code;
+      if (discountAmtEl) discountAmtEl.textContent = `-${formatVnd(discVnd)}`;
+      if (origTotalEl) {
+        if (discVnd > 0) {
+          origTotalEl.textContent = `${origVnd.toLocaleString('vi-VN').replace(/,/g, '.')} VNĐ`;
+          origTotalEl.style.display = 'inline';
+        } else {
+          origTotalEl.style.display = 'none';
+        }
+      }
+      if (totalAmountEl) {
+        totalAmountEl.textContent = `${finalVnd.toLocaleString('vi-VN').replace(/,/g, '.')} VNĐ`;
+      }
+    } else {
+      if (discountRow) discountRow.style.display = 'none';
+      if (discountCodeEl) discountCodeEl.textContent = '';
+      if (origTotalEl) origTotalEl.style.display = 'none';
+      if (totalAmountEl && typeof baseAmountVnd === 'number') {
+        totalAmountEl.textContent = `${baseAmountVnd.toLocaleString('vi-VN').replace(/,/g, '.')} VNĐ`;
+      }
+    }
+  }
+
+  function resetCheckoutPromoState(keepFeedback = false) {
+    appliedPromoState = null;
+    isValidatingPromo = false;
+    const promoInput = document.getElementById('checkoutPromoInput');
+    if (promoInput) promoInput.value = '';
+    const btnApply = document.getElementById('btnApplyCheckoutPromo');
+    if (btnApply) {
+      btnApply.disabled = false;
+      btnApply.textContent = t('checkout_promo_btn_apply', 'Áp dụng');
+    }
+    if (!keepFeedback) {
+      setCheckoutPromoFeedback('', '');
+    }
+    const { planObj } = resolveCheckoutPlanObj(activeCheckoutPlanCode);
+    renderCheckoutPromoSummary(activeCheckoutPlanCode, planObj.price_vnd || 39000);
+  }
+
+  async function applyCheckoutPromoCode(rawCodeInput, opts = {}) {
+    if (isValidatingPromo) return null;
+
+    const promoInput = document.getElementById('checkoutPromoInput');
+    const rawCode = typeof rawCodeInput === 'string'
+      ? rawCodeInput
+      : (promoInput ? promoInput.value : '');
+    const normalizedCode = String(rawCode || '').trim().toUpperCase();
+
+    if (!normalizedCode) {
+      setCheckoutPromoFeedback(
+        t('checkout_promo_empty_error', 'Vui lòng nhập mã giảm giá trước khi áp dụng.'),
+        'error'
+      );
+      return null;
+    }
+
+    const token = getStoredToken();
+    if (!token || typeof fetch !== 'function') {
+      setCheckoutPromoFeedback(
+        t('checkout_promo_conn_error', 'Không thể kiểm tra mã giảm giá lúc này. Vui lòng thử lại.'),
+        'error'
+      );
+      return null;
+    }
+
+    const targetPlan = normalizePlanCodeInput(opts.planCode || activeCheckoutPlanCode);
+    const btnApply = document.getElementById('btnApplyCheckoutPromo');
+    isValidatingPromo = true;
+    if (btnApply) {
+      btnApply.disabled = true;
+      btnApply.textContent = t('checkout_promo_btn_applying', 'Đang kiểm tra...');
+    }
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/pricing/promo-codes/validate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          plan_code: targetPlan,
+          promo_code: normalizedCode,
+        }),
+      });
+
+      const body = res ? await res.json().catch(() => null) : null;
+      if (res && res.ok && body && body.success && body.data) {
+        appliedPromoState = body.data;
+        if (promoInput) promoInput.value = body.data.promo_code;
+        renderCheckoutOrderSummary(targetPlan);
+        setCheckoutPromoFeedback(
+          t(
+            'checkout_promo_applied_msg',
+            `Đã áp dụng mã ${body.data.promo_code}: giảm ${formatVnd(body.data.discount_amount_vnd)}.`,
+            {
+              code: body.data.promo_code,
+              amount: formatVnd(body.data.discount_amount_vnd),
+            }
+          ),
+          'success'
+        );
+
+        stopCheckoutTimers();
+        setCheckoutViewState('pending');
+        await initiateSubscriptionTransaction(targetPlan, body.data.promo_code);
+        return body.data;
+      }
+
+      const errMsg =
+        (body && (body.message || body.detail)) ||
+        t('checkout_promo_invalid_fallback', 'Mã giảm giá không hợp lệ hoặc không thể áp dụng cho gói này.');
+      if (opts.onPlanSwitch) {
+        appliedPromoState = null;
+        if (promoInput) promoInput.value = '';
+        renderCheckoutOrderSummary(targetPlan);
+        setCheckoutPromoFeedback(
+          t(
+            'checkout_promo_plan_switched_removed',
+            `Mã ${normalizedCode} không áp dụng cho gói mới nên đã được gỡ bỏ.`,
+            { code: normalizedCode }
+          ),
+          'error'
+        );
+      } else {
+        setCheckoutPromoFeedback(errMsg, 'error');
+      }
+      return null;
+    } catch (_err) {
+      setCheckoutPromoFeedback(
+        t('checkout_promo_conn_error', 'Không thể kiểm tra mã giảm giá lúc này. Vui lòng thử lại.'),
+        'error'
+      );
+      return null;
+    } finally {
+      isValidatingPromo = false;
+      if (btnApply) {
+        btnApply.disabled = false;
+        btnApply.textContent = t('checkout_promo_btn_apply', 'Áp dụng');
+      }
+    }
+  }
+
+  async function removeCheckoutPromoCode() {
+    const targetPlan = normalizePlanCodeInput(activeCheckoutPlanCode);
+    resetCheckoutPromoState(true);
+    setCheckoutPromoFeedback(
+      t('checkout_promo_removed_msg', 'Đã gỡ mã giảm giá.'),
+      'success'
+    );
+    stopCheckoutTimers();
+    setCheckoutViewState('pending');
+    const fallbackData = buildFallbackCheckoutData(targetPlan);
+    renderTransactionDetails(fallbackData);
+    startCountdownTimer(fallbackData.expires_in_seconds);
+    await initiateSubscriptionTransaction(targetPlan, null);
   }
 
   const DEFAULT_VIETQR_PRO_IMAGE = 'assets/images/qr-code-payment.png';
@@ -1768,7 +2017,21 @@
       accountNumEl.textContent = bank.account_number || DEFAULT_BANK_INFO.account_number;
     }
     if (transferAmountEl) {
-      transferAmountEl.textContent = formatVnd(txData.amount_vnd || 39000);
+      const displayAmt = typeof txData.amount_vnd === 'number' ? txData.amount_vnd : 39000;
+      transferAmountEl.textContent = formatVnd(displayAmt);
+    }
+    if (txData.promo_code && typeof txData.discount_amount_vnd === 'number' && txData.discount_amount_vnd > 0) {
+      appliedPromoState = {
+        promo_code: txData.promo_code,
+        plan_code: txData.plan_code || activeCheckoutPlanCode,
+        original_amount_vnd: typeof txData.original_amount_vnd === 'number' ? txData.original_amount_vnd : txData.amount_vnd + txData.discount_amount_vnd,
+        discount_amount_vnd: txData.discount_amount_vnd,
+        final_amount_vnd: txData.amount_vnd,
+      };
+      renderCheckoutPromoSummary(
+        txData.plan_code || activeCheckoutPlanCode,
+        appliedPromoState.original_amount_vnd
+      );
     }
     if (transferNoteEl) {
       transferNoteEl.textContent =
@@ -1869,6 +2132,7 @@
     }
 
     const normalizedCode = normalizePlanCodeInput(planCodeInput);
+    activeCheckoutPlanCode = normalizedCode;
 
     setBillingCycle(normalizedCode.endsWith('yearly') ? 'yearly' : 'monthly');
 
@@ -1888,6 +2152,7 @@
 
     stopCheckoutTimers();
     setCheckoutViewState('pending');
+    resetCheckoutPromoState(false);
     renderCheckoutOrderSummary(normalizedCode);
 
     // Render immediate preview while requesting backend VietQR payload
@@ -1895,11 +2160,12 @@
     renderTransactionDetails(fallbackData);
     startCountdownTimer(fallbackData.expires_in_seconds);
 
-    await initiateSubscriptionTransaction(normalizedCode);
+    await initiateSubscriptionTransaction(normalizedCode, null);
   }
 
   function closeCheckoutModal() {
     stopCheckoutTimers();
+    resetCheckoutPromoState(false);
     const modal = document.getElementById('pricingCheckoutModal');
     if (modal) {
       modal.setAttribute('hidden', '');
@@ -1919,22 +2185,49 @@
 
   async function switchCheckoutPlan(newPlanCode) {
     const targetCode = normalizePlanCodeInput(newPlanCode);
+    const prevPromoCode = appliedPromoState && appliedPromoState.promo_code ? appliedPromoState.promo_code : null;
+    activeCheckoutPlanCode = targetCode;
     setBillingCycle(targetCode.endsWith('yearly') ? 'yearly' : 'monthly');
     stopCheckoutTimers();
     setCheckoutViewState('pending');
-    renderCheckoutOrderSummary(targetCode);
+
+    if (prevPromoCode) {
+      appliedPromoState = null;
+      renderCheckoutOrderSummary(targetCode);
+      const revalidated = await applyCheckoutPromoCode(prevPromoCode, {
+        planCode: targetCode,
+        onPlanSwitch: true,
+      });
+      if (revalidated) {
+        return;
+      }
+    } else {
+      renderCheckoutOrderSummary(targetCode);
+    }
 
     const fallbackData = buildFallbackCheckoutData(targetCode);
     renderTransactionDetails(fallbackData);
     startCountdownTimer(fallbackData.expires_in_seconds);
 
-    await initiateSubscriptionTransaction(targetCode);
+    await initiateSubscriptionTransaction(targetCode, null);
   }
 
-  async function initiateSubscriptionTransaction(planCode) {
+  async function initiateSubscriptionTransaction(planCode, promoCodeOverride) {
     const token = getStoredToken();
     if (!token || typeof fetch !== 'function') {
       return currentTransaction;
+    }
+
+    const resolvedPromo =
+      promoCodeOverride !== undefined
+        ? promoCodeOverride
+        : (appliedPromoState && appliedPromoState.promo_code ? appliedPromoState.promo_code : null);
+    const payload = {
+      plan_code: planCode,
+      payment_method: 'vietqr',
+    };
+    if (resolvedPromo) {
+      payload.promo_code = resolvedPromo;
     }
 
     try {
@@ -1945,10 +2238,7 @@
           Authorization: `Bearer ${token}`,
           Accept: 'application/json',
         },
-        body: JSON.stringify({
-          plan_code: planCode,
-          payment_method: 'vietqr',
-        }),
+        body: JSON.stringify(payload),
       });
 
       if (res && res.ok) {
@@ -4044,7 +4334,8 @@
     </tbody>
   </table>
   <div class="totals">
-    <div class="tot-row"><span>Tạm tính:</span><span>${escapeHtml(tx.amount_display)}</span></div>
+    <div class="tot-row"><span>Tạm tính:</span><span>${escapeHtml(tx.original_amount_display || tx.amount_display)}</span></div>
+    ${tx.promo_code && tx.discount_amount_vnd > 0 ? `<div class="tot-row" style="color: #047857;"><span>Mã giảm giá (${escapeHtml(tx.promo_code)}):</span><span>-${escapeHtml(tx.discount_amount_display || formatVnd(tx.discount_amount_vnd))}</span></div>` : ''}
     <div class="tot-row"><span>Thuế GTGT (0%):</span><span>0 VNĐ</span></div>
     <div class="tot-row grand"><span>Tổng thanh toán:</span><span>${escapeHtml(tx.total_amount_display || tx.amount_display)}</span></div>
   </div>
@@ -4108,6 +4399,9 @@
       openCheckout: openCheckoutModal,
       closeCheckout: closeCheckoutModal,
       switchCheckoutPlan,
+      applyCheckoutPromoCode,
+      removeCheckoutPromoCode,
+      getAppliedPromoState: () => (appliedPromoState ? { ...appliedPromoState } : null),
       pollTransactionStatus,
       simulatePaymentSuccess,
       handlePaymentCompleted,
