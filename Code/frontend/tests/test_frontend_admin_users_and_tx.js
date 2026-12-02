@@ -445,6 +445,42 @@ test('VietQR Transactions: Renders summary KPIs, code chips, plan pills, and act
   assert(html.includes('Đã xử lý'), 'Completed transaction must render processed label');
   assert(html.includes('btn-tx-approve') && html.includes('Hoàn tất'), 'Pending transaction must render complete/approve CTA');
   assert(html.includes('btn-tx-reject') && html.includes('Từ chối'), 'Pending transaction must render reject CTA');
+
+  // Verify Ultra monthly & yearly plans render as Ultra (not Pro)
+  env.admin.renderAdminTransactions({
+    total_revenue_vnd: 999000,
+    total_revenue_display: '999.000đ',
+    pending_count: 0,
+    completed_count: 2,
+    page: 1,
+    total_pages: 1,
+    total_count: 2,
+    items: [
+      {
+        transaction_code: 'SUB-15-74734-4B',
+        user_email: '1@gmail.com',
+        plan_code: 'ultra_monthly',
+        plan_name: 'Gói Ultra Hàng Tháng',
+        amount_display: '99.000đ',
+        payment_status: 'completed',
+        created_at: '2026-12-02T13:58:32Z',
+      },
+      {
+        transaction_code: 'SUB-15-99999-9A',
+        user_email: '2@gmail.com',
+        plan_code: 'ultra_yearly',
+        plan_name: 'Gói Ultra Hàng Năm',
+        amount_display: '900.000đ',
+        payment_status: 'completed',
+        created_at: '2026-12-02T14:00:00Z',
+      },
+    ],
+  });
+  const ultraHtml = env.elements.adminTxTableBody.innerHTML;
+  assert(ultraHtml.includes('Gói Ultra Hàng Tháng'), 'Ultra monthly must display Gói Ultra Hàng Tháng');
+  assert(ultraHtml.includes('Gói Ultra Hàng Năm'), 'Ultra yearly must display Gói Ultra Hàng Năm');
+  assert(!ultraHtml.includes('Gói Pro Hàng Tháng'), 'Ultra monthly must never be mislabeled as Gói Pro Hàng Tháng');
+  assert(ultraHtml.includes('tx-plan-pill ultra'), 'Ultra plan must receive ultra accent pill class');
 });
 
 test('i18n Live Switch: Changing VI -> EN updates Users, IP Logs, and VietQR tables cleanly', () => {
