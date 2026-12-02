@@ -21,6 +21,7 @@ from app.models.access_log import UserAccessLog
 from app.models.document import Document
 from app.models.feedback import Feedback, FeedbackStatus, FeedbackTopic
 from app.models.processing_history import ActionType, ProcessingHistory, ProcessingStatus
+from app.models.promo_code import PromoCode, PromoDiscountType, PromoPlanScope
 from app.models.subscription import (
     PaymentStatus,
     PaymentTransaction,
@@ -36,6 +37,11 @@ from app.schemas.admin import (
     AdminFeedbackDetailResponse,
     AdminFeedbackItem,
     AdminFeedbackListResponse,
+    AdminPromoCodeCreateRequest,
+    AdminPromoCodeDeleteResponse,
+    AdminPromoCodeItem,
+    AdminPromoCodeListResponse,
+    AdminPromoCodeUpdateRequest,
     AdminRevenueChartSummary,
     AdminRevenueDayPoint,
     AdminServiceUsageStats,
@@ -902,4 +908,378 @@ class AdminService:
             linked_user=linked_user,
             effective_role=effective_role,
         )
+
+    # ── Promo Code & Discount Campaign Management ──────────────────────
+
+    _VALID_PROMO_STATUS_FILTERS = frozenset({"active", "disabled", "scheduled", "expired", "exhausted"})
+
+    @staticmethod
+    def _build_promo_code_item(
+        promo: PromoCode,
+        transactions_count: int = 0,
+        now_utc: Optional[datetime] = None,
+    ) -> AdminPromoCodeItem:
+        """Convert an ORM PromoCode into an AdminPromoCodeItem DTO."""
+        effective_status = promo.compute_effective_status(now=now_utc)
+        return AdminPromoCodeItem(
+            id=promo.id,
+            code=promo.code,
+            description=promo.description,
+            discount_type=PromoDiscountType(promo.discount_type),
+            discount_value=int(promo.discount_value),
+            max_discount_vnd=promo.max_discount_vnd,
+            applicable_plan=PromoPlanScope(promo.applicable_plan),
+            max_uses=promo.max_uses,
+            used_count=int(promo.used_count or 0),
+            per_user_limit=int(promo.per_user_limit or 1),
+            starts_at=promo.starts_at,
+            expires_at=promo.expires_at,
+            is_active=bool(promo.is_active),
+            effective_status=effective_status,  # type: ignore[arg-type]
+            transactions_count=int(transactions_count),
+            created_at=promo.created_at,
+            updated_at=promo.updated_at,
+        )
+
+    @staticmethod
+    def list_promo_codes(
+        db: Session,
+        page: int = 1,
+        limit: int = 10,
+        search: Optional[str] = None,
+        status: Optional[str] = None,
+        applicable_plan: Optional[str] = None,
+    ) -> AdminPromoCodeListResponse:
+        """
+        Query paginated promo codes with search, effective status filter,
+        applicable plan filter, linked transaction counts, and lifecycle summaries.
+        """
+        safe_page = max(1, page)
+        safe_limit = min(max(1, limit), 100)
+        now_utc = datetime.now(timezone.utc)
+
+        normalized_status: Optional[str] = None
+        if status and status.strip() and status.strip().lower() != "all":
+            candidate = status.strip().lower()
+            if candidate not in AdminService._VALID_PROMO_STATUS_FILTERS:
+                valid_list = ", ".join(sorted(AdminService._VALID_PROMO_STATUS_FILTERS))
+                raise BadRequestException(
+                    message=f"Bộ lọc trạng thái mã giảm giá '{status}' không hợp lệ. Chỉ chấp nhận: {valid_list}, all.",
+                    error_code="INVALID_PROMO_STATUS",
+                )
+            normalized_status = candidate
+
+        normalized_plan: Optional[str] = None
+        if applicable_plan and applicable_plan.strip() and applicable_plan.strip().lower() != "all":
+            try:
+                normalized_plan = PromoPlanScope(applicable_plan.strip().lower()).value
+            except ValueError as exc:
+                valid_plans = ", ".join(scope.value for scope in PromoPlanScope)
+                raise BadRequestException(
+                    message=f"Bộ lọc gói áp dụng '{applicable_plan}' không hợp lệ. Chỉ chấp nhận: {valid_plans}.",
+                    error_code="INVALID_PROMO_PLAN_SCOPE",
+                ) from exc
+
+        all_promos = (
+            db.query(PromoCode)
+            .order_by(PromoCode.created_at.desc(), PromoCode.id.desc())
+            .all()
+        )
+
+        # Compute system-wide lifecycle summary counters across all promo codes
+        status_counts: dict[str, int] = {
+            "active": 0,
+            "disabled": 0,
+            "scheduled": 0,
+            "expired": 0,
+            "exhausted": 0,
+        }
+        status_by_id: dict[int, str] = {}
+        for promo in all_promos:
+            eff = promo.compute_effective_status(now=now_utc)
+            status_by_id[promo.id] = eff
+            status_counts[eff] = status_counts.get(eff, 0) + 1
+
+        # Apply in-memory filters (promo catalog is small; effective status is time-derived)
+        kw = search.strip().lower() if search and search.strip() else None
+        filtered: list[PromoCode] = []
+        for promo in all_promos:
+            if normalized_status and status_by_id.get(promo.id) != normalized_status:
+                continue
+            if normalized_plan and promo.applicable_plan != normalized_plan:
+                continue
+            if kw:
+                code_match = kw in (promo.code or "").lower()
+                desc_match = kw in (promo.description or "").lower()
+                if not (code_match or desc_match):
+                    continue
+            filtered.append(promo)
+
+        total_count = len(filtered)
+        total_pages = max(1, math.ceil(total_count / safe_limit)) if total_count > 0 else 1
+        offset = (safe_page - 1) * safe_limit
+        page_records = filtered[offset : offset + safe_limit]
+
+        # Batch count linked payment transactions for the current page to avoid N+1 queries
+        tx_counts_map: dict[int, int] = {}
+        page_ids = [p.id for p in page_records]
+        if page_ids:
+            tx_rows = (
+                db.query(PaymentTransaction.promo_code_id, func.count(PaymentTransaction.id))
+                .filter(PaymentTransaction.promo_code_id.in_(page_ids))
+                .group_by(PaymentTransaction.promo_code_id)
+                .all()
+            )
+            tx_counts_map = {int(pid): int(cnt) for pid, cnt in tx_rows if pid is not None}
+
+        items = [
+            AdminService._build_promo_code_item(
+                promo=p,
+                transactions_count=tx_counts_map.get(p.id, 0),
+                now_utc=now_utc,
+            )
+            for p in page_records
+        ]
+
+        return AdminPromoCodeListResponse(
+            items=items,
+            total_count=total_count,
+            page=safe_page,
+            limit=safe_limit,
+            total_pages=total_pages,
+            active_count=status_counts["active"],
+            disabled_count=status_counts["disabled"],
+            scheduled_count=status_counts["scheduled"],
+            expired_count=status_counts["expired"],
+            exhausted_count=status_counts["exhausted"],
+        )
+
+    @staticmethod
+    def create_promo_code(
+        db: Session,
+        payload: AdminPromoCodeCreateRequest,
+    ) -> AdminPromoCodeItem:
+        """Create a new promotional code after enforcing case-insensitive code uniqueness."""
+        normalized_code = payload.code.strip().upper()
+        existing = (
+            db.query(PromoCode)
+            .filter(func.upper(PromoCode.code) == normalized_code)
+            .first()
+        )
+        if existing is not None:
+            raise BadRequestException(
+                message=f"Mã giảm giá '{normalized_code}' đã tồn tại trong hệ thống.",
+                error_code="PROMO_CODE_ALREADY_EXISTS",
+                details={"code": normalized_code},
+            )
+
+        now_utc = datetime.now(timezone.utc)
+        promo = PromoCode(
+            code=normalized_code,
+            description=payload.description,
+            discount_type=payload.discount_type.value,
+            discount_value=payload.discount_value,
+            max_discount_vnd=(
+                payload.max_discount_vnd
+                if payload.discount_type == PromoDiscountType.PERCENT
+                else None
+            ),
+            applicable_plan=payload.applicable_plan.value,
+            max_uses=payload.max_uses,
+            used_count=0,
+            per_user_limit=payload.per_user_limit,
+            starts_at=PromoCode._ensure_utc(payload.starts_at),
+            expires_at=PromoCode._ensure_utc(payload.expires_at),
+            is_active=payload.is_active,
+            created_at=now_utc,
+            updated_at=now_utc,
+        )
+
+        try:
+            db.add(promo)
+            db.commit()
+            db.refresh(promo)
+        except SQLAlchemyError as exc:
+            db.rollback()
+            raise AppException(
+                message="Lỗi cơ sở dữ liệu khi tạo mã giảm giá. Vui lòng thử lại sau.",
+                status_code=500,
+                error_code="DATABASE_ERROR",
+                details=None,
+            ) from exc
+
+        return AdminService._build_promo_code_item(promo=promo, transactions_count=0, now_utc=now_utc)
+
+    @staticmethod
+    def update_promo_code(
+        db: Session,
+        promo_id: int,
+        payload: AdminPromoCodeUpdateRequest,
+    ) -> AdminPromoCodeItem:
+        """
+        Partially update an existing promo code and re-validate combined discount
+        and schedule invariants.
+        """
+        promo = db.query(PromoCode).filter(PromoCode.id == promo_id).first()
+        if promo is None:
+            raise NotFoundException(
+                message=f"Không tìm thấy mã giảm giá với ID {promo_id}.",
+                details={"promo_id": promo_id},
+            )
+
+        fields_set = payload.model_fields_set
+        new_discount_type = (
+            payload.discount_type.value
+            if "discount_type" in fields_set and payload.discount_type is not None
+            else promo.discount_type
+        )
+        new_discount_value = (
+            int(payload.discount_value)
+            if "discount_value" in fields_set and payload.discount_value is not None
+            else int(promo.discount_value)
+        )
+        new_max_discount = (
+            payload.max_discount_vnd
+            if "max_discount_vnd" in fields_set
+            else promo.max_discount_vnd
+        )
+        new_max_uses = payload.max_uses if "max_uses" in fields_set else promo.max_uses
+        new_starts_at = (
+            PromoCode._ensure_utc(payload.starts_at)
+            if "starts_at" in fields_set
+            else PromoCode._ensure_utc(promo.starts_at)
+        )
+        new_expires_at = (
+            PromoCode._ensure_utc(payload.expires_at)
+            if "expires_at" in fields_set
+            else PromoCode._ensure_utc(promo.expires_at)
+        )
+
+        if new_discount_type == PromoDiscountType.PERCENT.value:
+            if new_discount_value < 1 or new_discount_value > 100:
+                raise BadRequestException(
+                    message="Mức giảm theo phần trăm phải nằm trong khoảng 1 đến 100.",
+                    error_code="INVALID_PROMO_DISCOUNT_VALUE",
+                )
+        elif new_discount_type == PromoDiscountType.FIXED_VND.value:
+            if new_discount_value < 1000:
+                raise BadRequestException(
+                    message="Mức giảm cố định theo VNĐ phải tối thiểu 1.000đ.",
+                    error_code="INVALID_PROMO_DISCOUNT_VALUE",
+                )
+            new_max_discount = None
+
+        if new_starts_at is not None and new_expires_at is not None and new_expires_at <= new_starts_at:
+            raise BadRequestException(
+                message="Thời điểm hết hạn phải lớn hơn thời điểm bắt đầu.",
+                error_code="INVALID_PROMO_DATE_RANGE",
+            )
+
+        if new_max_uses is not None and new_max_uses < int(promo.used_count or 0):
+            raise BadRequestException(
+                message=(
+                    f"Giới hạn lượt dùng tối đa ({new_max_uses}) không thể nhỏ hơn "
+                    f"số lượt đã sử dụng hiện tại ({promo.used_count})."
+                ),
+                error_code="INVALID_PROMO_MAX_USES",
+            )
+
+        if "description" in fields_set:
+            promo.description = payload.description
+        promo.discount_type = new_discount_type
+        promo.discount_value = new_discount_value
+        promo.max_discount_vnd = new_max_discount
+        if "applicable_plan" in fields_set and payload.applicable_plan is not None:
+            promo.applicable_plan = payload.applicable_plan.value
+        promo.max_uses = new_max_uses
+        if "per_user_limit" in fields_set and payload.per_user_limit is not None:
+            promo.per_user_limit = payload.per_user_limit
+        promo.starts_at = new_starts_at
+        promo.expires_at = new_expires_at
+        if "is_active" in fields_set and payload.is_active is not None:
+            promo.is_active = payload.is_active
+
+        now_utc = datetime.now(timezone.utc)
+        promo.updated_at = now_utc
+
+        try:
+            db.commit()
+            db.refresh(promo)
+        except SQLAlchemyError as exc:
+            db.rollback()
+            raise AppException(
+                message="Lỗi cơ sở dữ liệu khi cập nhật mã giảm giá. Vui lòng thử lại sau.",
+                status_code=500,
+                error_code="DATABASE_ERROR",
+                details=None,
+            ) from exc
+
+        tx_count = (
+            db.query(func.count(PaymentTransaction.id))
+            .filter(PaymentTransaction.promo_code_id == promo.id)
+            .scalar()
+            or 0
+        )
+        return AdminService._build_promo_code_item(
+            promo=promo,
+            transactions_count=int(tx_count),
+            now_utc=now_utc,
+        )
+
+    @staticmethod
+    def delete_promo_code(
+        db: Session,
+        promo_id: int,
+    ) -> AdminPromoCodeDeleteResponse:
+        """
+        Delete an unused promo code, or soft-deactivate it when already referenced
+        by transactions or past redemptions so financial audit trails stay intact.
+        """
+        promo = db.query(PromoCode).filter(PromoCode.id == promo_id).first()
+        if promo is None:
+            raise NotFoundException(
+                message=f"Không tìm thấy mã giảm giá với ID {promo_id}.",
+                details={"promo_id": promo_id},
+            )
+
+        tx_count = int(
+            db.query(func.count(PaymentTransaction.id))
+            .filter(PaymentTransaction.promo_code_id == promo.id)
+            .scalar()
+            or 0
+        )
+        has_usage_history = tx_count > 0 or int(promo.used_count or 0) > 0
+        code_snapshot = promo.code
+
+        try:
+            if has_usage_history:
+                promo.is_active = False
+                promo.updated_at = datetime.now(timezone.utc)
+                db.commit()
+                return AdminPromoCodeDeleteResponse(
+                    id=promo.id,
+                    code=code_snapshot,
+                    action="deactivated",
+                    is_active=False,
+                    transactions_count=tx_count,
+                )
+
+            db.delete(promo)
+            db.commit()
+            return AdminPromoCodeDeleteResponse(
+                id=promo_id,
+                code=code_snapshot,
+                action="deleted",
+                is_active=False,
+                transactions_count=0,
+            )
+        except SQLAlchemyError as exc:
+            db.rollback()
+            raise AppException(
+                message="Lỗi cơ sở dữ liệu khi xóa mã giảm giá. Vui lòng thử lại sau.",
+                status_code=500,
+                error_code="DATABASE_ERROR",
+                details=None,
+            ) from exc
+
 
