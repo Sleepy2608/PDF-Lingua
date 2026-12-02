@@ -10,10 +10,11 @@ if not exist "%ROOT_DIR%Code\backend\venv\Scripts\python.exe" (
 )
 set BACKEND_DIR=%ROOT_DIR%Code\backend
 set FRONTEND_DIR=%ROOT_DIR%Code\frontend
+set FRONTEND_PORT=5500
 set FRONTEND_WELCOME=%FRONTEND_DIR%\welcome.html
 set FRONTEND_WORKSPACE=%FRONTEND_DIR%\index.html
-set FRONTEND_URL_WELCOME=http://localhost:5500/welcome.html
-set FRONTEND_URL_WORKSPACE=http://localhost:5500/index.html
+set FRONTEND_URL_WELCOME=http://localhost:%FRONTEND_PORT%/welcome.html
+set FRONTEND_URL_WORKSPACE=http://localhost:%FRONTEND_PORT%/index.html
 set FRONTEND_FILE=%FRONTEND_WELCOME%
 set VENV_PYTHON=%BACKEND_DIR%\venv\Scripts\python.exe
 set VENV_PIP=%BACKEND_DIR%\venv\Scripts\pip.exe
@@ -62,12 +63,7 @@ if not exist "%VENV_PYTHON%" (
     goto MENU
 )
 
-echo [*] Dang khoi dong Frontend HTTP Server tai http://localhost:5500 ...
-netstat -ano | findstr ":5500 " | findstr "LISTENING" > nul
-if errorlevel 1 (
-    start "PDF-Lingua Frontend (5500)" /min "%VENV_PYTHON%" -m http.server 5500 --directory "%FRONTEND_DIR%"
-    timeout /t 1 /nobreak > nul
-)
+call :ENSURE_FRONTEND
 
 echo [*] Dang mo trang Welcome Landing Page tai %FRONTEND_URL_WELCOME% ...
 start "" "%FRONTEND_URL_WELCOME%"
@@ -84,20 +80,42 @@ goto MENU
 
 :OPEN_WORKSPACE
 cls
-echo [*] Dang dam bao Frontend HTTP Server chay tai http://localhost:5500 ...
-netstat -ano | findstr ":5500 " | findstr "LISTENING" > nul
-if errorlevel 1 (
-    if exist "%VENV_PYTHON%" (
-        start "PDF-Lingua Frontend (5500)" /min "%VENV_PYTHON%" -m http.server 5500 --directory "%FRONTEND_DIR%"
-    ) else (
-        start "PDF-Lingua Frontend (5500)" /min python -m http.server 5500 --directory "%FRONTEND_DIR%"
-    )
-    timeout /t 1 /nobreak > nul
-)
+call :ENSURE_FRONTEND
 echo [*] Dang mo Workspace Ung dung tai %FRONTEND_URL_WORKSPACE% ...
 start "" "%FRONTEND_URL_WORKSPACE%"
 timeout /t 2 > nul
 goto MENU
+
+:ENSURE_FRONTEND
+set PY_CMD=python
+if exist "%VENV_PYTHON%" set PY_CMD=%VENV_PYTHON%
+
+set FRONTEND_PORT=
+for %%P in (5500 3000 5501) do call :TRY_FRONTEND_PORT %%P
+if not defined FRONTEND_PORT set FRONTEND_PORT=5500
+set FRONTEND_URL_WELCOME=http://localhost:%FRONTEND_PORT%/welcome.html
+set FRONTEND_URL_WORKSPACE=http://localhost:%FRONTEND_PORT%/index.html
+exit /b 0
+
+:TRY_FRONTEND_PORT
+if defined FRONTEND_PORT exit /b 0
+set CAND_PORT=%1
+netstat -ano | findstr ":%CAND_PORT% " | findstr "LISTENING" > nul
+if errorlevel 1 (
+    set FRONTEND_PORT=%CAND_PORT%
+    echo [*] Dang khoi dong Frontend HTTP Server tai http://localhost:%CAND_PORT% ...
+    start "PDF-Lingua Frontend (%CAND_PORT%)" /min "%PY_CMD%" -m http.server %CAND_PORT% --directory "%FRONTEND_DIR%"
+    timeout /t 1 /nobreak > nul
+    exit /b 0
+)
+"%PY_CMD%" -c "import urllib.request,sys; r=urllib.request.urlopen('http://127.0.0.1:%CAND_PORT%/welcome.html',timeout=1); sys.exit(0 if r.status==200 else 1)" > nul 2>&1
+if not errorlevel 1 (
+    set FRONTEND_PORT=%CAND_PORT%
+    echo [*] Frontend HTTP Server da san sang tai http://localhost:%CAND_PORT%
+    exit /b 0
+)
+echo [!] Port %CAND_PORT% dang bi ung dung khac su dung, dang thu port tiep theo...
+exit /b 0
 
 :RUN_TESTS
 cls
