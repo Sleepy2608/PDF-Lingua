@@ -72,7 +72,7 @@ echo [*] Khoi dong Backend API Server tai http://127.0.0.1:8000 ...
 echo [*] Nhan Ctrl + C tren cua so nay de dung server khi hoan tat.
 echo.
 cd /d "%BACKEND_DIR%"
-"%VENV_PYTHON%" -m uvicorn app.main:app --reload --port 8000
+"%VENV_PYTHON%" -m uvicorn app.main:app --reload --reload-dir app --port 8000
 echo.
 echo [!] Server da dung.
 pause
