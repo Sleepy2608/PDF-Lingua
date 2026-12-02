@@ -204,9 +204,35 @@ def test_admin_stats_returns_accurate_metrics(admin_test_env):
     assert data["locked_users"] == 1
     assert data["free_users"] == 2
     assert data["pro_users"] == 1
+    assert data["ultra_users"] == 0
     assert data["admin_users"] == 1
     assert data["total_documents"] == 2
     assert data["total_storage_bytes"] == 1024 + 4096
+
+
+def test_admin_stats_counts_ultra_users(admin_test_env):
+    """Admin stats accurately count Ultra tier accounts alongside Free/Pro/Admin."""
+    db_gen = app.dependency_overrides[get_db]()
+    db = next(db_gen)
+    try:
+        ultra_user = User(
+            email="ultra_stats@example.com",
+            hashed_password="pw_ultra_hash",
+            full_name="Ultra Stats",
+            role=UserRole.ULTRA,
+            is_active=True,
+        )
+        db.add(ultra_user)
+        db.commit()
+    finally:
+        db.close()
+
+    headers = {"Authorization": f"Bearer {admin_test_env['admin_token']}"}
+    res = client.get("/api/admin/stats", headers=headers)
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert data["total_users"] == 5
+    assert data["ultra_users"] == 1
 
 
 # ==============================================================================
