@@ -347,10 +347,37 @@ class PaymentTransaction(Base):
         default=None,
         comment="Resulting subscription ID once payment completes.",
     )
+    promo_code_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("promo_codes.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+        default=None,
+        comment="Applied promo code ID, if any.",
+    )
+    promo_code_snapshot: Mapped[str | None] = mapped_column(
+        String(50),
+        nullable=True,
+        default=None,
+        comment="Immutable snapshot of the promo code string used at checkout.",
+    )
+    original_amount_vnd: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+        default=None,
+        comment="Pre-discount plan price in VND at the time of checkout.",
+    )
+    discount_amount_vnd: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+        comment="Discount amount in VND deducted by promo code.",
+    )
     amount_vnd: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
-        comment="Transaction amount in VND (e.g. 49000 or 399000).",
+        comment="Final payable transaction amount in VND.",
     )
     payment_method: Mapped[str] = mapped_column(
         String(50),
@@ -394,6 +421,7 @@ class PaymentTransaction(Base):
     user = relationship("User", back_populates="payment_transactions")
     plan: Mapped["PricingPlan"] = relationship("PricingPlan", back_populates="transactions")
     subscription: Mapped["Subscription | None"] = relationship("Subscription", back_populates="transactions")
+    promo_code = relationship("PromoCode", back_populates="transactions")
 
     def __repr__(self) -> str:
         return (
