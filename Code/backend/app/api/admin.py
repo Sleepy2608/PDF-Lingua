@@ -212,7 +212,7 @@ async def approve_transaction(
     db: Session = Depends(get_db),
 ):
     """
-    Approve/complete a pending VietQR payment transaction and activate the user's Pro subscription.
+    Approve/complete a pending VietQR payment transaction and activate the user's Pro or Ultra subscription.
     """
     logger.info(f"[Admin] Admin {current_admin.email} approving/completing transaction {transaction_code}.")
     result = SubscriptionService.confirm_transaction_payment(
@@ -222,7 +222,7 @@ async def approve_transaction(
     )
     return ApiResponse(
         data=result,
-        message=f"Đã hoàn tất xử lý giao dịch {transaction_code} và kích hoạt gói Pro thành công.",
+        message=f"Đã hoàn tất xử lý giao dịch {transaction_code} và kích hoạt {result.plan_name} thành công.",
     )
 
 

@@ -105,7 +105,7 @@ async def subscribe_to_plan(
     )
     return ApiResponse(
         data=checkout,
-        message="Khởi tạo đơn hàng nâng cấp gói Pro và mã VietQR thành công.",
+        message=f"Khởi tạo đơn hàng nâng cấp {checkout.plan_name} và mã VietQR thành công.",
     )
 
 
@@ -169,7 +169,7 @@ async def simulate_transaction_payment(
     )
     return ApiResponse(
         data=result,
-        message="Xác nhận thanh toán nâng cấp gói Pro thành công.",
+        message=f"Xác nhận thanh toán nâng cấp {result.plan_name} thành công.",
     )
 
 
@@ -234,7 +234,7 @@ async def cancel_my_subscription(
     cancelled_sub = SubscriptionService.cancel_subscription(db=db, user=current_user)
     return ApiResponse(
         data=cancelled_sub,
-        message="Đã hủy gia hạn tự động gói dịch vụ Pro thành công.",
+        message=f"Đã hủy gia hạn tự động {cancelled_sub.plan_name} thành công.",
     )
 
 
