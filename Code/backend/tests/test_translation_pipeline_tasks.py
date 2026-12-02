@@ -70,6 +70,28 @@ def test_pdfl_120_all_tiers_fail_graceful_fallback_raw():
         assert engine == "fallback_raw"
 
 
+def test_cloud_ip_blocked_uses_authenticated_llm_fallback():
+    """When Google GTX, GoogleTranslator, and MyMemory fail (e.g. Render IP blocked), use LLM fallback."""
+    service = TranslationService()
+    mock_resp = MagicMock()
+    mock_resp.read.return_value = b'{"choices": [{"message": {"content": "Van ban quan trong."}}]}'
+    mock_resp.__enter__.return_value = mock_resp
+    mock_resp.__exit__.return_value = False
+
+    with (
+        patch.object(service, "_translate_google_gtx", side_effect=urllib.error.URLError("429 Too Many Requests")),
+        patch("app.services.translation_service.GoogleTranslator", side_effect=Exception("429 Too Many Requests")),
+        patch("app.services.translation_service.MyMemoryTranslator", side_effect=Exception("Quota exceeded")),
+        patch("app.services.translation_service.settings.GEMINI_API_KEY", "test-gemini-key-123456"),
+        patch("app.services.translation_service.urllib.request.urlopen", return_value=mock_resp) as mock_urlopen,
+    ):
+        translated, engine = service.translate_chunk("Important text.", target_lang="vi", source_lang="en")
+
+        assert translated == "Van ban quan trong."
+        assert engine == "llm_fallback"
+        mock_urlopen.assert_called_once()
+
+
 def test_pdfl_120_empty_chunk_handled_without_network():
     """Verify empty or whitespace-only chunks return cleanly without invoking remote APIs."""
     service = TranslationService()

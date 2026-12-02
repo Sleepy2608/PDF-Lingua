@@ -10,6 +10,7 @@ from typing import Any
 
 from deep_translator import GoogleTranslator, MyMemoryTranslator
 
+from app.core.config import settings
 from app.core.logger import logger
 
 
@@ -465,6 +466,63 @@ class TranslationService:
 
         return self._join_translated_pieces(translated_pieces)
 
+    def _resolve_llm_credentials(self) -> tuple[str, str, str] | None:
+        """Return (base_url, api_key, model) for the first configured LLM provider, or None."""
+        placeholder_keys = {"", "your-bai-api-key-here", "your-api-key", "changeme"}
+        gemini_key = (settings.GEMINI_API_KEY or "").strip()
+        bai_key = (settings.BAI_API_KEY or "").strip()
+        openai_key = (settings.OPENAI_API_KEY or "").strip()
+
+        if gemini_key and gemini_key not in placeholder_keys:
+            base = (settings.GEMINI_BASE_URL or "https://generativelanguage.googleapis.com/v1beta/openai").rstrip("/")
+            return base, gemini_key, settings.GEMINI_MODEL or "gemini-2.0-flash"
+        if bai_key and bai_key not in placeholder_keys:
+            base = (settings.BAI_BASE_URL or "https://api.b.ai/v1").rstrip("/")
+            return base, bai_key, settings.BAI_MODEL_CHAT or "gpt-5-mini"
+        if openai_key and openai_key not in placeholder_keys:
+            return "https://api.openai.com/v1", openai_key, "gpt-4o-mini"
+        return None
+
+    def _translate_via_llm(self, chunk: str, target_lang: str, source_lang: str = "auto") -> str:
+        """Authenticated LLM translation fallback immune to shared cloud IP blocks."""
+        creds = self._resolve_llm_credentials()
+        if not creds:
+            return ""
+        base_url, api_key, model = creds
+        endpoint = f"{base_url}/chat/completions"
+        src_hint = f"from {source_lang} " if source_lang and source_lang != "auto" else ""
+        payload = {
+            "model": model,
+            "temperature": 0.1,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        f"You are a precise academic translator. Translate the user text {src_hint}to '{target_lang}'. "
+                        "Preserve line breaks, numbers, markdown, and structure. Output ONLY the translated text."
+                    ),
+                },
+                {"role": "user", "content": chunk},
+            ],
+        }
+        req = urllib.request.Request(
+            endpoint,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {api_key}",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+        data = json.loads(raw)
+        choices = data.get("choices") or []
+        if not choices:
+            return ""
+        content = (choices[0].get("message") or {}).get("content") or ""
+        return str(content).strip()
+
     def translate_chunk(self, chunk: str, target_lang: str, source_lang: str = "auto") -> tuple[str, str]:
         if not chunk.strip():
             return "", "none"
@@ -539,6 +597,18 @@ class TranslationService:
                         engine = "mymemory"
             except Exception as e:
                 logger.error(f"[Translation] MyMemory fallback failed: {e}")
+
+        if not translated or not translated.strip():
+            try:
+                candidate = self._translate_via_llm(chunk, target_lang=norm_target, source_lang=norm_source)
+                if candidate and candidate.strip():
+                    if self._is_corrupted_translation_output(chunk, candidate):
+                        logger.warning("[Translation] LLM fallback returned corrupted symbol-heavy output.")
+                    else:
+                        translated = candidate
+                        engine = "llm_fallback"
+            except Exception as e:
+                logger.error(f"[Translation] LLM fallback failed: {e}")
 
         if not translated or not translated.strip():
             return chunk, "fallback_raw"

@@ -2026,6 +2026,10 @@ async function handleRetranslate() {
 
     updateCounters();
     updateExportUIState();
+    if (String(resData.engine_used || '').toLowerCase() === 'fallback_raw') {
+      showToast(t('workspace_retranslate_failed', 'Không thể kết nối dịch vụ dịch thuật lúc này. Vui lòng thử lại sau!'), 'error');
+      return false;
+    }
     showToast(isEnLanguage() ? `Translated to ${getLangName(newTargetLang)} successfully!` : `Đã dịch xong sang ${getLangName(newTargetLang)}!`, 'success');
     return true;
 
