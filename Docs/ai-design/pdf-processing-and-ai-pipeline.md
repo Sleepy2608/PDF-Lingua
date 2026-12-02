@@ -91,6 +91,13 @@ Hệ thống sử dụng bảng tra cứu dải mã Unicode để nhận diện 
   - Công thức vật lý / toán học (`E = mc^2`).
   - Dấu đầu dòng phân cấp danh sách (Số La Mã `I, II, III`, ký tự gạch đầu dòng `-`, `•`).
 
+### Chuỗi Fallback Dịch Thuật Đa Tầng (Cloud-Resilient Translation Pipeline):
+Để đảm bảo dịch ổn định trên cả môi trường Local lẫn Cloud Datacenter (Render), `TranslationService.translate_chunk()` thực thi tuần tự 4 tầng:
+1. **Tầng 1 - Google API ban đầu & Dự phòng miễn phí**: `Google GTX` -> `GoogleTranslator` (`deep-translator`) -> `MyMemoryTranslator`.
+2. **Tầng 2 - Microsoft Azure Translator (F0)**: Kích hoạt khi cấu hình `AZURE_TRANSLATOR_KEY` + `AZURE_TRANSLATOR_REGION`, tự chuẩn hóa `zh-Hans`/`zh-Hant`.
+3. **Tầng 3 - Google Cloud Translation API (v2)**: Kích hoạt khi cấu hình `GOOGLE_TRANSLATE_API_KEY`.
+4. **Tầng 4 - Authenticated LLM Fallback (ưu tiên Gemini)**: Tự động tách chuỗi nhiều API key (`,`/`;`), thử lần lượt model Gemini (`GEMINI_MODEL`, `gemini-2.5-flash`, `gemini-2.0-flash`) trước khi chuyển sang `BAI_API_KEY` / `OPENAI_API_KEY`. Nếu toàn bộ đều lỗi, trả về `fallback_raw` kèm thông báo lỗi rõ ràng trên giao diện.
+
 ---
 
 ## 5. Cơ Chế Tóm Tắt Văn Bản Lớn Map-Reduce & Offline Fallback

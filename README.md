@@ -81,13 +81,13 @@ Dự án được xây dựng và phát triển bởi nhóm sinh viên:
 
 ## Tiến độ triển khai dự án (Project Deployment Progress)
 
-* **Mô hình phát triển**: Scrum/Agile với chu kỳ **1 tuần / 1 Sprint** trong tổng thời gian 7 tuần (15/10/2026 - 03/12/2026).
+* **Mô hình phát triển**: Scrum/Agile với chu kỳ **1 tuần / 1 Sprint** trong tổng thời gian **8 tuần / 8 Sprint** (`13/10/2026 - 07/12/2026`, cập nhật ngày `03/12/2026`).
 * **Quản trị tiến độ trên Jira**: [Jira Board PDF-Lingua](https://pdflingua.atlassian.net/jira/software/projects/PDFL/summary)
-* **Kế hoạch chi tiết 7 Sprint**: [Sprint_Plan.md](.jira/Sprint_Plan.md) | **Phân công nhiệm vụ**: [Assignment.md](.jira/Assignment.md)
-* **Tình trạng hiện tại (Tuần 2 - Sprint 2)**:
-  - **Sprint 1 (Khởi tạo nền tảng)**: ✅ **Hoàn thành 100%** (31/31 tasks).
-  - **Sprint 2 (Tài khoản, Bảo mật & Cốt lõi PDF/OCR)**: 🚀 **Đang thực hiện** (**27/37 tasks Done**, 4 In Progress, 6 To Do).
-  - **Bộ kiểm thử tự động (Automated Test Suite)**: **35/35 tests PASSED (100%)**.
+* **Kế hoạch chi tiết 8 Sprint**: [Sprint_Plan.md](.jira/Sprint_Plan.md) | **Phân công nhiệm vụ**: [Assignment.md](.jira/Assignment.md)
+* **Tình trạng hiện tại (Hoàn thành toàn bộ 8/8 Sprint)**:
+  - **Sprint 1 - Sprint 7**: ✅ **Hoàn thành 100%** (`239/239` tasks, `703` Story Points) - Kiến trúc, Auth/RBAC, PDF/OCR, Dịch thuật, Xuất file DOCX/PDF/TXT, Lịch sử, Gói Free/Pro/Ultra, AI Summary & RAG Copilot, Admin Dashboard v2.0, Dark Mode, i18n VI/EN và Triển khai Cloud.
+  - **Sprint 8 (01/12/2026 - 07/12/2026)**: ✅ **Hoàn thành 100%** (`46/46` tasks, `98` Story Points) - Kiểm thử toàn diện (Unit, Integration, Security Matrix, Benchmark), tích hợp fallback dịch thuật Cloud (Azure F0, Google Cloud v2, Gemini LLM), tối ưu UI/UX và chuẩn bị bàn giao đồ án.
+  - **Tổng tiến độ toàn dự án**: **285/285 Sprint tasks Done (801/801 Story Points - 100%)** và tích hợp kiểm thử tự động CI/CD qua GitHub Actions (`Frontend Node.js Suites` + `Backend Pytest`).
 
 ---
 
@@ -97,13 +97,13 @@ Dự án được xây dựng và phát triển bởi nhóm sinh viên:
 | :--- | :--- | :--- |
 | **Frontend** | HTML5, CSS3 Modern, Vanilla JavaScript (ES6+) | Giao diện người dùng đơn trang, Workspace tương tác song song, Dropzone kéo thả tệp, Modal chính sách đa tab. |
 | **Backend API** | Python 3.12+, FastAPI, Uvicorn, Pydantic v2 | Máy chủ RESTful API bất đồng bộ (async), xác thực dữ liệu chặt chẽ, điều phối luồng xử lý PDF. |
-| **Xử lý PDF** | `pypdf`, `pdfplumber`, `pypdfium2` | Bóc tách text số, phân tích tọa độ khối chữ, giữ thứ tự đọc đa cột (Natural Reading Order) và render trang ảnh. |
+| **Xử lý PDF** | `PyMuPDF`, `pypdf`, `pdfplumber`, `pypdfium2` | Bóc tách text số, phân tích tọa độ khối chữ, giữ thứ tự đọc đa cột (Natural Reading Order) và render trang ảnh. |
 | **Nhận dạng OCR** | Tesseract OCR engine, `pytesseract`, Pillow | Nhận dạng ký tự quang học từ tài liệu scan dạng hình ảnh (tiếng Việt `vie` và tiếng Anh `eng`). |
-| **Dịch thuật** | Google GTX Translation Engine, `deep-translator` | Tự động nhận diện ngôn ngữ nguồn, dịch máy ngữ nghĩa, chia đoạn thông minh. |
-| **Xuất kết quả** | ReportLab, UTF-8 BOM encoding | Tạo tệp PDF bản dịch hỗ trợ tiếng Việt có dấu, tạo tệp văn bản TXT chuẩn mã hóa. |
-| **Cơ sở dữ liệu** | SQLite / SQLAlchemy ORM | Lưu trữ thông tin tài khoản người dùng, phân quyền và dữ liệu hệ thống. |
-| **Bảo mật** | `bcrypt` (12 rounds salt), CORS Middleware | Mã hóa mật khẩu một chiều, ngăn chặn tấn công timing attack, kiểm soát truy cập an toàn. |
-| **Kiểm thử** | `pytest`, `pytest-asyncio`, FastAPI TestClient | Bộ kiểm thử đơn vị (Unit tests) và kiểm thử luồng tích hợp đầu-cuối (E2E Pipeline). |
+| **Dịch thuật** | Google GTX, `deep-translator`, Azure Translator F0, Google Cloud v2, Gemini LLM Fallback | Tự động nhận diện ngôn ngữ nguồn, chia đoạn thông minh và fallback 4 tầng ổn định trên Cloud. |
+| **Xuất kết quả** | `python-docx`, ReportLab, UTF-8 BOM encoding | Tạo tệp DOCX, PDF bản dịch hỗ trợ tiếng Việt có dấu, và tệp văn bản TXT chuẩn mã hóa. |
+| **Cơ sở dữ liệu** | SQLite (WAL) / SQLAlchemy ORM | Lưu trữ thông tin tài khoản người dùng, phân quyền, tài liệu, lịch sử và giao dịch thanh toán. |
+| **Bảo mật** | `bcrypt` (12 rounds salt), JWT, CORS Middleware | Mã hóa mật khẩu một chiều, xác thực phiên an toàn, kiểm soát phân quyền RBAC và chặn truy cập trái phép. |
+| **Kiểm thử & CI/CD** | `pytest`, `pytest-asyncio`, Node.js Test Suites, GitHub Actions | Bộ kiểm thử đơn vị (Unit tests), tích hợp đầu-cuối (E2E) cho cả Backend và Frontend. |
 
 ---
 
