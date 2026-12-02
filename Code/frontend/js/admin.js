@@ -553,7 +553,6 @@
     const currentAdminId = currentAdmin ? currentAdmin.id : -1;
 
     const unnamedText = t('admin_unnamed_user', 'Chưa đặt tên');
-    const freeText = t('common_free', 'Miễn phí');
     const adminText = t('common_admin', 'Quản trị');
     const activeText = t('admin_status_active', 'Hoạt động');
     const lockedText = t('admin_status_locked', 'Đã khóa');
@@ -562,6 +561,7 @@
     const btnDemoteFreeText = t('admin_btn_demote_free', 'Hạ Miễn phí');
     const btnGrantProText = t('admin_btn_grant_pro', 'Cấp Pro');
     const selfAccountText = t('admin_self_account_tag', '(Tài khoản hiện tại)');
+    const protectedAdminText = t('admin_protected_account_tag', '(Quản trị viên)');
     const ipNotRecordedText = t('admin_ip_not_recorded', 'Chưa ghi nhận');
     const unknownDeviceText = t('admin_unknown_device', 'Thiết bị chưa rõ');
     const ipBadgeTitle = t('admin_ip_badge_title', 'Nhấn để xem lịch sử IP');
@@ -579,7 +579,7 @@
       // Role badge with sleek inline SVG
       let roleBadgeClass = 'role-badge free';
       let roleAvatarClass = 'role-avatar-free';
-      let roleLabel = `<svg class="badge-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>${freeText}`;
+      let roleLabel = '<svg class="badge-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>Free';
       if (u.role === 'ultra') {
         roleBadgeClass = 'role-badge ultra';
         roleAvatarClass = 'role-avatar-ultra';
@@ -604,6 +604,8 @@
       let actionButtons = '';
       if (isSelf) {
         actionButtons = `<span class="admin-self-tag">${selfAccountText}</span>`;
+      } else if (u.role === 'admin') {
+        actionButtons = `<span class="admin-self-tag">${protectedAdminText}</span>`;
       } else {
         const toggleStatusBtn = u.is_active
           ? `<button type="button" class="btn-action btn-action-lock" data-action="lock" data-user-id="${u.id}" data-user-email="${email}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg> ${btnLockText}</button>`
