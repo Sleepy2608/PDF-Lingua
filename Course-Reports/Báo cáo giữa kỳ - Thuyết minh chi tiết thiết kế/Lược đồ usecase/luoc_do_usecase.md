@@ -3,10 +3,10 @@
 > **THÔNG TIN TÀI LIỆU (DOCUMENT METADATA)**  
 > - **Tên dự án**: **PDF Lingua** - Nền tảng Web Trích xuất PDF, Nhận dạng ký tự quang học OCR, Dịch thuật Đa ngôn ngữ và Trợ lý AI Thông minh  
 > - **Mã tài liệu**: `DOC-UC-OVERVIEW`  
-> - **Phiên bản (Version)**: `v1.2.0`  
+> - **Phiên bản (Version)**: `v2.0.0`  
 > - **Trạng thái (Status)**: `Chính thức (Approved)`  
 > - **Ngày tạo**: `20/10/2026`  
-> - **Ngày cập nhật gần nhất**: `15/11/2026`  
+> - **Ngày cập nhật gần nhất**: `02/12/2026`  
 > - **Nhóm thực hiện**: Nhóm 19 (Học phần: Đồ án Thực tế Công nghệ Phần mềm)  
 >   1. Nguyễn Lê Huy Tâm - MSSV: `056206011188` (Trưởng nhóm - Kiến trúc Backend, Core PDF, OCR, AI & Bảo mật)  
 >   2. Huỳnh Đình Chấn - MSSV: `077206002307` (Thành viên - Thiết kế UI/UX Frontend, Workspace, Client Routing & Testing)  
@@ -21,40 +21,46 @@
 | `v1.0.0` | 20/10/2026 | Nguyễn Lê Huy Tâm, Huỳnh Đình Chấn | Bản thảo | Khởi tạo cấu trúc lược đồ Use Case sơ bộ gồm các chức năng cốt lõi. |
 | `v1.1.0` | 05/11/2026 | Nguyễn Lê Huy Tâm, Huỳnh Đình Chấn | Xem xét | Bổ sung phân hệ Quản trị Admin và Nâng cấp gói Pro VietQR Napas247. |
 | `v1.2.0` | 15/11/2026 | Nguyễn Lê Huy Tâm, Huỳnh Đình Chấn | Chính thức | Chuẩn hóa toàn diện 20 Use Case, phân tích đầy đủ các mối quan hệ UML (Generalization, Association, <<include>>, <<extend>>) khớp 100% với sơ đồ use-case-tong-quat.png. |
+| `v2.0.0` | 02/12/2026 | Nguyễn Lê Huy Tâm, Huỳnh Đình Chấn | Chính thức | Đồng bộ với báo cáo cuối kỳ & codebase mới: bổ sung tác nhân Ultra, cập nhật hạn mức 3 gói (Free/Pro/Ultra) và chuẩn hóa 24 Use Case (thêm Gửi đánh giá, Xem số lượng truy cập, Tạo mã giảm giá, Quản trị hệ thống/CSDL). |
 
 ---
 
 ## 1. Xác định các Tác nhân (Actors) và mối quan hệ kế thừa
 
-Hệ thống **PDF Lingua** phân định 4 nhóm tác nhân tương tác theo cấu trúc kế thừa phân quyền:
+Hệ thống **PDF Lingua** phân định 5 nhóm tác nhân tương tác theo cấu trúc kế thừa phân quyền:
 
 ```text
-[Khách (Guest)] <===kế thừa=== [Người dùng Free] <===kế thừa=== [Người dùng Pro]
+[Khách (Guest)] <===kế thừa=== [Người dùng Free] <===kế thừa=== [Người dùng Pro] <===kế thừa=== [Người dùng Ultra]
 
-[Quản trị viên (Admin)] (Tác nhân độc lập)
+[Quản trị viên (Admin)] (Kế thừa quyền Pro và bổ sung các Use Case quản trị hệ thống)
 ```
 
 1. **Khách (Guest)**:
    - Người dùng vãng lai truy cập website nhưng chưa đăng nhập tài khoản.
-   - Nhằm tạo trải nghiệm nhanh (Try-before-register), Khách được phép trải nghiệm trực tiếp luồng xử lý cơ bản tại trang chủ: Tải PDF ($\le$ 20MB, tối đa 100 trang), trích xuất văn bản số, chạy OCR, dịch thuật đa ngôn ngữ và xem kết quả song ngữ trực tiếp trên màn hình.
+   - Nhằm tạo trải nghiệm nhanh (Try-before-register), Khách được phép trải nghiệm trực tiếp luồng xử lý cơ bản tại trang chủ: Tải PDF ($\le$ 10MB, tối đa 20 trang, 1 tệp/lượt), trích xuất văn bản số, chạy OCR, dịch thuật đa ngôn ngữ và xem kết quả song ngữ trực tiếp trên màn hình.
    - Khách có thể chuyển đổi thành người dùng chính thức bằng cách đăng ký tài khoản mới hoặc đăng nhập.
 
 2. **Người dùng Miễn phí (Free User)**:
    - Người dùng đã đăng ký tài khoản và đang sử dụng gói cước miễn phí.
-   - **Kế thừa toàn bộ quyền của Khách**.
-   - Được bổ sung các chức năng cá nhân: đăng xuất, xem và cập nhật hồ sơ cá nhân, đổi mật khẩu, quản lý danh sách tài liệu cá nhân đã tải lên (`/api/documents`), xuất kết quả ra file TXT/PDF Unicode, gửi yêu cầu nâng cấp gói Pro.
+   - **Kế thừa toàn bộ quyền của Khách** (10MB/tệp, tối đa 20 trang, 1 tệp/lượt).
+   - Được bổ sung các chức năng cá nhân: đăng xuất, xem và cập nhật hồ sơ cá nhân, đổi mật khẩu, quản lý danh sách tài liệu cá nhân đã tải lên (`/api/documents`, tối đa 3 tệp / 50MB / 7 ngày), xuất kết quả ra file TXT/PDF Unicode, gửi đánh giá/phản hồi, gửi yêu cầu nâng cấp gói Pro/Ultra.
 
-3. **Người dùng Nâng cao (Pro User)**:
-   - Người dùng trả phí đã nâng cấp thành công gói Pro (qua cổng thanh toán VietQR Napas247) hoặc được Quản trị viên cấp quyền.
-   - **Kế thừa toàn bộ quyền của Free User**; hạn mức tải lên mở rộng đến 100MB/tệp và 500 trang OCR.
-   - Mở khóa độc quyền các chức năng cao cấp:
-     - Tóm tắt văn bản thông minh bằng AI (kỹ thuật Map-Reduce đa phong cách).
-     - Trợ lý AI hỏi đáp tài liệu theo ngữ cảnh RAG (15 câu/ngày) có trích dẫn trang nguồn.
+3. **Người dùng Pro (Pro User)**:
+   - Người dùng trả phí đã nâng cấp thành công gói Pro (`39.000đ/tháng` hoặc `350.000đ/năm`) qua cổng VietQR Napas247 hoặc được Quản trị viên cấp quyền.
+   - **Kế thừa toàn bộ quyền của Free User**; hạn mức mở rộng đến **100MB/tệp**, **300 trang/tệp**, **5 tệp/lượt** (batch), lưu tối đa 50 tệp (2 GB), xuất thêm định dạng Word (`.docx`) và huy hiệu **Pro VIP**.
+   - Mở khóa các chức năng AI & lịch sử:
+     - Tóm tắt văn bản thông minh bằng AI (Map-Reduce) và Glossary theo từng tài liệu.
+     - Trợ lý AI hỏi đáp tài liệu theo ngữ cảnh RAG (**15 câu/ngày**) có trích dẫn trang nguồn.
      - Lưu trữ và tra cứu lịch sử các phiên xử lý trên đám mây (`/api/history`).
 
-4. **Quản trị viên (Admin)**:
+4. **Người dùng Ultra (Ultra User)**:
+   - Người dùng gói cao cấp nhất (`99.000đ/tháng` hoặc `900.000đ/năm`).
+   - **Kế thừa toàn bộ quyền của Pro User**; hạn mức mở rộng tối đa đến **300MB/tệp**, **1000 trang/tệp**, **20 tệp/lượt** (batch), lưu trữ không giới hạn số tệp (tối đa 10 GB), hàng đợi ưu tiên **Ultra Priority** và huy hiệu **Ultra VIP**.
+   - Nâng cấp năng lực AI: **50 câu AI Copilot/ngày**, AI Summary theo chương, Glossary tái sử dụng và **Deep RAG** chuyên sâu.
+
+5. **Quản trị viên (Admin)**:
    - Người quản trị vận hành toàn bộ hệ thống, sử dụng tài khoản đặc quyền khởi tạo an toàn.
-   - Là **tác nhân độc lập**, không kế thừa và không bị giới hạn bởi các ràng buộc gói người dùng: xem Dashboard thống kê số liệu, quản lý danh sách tài khoản, khóa hoặc mở khóa tài khoản vi phạm, cấp phát hoặc thu hồi quyền gói Pro.
+   - Sở hữu quyền kiểm thử của Pro User cùng các Use Case quản trị độc quyền: xem Dashboard thống kê số liệu, quản lý danh sách tài khoản, quản lý gói Pro/Ultra và giao dịch VietQR, xem số lượng truy cập & nhật ký IP, khóa/mở khóa tài khoản, tạo mã giảm giá và toàn quyền quản lý hệ thống/CSDL.
 
 ---
 
@@ -66,30 +72,34 @@ Sơ đồ Use Case tổng quát của hệ thống (đồng bộ trực quan 100
 
 ---
 
-## 3. Danh mục chuẩn hóa 20 Use Case của hệ thống
+## 3. Danh mục chuẩn hóa 24 Use Case của hệ thống
 
 | Mã UC | Tên Use Case trên sơ đồ | Tác nhân trực tiếp | Tác nhân được kế thừa | Phân hệ | Mô tả nghiệp vụ |
 | :---: | :--- | :--- | :--- | :--- | :--- |
-| **UC-01** | **Đăng nhập** | Khách, Admin | Người dùng Free, Pro | Xác thực | Xác thực email/mật khẩu và cấp mã JWT đưa người dùng vào hệ thống theo đúng vai trò. |
+| **UC-01** | **Đăng nhập** | Khách, Admin | Người dùng Free, Pro, Ultra | Xác thực | Xác thực email/mật khẩu và cấp mã JWT đưa người dùng vào hệ thống theo đúng vai trò. |
 | **UC-02** | **Đăng kí tài khoản mới** | Khách | - | Xác thực | Tạo tài khoản mới bằng Email và Mật khẩu hợp lệ (mã hóa bcrypt 12 rounds). |
-| **UC-03** | **Tải lên tài liệu PDF** | Khách | Người dùng Free, Pro | Xử lý PDF | Tải file PDF từ máy lên hệ thống (Khách & Free: $\le$ 20MB, Pro: $\le$ 100MB). Kiểm tra Magic Bytes `%PDF-`. |
-| **UC-04** | **Trích xuất văn bản số từ PDF digital** | Khách | Người dùng Free, Pro | Xử lý PDF | Bóc tách lớp văn bản ký tự có sẵn trong tệp PDF số trực tiếp theo từng trang giữ nguyên thứ tự đọc. |
-| **UC-05** | **Nhận dạng OCR từ PDF scan** | Khách | Người dùng Free, Pro | Xử lý PDF | Chuyển trang scan thành ảnh bitmap 300 DPI và chạy Tesseract OCR nhận diện ký tự quang học. |
-| **UC-06** | **Dịch thuật đa ngôn ngữ** | Khách | Người dùng Free, Pro | Dịch thuật | Tự động nhận diện ngôn ngữ nguồn và dịch văn bản sang ngôn ngữ đích (chia nhỏ đoạn an toàn $\le$ 4500 ký tự). |
-| **UC-07** | **Xem kết quả xử lý / kết quả dịch** | Khách | Người dùng Free, Pro | Dịch thuật | Hiển thị giao diện Workspace song ngữ đối chiếu văn bản gốc và bản dịch, hỗ trợ sao chép nội dung. |
-| **UC-08** | **Đăng xuất** | Người dùng Free, Admin | Người dùng Pro | Xác thực | Hủy phiên đăng nhập hiện tại và xóa token xác thực an toàn phía Client. |
-| **UC-09** | **Xem và cập nhật hồ sơ cá nhân** | Người dùng Free | Người dùng Pro | Tài khoản | Xem thông tin tài khoản, ngày tham gia, gói cước và cập nhật họ tên hiển thị. |
-| **UC-10** | **Chỉnh sửa thông tin bảo mật của tài khoản** | Người dùng Free | Người dùng Pro | Tài khoản | Thay đổi mật khẩu tài khoản bằng cách xác thực mật khẩu cũ và nhập mật khẩu mới. |
-| **UC-11** | **Xem lại và quản lý lịch sử tài liệu đã tải lên** | Người dùng Free | Người dùng Pro | Xử lý PDF | Xem danh sách các file PDF cá nhân đã tải lên hệ thống và thực hiện xóa file khi không còn nhu cầu. |
-| **UC-12** | **Xuất kết quả thành file TXT/PDF** | Người dùng Free | Người dùng Pro | Dịch thuật | Xuất văn bản trích xuất hoặc bản dịch thành file văn bản thuần (.txt UTF-8 BOM) hoặc tệp PDF đã dịch. |
-| **UC-13** | **Nâng cấp lên gói Pro** | Người dùng Free | - | Gói cước | Xem bảng giá so sánh quyền lợi và gửi yêu cầu nâng cấp tài khoản qua cổng VietQR Napas247. |
-| **UC-14** | **Tóm tắt văn bản bằng AI** | Người dùng Pro | - | AI Pro | Sử dụng mô hình LLM AI để tóm tắt nội dung tài liệu theo các phong cách (ngắn gọn, ý chính, chi tiết). |
-| **UC-15** | **Trợ lý AI hỏi đáp tài liệu** | Người dùng Pro | - | AI Pro | Chat hỏi đáp trực tiếp với trợ lý AI dựa trên nội dung tài liệu (RAG), có trích dẫn nguồn trang. |
-| **UC-16** | **Xem lại lịch sử xử lý** | Người dùng Pro | - | AI Pro | Tra cứu và mở lại toàn bộ lịch sử các phiên dịch thuật, tóm tắt và câu hỏi RAG được lưu trên đám mây. |
-| **UC-17** | **Xem Dashboard thống kê** | Admin | - | Quản trị | Theo dõi các biểu đồ và chỉ số vận hành: tổng tài khoản, dung lượng lưu trữ, lượt xử lý PDF/Dịch/AI. |
-| **UC-18** | **Quản lý danh sách người dùng** | Admin | - | Quản trị | Tìm kiếm, xem chi tiết thông tin, ngày tạo và trạng thái hoạt động của toàn bộ người dùng trong hệ thống. |
-| **UC-19** | **Quản lý gói Pro** | Admin | - | Quản trị | Cấp phát hoặc thu hồi quyền Pro cho người dùng theo chính sách dịch vụ. |
-| **UC-20** | **Khóa / Mở khóa tài khoản** | Admin | - | Quản trị | Tạm thời vô hiệu hóa quyền truy cập (`is_active = False`) hoặc mở lại tài khoản người dùng vi phạm. |
+| **UC-03** | **Tải lên tài liệu PDF** | Khách | Người dùng Free, Pro, Ultra | Xử lý PDF | Tải file PDF từ máy lên hệ thống (Khách & Free: $\le$ 10MB, Pro: $\le$ 100MB, Ultra: $\le$ 300MB). Kiểm tra Magic Bytes `%PDF-`. |
+| **UC-04** | **Trích xuất văn bản số từ PDF digital** | Khách | Người dùng Free, Pro, Ultra | Xử lý PDF | Bóc tách lớp văn bản ký tự có sẵn trong tệp PDF số trực tiếp theo từng trang giữ nguyên thứ tự đọc. |
+| **UC-05** | **Nhận dạng OCR từ PDF scan** | Khách | Người dùng Free, Pro, Ultra | Xử lý PDF | Chuyển trang scan thành ảnh bitmap 300 DPI và chạy Tesseract OCR nhận diện ký tự quang học. |
+| **UC-06** | **Dịch thuật đa ngôn ngữ** | Khách | Người dùng Free, Pro, Ultra | Dịch thuật | Tự động nhận diện ngôn ngữ nguồn và dịch văn bản sang ngôn ngữ đích (chia nhỏ đoạn an toàn $\le$ 4500 ký tự). |
+| **UC-07** | **Xem kết quả xử lý / kết quả dịch** | Khách | Người dùng Free, Pro, Ultra | Dịch thuật | Hiển thị giao diện Workspace song ngữ đối chiếu văn bản gốc và bản dịch, hỗ trợ sao chép nội dung. |
+| **UC-08** | **Đăng xuất** | Người dùng Free, Admin | Người dùng Pro, Ultra | Xác thực | Hủy phiên đăng nhập hiện tại và xóa token xác thực an toàn phía Client. |
+| **UC-09** | **Xem và cập nhật hồ sơ cá nhân** | Người dùng Free, Admin | Người dùng Pro, Ultra | Tài khoản | Xem thông tin tài khoản, ngày tham gia, gói cước (Free/Pro/Ultra) và cập nhật họ tên, ảnh đại diện. |
+| **UC-10** | **Chỉnh sửa thông tin bảo mật của tài khoản** | Người dùng Free, Admin | Người dùng Pro, Ultra | Tài khoản | Thay đổi mật khẩu tài khoản bằng cách xác thực mật khẩu cũ và nhập mật khẩu mới. |
+| **UC-11** | **Xem lại và quản lý lịch sử tài liệu đã tải lên** | Người dùng Free | Người dùng Pro, Ultra | Xử lý PDF | Xem danh sách các file PDF cá nhân đã tải lên hệ thống và thực hiện xóa file khi không còn nhu cầu. |
+| **UC-12** | **Xuất kết quả thành file TXT/PDF/DOCX** | Người dùng Free | Người dùng Pro, Ultra | Dịch thuật | Xuất văn bản trích xuất hoặc bản dịch thành file TXT/PDF (tất cả) hoặc Word `.docx` (Pro/Ultra). |
+| **UC-13** | **Nâng cấp lên gói Pro / Ultra** | Người dùng Free | Người dùng Pro | Gói cước | Xem bảng giá so sánh quyền lợi 3 gói và gửi yêu cầu nâng cấp tài khoản qua cổng VietQR Napas247. |
+| **UC-14** | **Gửi đánh giá (Feedback)** | Người dùng Free | Người dùng Pro, Ultra | Phản hồi | Gửi góp ý, báo lỗi hoặc đề xuất tính năng cho đội ngũ quản trị hệ thống. |
+| **UC-15** | **Tóm tắt văn bản bằng AI** | Người dùng Pro | Người dùng Ultra | AI Pro/Ultra | Sử dụng mô hình LLM AI để tóm tắt nội dung tài liệu (Map-Reduce) theo phong cách tùy chọn. |
+| **UC-16** | **Trợ lý AI hỏi đáp tài liệu** | Người dùng Pro | Người dùng Ultra | AI Pro/Ultra | Chat hỏi đáp trực tiếp với trợ lý AI dựa trên nội dung tài liệu (RAG / Deep RAG), có trích dẫn nguồn trang. |
+| **UC-17** | **Xem lại lịch sử xử lý** | Người dùng Pro | Người dùng Ultra | AI Pro/Ultra | Tra cứu và mở lại toàn bộ lịch sử các phiên dịch thuật, tóm tắt và câu hỏi RAG được lưu trên đám mây. |
+| **UC-18** | **Xem Dashboard thống kê** | Admin | - | Quản trị | Theo dõi các biểu đồ và chỉ số vận hành: tổng tài khoản, dung lượng lưu trữ, lượt xử lý PDF/Dịch/AI. |
+| **UC-19** | **Quản lý danh sách người dùng** | Admin | - | Quản trị | Tìm kiếm, xem chi tiết thông tin, ngày tạo và trạng thái hoạt động của toàn bộ người dùng trong hệ thống. |
+| **UC-20** | **Quản lý gói Pro / Ultra & Giao dịch** | Admin | - | Quản trị | Cấp phát hoặc thu hồi quyền gói Pro/Ultra và duyệt/từ chối giao dịch VietQR. |
+| **UC-21** | **Xem số lượng truy cập** | Admin | - | Quản trị | Giám sát nhật ký truy cập (AccessLog), địa chỉ IP, cảnh báo đa IP và đồ thị lưu lượng 14 ngày. |
+| **UC-22** | **Khóa / Mở khóa tài khoản** | Admin | - | Quản trị | Tạm thời vô hiệu hóa quyền truy cập (`is_active = False`) hoặc mở lại tài khoản người dùng vi phạm. |
+| **UC-23** | **Tạo mã giảm giá** | Admin | - | Quản trị | Khởi tạo và quản lý mã giảm giá (Voucher/Promo Code) phục vụ các chiến dịch khuyến mãi gói cước. |
+| **UC-24** | **Toàn quyền quản lý hệ thống và database** | Admin | - | Quản trị | Điều phối vận hành hệ thống, sao lưu/khôi phục CSDL và xử lý phản hồi người dùng. |
 
 ---
 
@@ -101,37 +111,43 @@ Sơ đồ Use Case tổng quát thể hiện đầy đủ 4 loại mối quan h�
 - **Khách (Guest) `<|--` Người dùng Miễn phí (Free User)**:
   - Bản chất: Người dùng Free sau khi đăng nhập vẫn giữ toàn vẹn khả năng thực hiện mọi hành vi của một Khách vãng lai (Tải tệp, Trích xuất text, OCR, Dịch thuật, Xem kết quả).
   - Mục đích: Tránh vẽ lặp lại các đường kết nối từ Free User đến các Use Case cơ bản, giúp sơ đồ mạch lạc và đúng chuẩn hướng đối tượng.
-- **Người dùng Miễn phí (Free User) `<|--` Người dùng Nâng cao (Pro User)**:
-  - Bản chất: Người dùng Pro là một phiên bản mở rộng của Free User. Pro User sở hữu toàn bộ các quyền cá nhân của Free User (Hồ sơ cá nhân, Đổi mật khẩu, Quản lý tệp cá nhân, Xuất file) và được kích hoạt thêm các tính năng độc quyền.
+- **Người dùng Miễn phí (Free User) `<|--` Người dùng Pro (Pro User)**:
+  - Bản chất: Người dùng Pro là một phiên bản mở rộng của Free User, sở hữu toàn bộ quyền cá nhân của Free User và được mở khóa các tính năng AI & xuất `.docx`.
+- **Người dùng Pro (Pro User) `<|--` Người dùng Ultra (Ultra User)**:
+  - Bản chất: Người dùng Ultra kế thừa toàn bộ quyền của Pro User, nâng giới hạn lên 300MB/1000 trang, 20 tệp batch, 50 câu AI Copilot/ngày và Deep RAG.
 - **Quản trị viên (Admin)**:
-  - Không kế thừa từ bất kỳ tác nhân nào vì vai trò Admin hoàn toàn độc lập, sở hữu các Use Case vận hành riêng biệt và truy cập hệ thống bằng phân quyền tối cao (`role = "admin"`).
+  - Kế thừa quyền kiểm thử của Pro User và sở hữu các Use Case vận hành/quản trị độc lập (`role = "admin"`).
 
 ### 4.2. Bảng Ma Trận Phân Quyền Tác Nhân (Actor - Use Case Association Matrix)
 
-Bảng dưới đây mô tả chính xác mối quan hệ trực tiếp (**X**) và quan hệ kế thừa (**(X)**) giữa 4 tác nhân và 20 Use Case:
+Bảng dưới đây mô tả chính xác mối quan hệ trực tiếp (**X**) và quan hệ kế thừa (**(X)**) giữa 5 tác nhân và 24 Use Case:
 
-| Mã UC | Tên Use Case | Khách (Guest) | Người dùng Free | Người dùng Pro | Quản trị viên (Admin) |
-| :---: | :--- | :---: | :---: | :---: | :---: |
-| **UC-01** | Đăng nhập | **X** | **(X)** | **(X)** | **X** |
-| **UC-02** | Đăng kí tài khoản mới | **X** | - | - | - |
-| **UC-03** | Tải lên tài liệu PDF | **X** | **(X)** | **(X)** | - |
-| **UC-04** | Trích xuất văn bản số | **X** | **(X)** | **(X)** | - |
-| **UC-05** | Nhận dạng OCR từ PDF scan | **X** | **(X)** | **(X)** | - |
-| **UC-06** | Dịch thuật đa ngôn ngữ | **X** | **(X)** | **(X)** | - |
-| **UC-07** | Xem kết quả xử lý / dịch | **X** | **(X)** | **(X)** | - |
-| **UC-08** | Đăng xuất | - | **X** | **(X)** | **X** |
-| **UC-09** | Xem và cập nhật hồ sơ cá nhân | - | **X** | **(X)** | - |
-| **UC-10** | Chỉnh sửa bảo mật (Đổi mật khẩu) | - | **X** | **(X)** | - |
-| **UC-11** | Quản lý tài liệu đã tải lên | - | **X** | **(X)** | - |
-| **UC-12** | Xuất kết quả thành TXT/PDF | - | **X** | **(X)** | - |
-| **UC-13** | Nâng cấp lên gói Pro (VietQR) | - | **X** | - | - |
-| **UC-14** | Tóm tắt văn bản bằng AI | - | - | **X** | - |
-| **UC-15** | Trợ lý AI hỏi đáp tài liệu (RAG) | - | - | **X** | - |
-| **UC-16** | Xem lại lịch sử xử lý | - | - | **X** | - |
-| **UC-17** | Xem Dashboard thống kê | - | - | - | **X** |
-| **UC-18** | Quản lý danh sách người dùng | - | - | - | **X** |
-| **UC-19** | Quản lý gói Pro | - | - | - | **X** |
-| **UC-20** | Khóa / Mở khóa tài khoản | - | - | - | **X** |
+| Mã UC | Tên Use Case | Khách (Guest) | Người dùng Free | Người dùng Pro | Người dùng Ultra | Quản trị viên (Admin) |
+| :---: | :--- | :---: | :---: | :---: | :---: | :---: |
+| **UC-01** | Đăng nhập | **X** | **(X)** | **(X)** | **(X)** | **X** |
+| **UC-02** | Đăng kí tài khoản mới | **X** | - | - | - | - |
+| **UC-03** | Tải lên tài liệu PDF | **X** | **(X)** | **(X)** | **(X)** | - |
+| **UC-04** | Trích xuất văn bản số | **X** | **(X)** | **(X)** | **(X)** | - |
+| **UC-05** | Nhận dạng OCR từ PDF scan | **X** | **(X)** | **(X)** | **(X)** | - |
+| **UC-06** | Dịch thuật đa ngôn ngữ | **X** | **(X)** | **(X)** | **(X)** | - |
+| **UC-07** | Xem kết quả xử lý / dịch | **X** | **(X)** | **(X)** | **(X)** | - |
+| **UC-08** | Đăng xuất | - | **X** | **(X)** | **(X)** | **X** |
+| **UC-09** | Xem và cập nhật hồ sơ cá nhân | - | **X** | **(X)** | **(X)** | **X** |
+| **UC-10** | Chỉnh sửa bảo mật (Đổi mật khẩu) | - | **X** | **(X)** | **(X)** | **X** |
+| **UC-11** | Quản lý tài liệu đã tải lên | - | **X** | **(X)** | **(X)** | - |
+| **UC-12** | Xuất kết quả thành TXT/PDF/DOCX | - | **X** | **(X)** | **(X)** | - |
+| **UC-13** | Nâng cấp lên gói Pro / Ultra (VietQR) | - | **X** | **(X)** | - | - |
+| **UC-14** | Gửi đánh giá (Feedback) | - | **X** | **(X)** | **(X)** | - |
+| **UC-15** | Tóm tắt văn bản bằng AI | - | - | **X** | **(X)** | **(X)** |
+| **UC-16** | Trợ lý AI hỏi đáp tài liệu (RAG) | - | - | **X** | **(X)** | **(X)** |
+| **UC-17** | Xem lại lịch sử xử lý | - | - | **X** | **(X)** | - |
+| **UC-18** | Xem Dashboard thống kê | - | - | - | - | **X** |
+| **UC-19** | Quản lý danh sách người dùng | - | - | - | - | **X** |
+| **UC-20** | Quản lý gói Pro / Ultra & Giao dịch | - | - | - | - | **X** |
+| **UC-21** | Xem số lượng truy cập | - | - | - | - | **X** |
+| **UC-22** | Khóa / Mở khóa tài khoản | - | - | - | - | **X** |
+| **UC-23** | Tạo mã giảm giá | - | - | - | - | **X** |
+| **UC-24** | Toàn quyền quản lý hệ thống và database | - | - | - | - | **X** |
 
 ### 4.3. Quan hệ Bao hàm (Include Relationship: `<<include>>`)
 Quan hệ `<<include>>` thể hiện một Use Case cơ sở **bắt buộc phải kích hoạt và phụ thuộc vào Use Case thành phần** để hoàn thành trọn vẹn luồng nghiệp vụ:
@@ -185,7 +201,7 @@ Quan hệ `<<extend>>` thể hiện hành vi **không bắt buộc**, chỉ đư
 - **Hậu điều kiện**: Tệp PDF được kiểm tra an toàn; văn bản bóc tách hiển thị ở cột trái màn hình làm việc.
 - **Luồng sự kiện chính**:
   1. Người dùng kéo thả hoặc nhấn nút chọn tệp PDF trên giao diện.
-  2. Giao diện kiểm tra dung lượng theo quyền hạn tài khoản (Free $\le$ 20MB, Pro $\le$ 100MB).
+  2. Giao diện kiểm tra dung lượng theo quyền hạn tài khoản (Khách/Free $\le$ 10MB, Pro $\le$ 100MB, Ultra $\le$ 300MB).
   3. Client gửi request `POST /api/process/upload-and-translate` (kèm JWT nếu đã đăng nhập).
   4. Backend kiểm tra magic bytes `%PDF-` để ngăn chặn giả mạo định dạng.
   5. Động cơ PyMuPDF bóc tách văn bản số từng trang theo thứ tự đọc tự nhiên (`UC-04`).

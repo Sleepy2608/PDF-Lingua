@@ -189,7 +189,7 @@ flowchart TD
 
 ## 4.1. Bộ phận tiếp nhận & Thẩm định an toàn tệp PDF (Ingestion & Sanitization)
 Thành phần tiếp nhận tệp áp dụng quy trình kiểm soát an toàn nghiêm ngặt trước khi ghi tệp vào đĩa:
-1. **Kiểm tra giới hạn kích thước (Quota Check)**: Đối chiếu dung lượng tệp với hạn mức của gói cước hiện tại (Free: 20MB, Pro: 100MB).
+1. **Kiểm tra giới hạn kích thước (Quota Check)**: Đối chiếu dung lượng tệp với hạn mức của gói cước hiện tại (Guest/Free: 10MB, Pro: 100MB, Ultra: 300MB) kết hợp giới hạn tốc độ (`RateLimiter`) trên các endpoint nhạy cảm.
 2. **Kiểm tra Magic Bytes**: Đọc 8 bytes đầu tiên của tệp nhị phân để đảm bảo tệp bắt đầu bằng chuỗi `%PDF-1.`. Ngăn chặn hành vi đổi đuôi tệp nguy hại (ví dụ: đổi `.exe` thành `.pdf`).
 3. **Thẩm định cấu trúc tài liệu**: Thử nghiệm mở tệp bằng PyMuPDF; nếu tệp bị mã hóa mật khẩu hoặc bị hỏng cấu trúc (corrupted), hệ thống từ chối ngay lập tức và trả thông báo lỗi thân thiện.
 4. **Làm sạch đường dẫn (Path Sanitization)**: Tạo tên tệp vật lý duy nhất trên đĩa theo định dạng `{uuid4}_{safe_filename}` để ngăn chặn tấn công Path Traversal (`../../etc/passwd`).

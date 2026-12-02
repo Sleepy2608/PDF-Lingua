@@ -207,3 +207,13 @@ Mọi thành phần giao diện của dự án PDF-Lingua phải tuân thủ ngh
    - Nghiêm cấm dùng dải gradient tím neon kiểu cũ (`#7C3AED`, `#6366F1`) làm màu thương hiệu.
    - Không dùng văn bản màu xám quá nhạt (dưới mức `#64748B`) cho các nội dung quan trọng trên nền sáng.
 
+---
+
+## 8. Chế Độ Tối (Dark Mode) & Huy Hiệu Phân Hạng Pro / Ultra VIP
+
+- **Chế độ Sáng / Tối (Theme Switcher - `Code/frontend/js/theme.js`)**: Hỗ trợ chuyển đổi mượt mà giữa Light Mode và Dark Mode (lưu trạng thái người dùng, áp dụng đồng bộ cho Workspace, Pricing, Checkout Modal, Contact Modal, Documents và Admin Dashboard với độ tương phản đạt chuẩn WCAG).
+- **Huy hiệu phân hạng đồng bộ (Unified Role Icon Pills)**:
+  - **Free**: Nhãn trung tính Slate.
+  - **Pro VIP (`Code/frontend/assets/icons/pro-vip.svg`)**: Tông Vàng Hổ Phách (`--color-pro-gold: #F59E0B`) kết hợp chữ `Pro` và biểu tượng SVG trong cùng một pill thống nhất tại Profile Modal, Header và Pricing.
+  - **Ultra VIP (`Code/frontend/assets/icons/ultra-vip.svg`)**: Tông Xanh Công Nghệ Lingua (`#2563EB`) kết hợp chữ `Ultra` và biểu tượng SVG thống nhất trên toàn bộ giao diện.
+
