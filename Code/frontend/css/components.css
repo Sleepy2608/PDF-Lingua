@@ -2802,6 +2802,10 @@ body.dark-mode #registerModal .modal-footer-text a {
   background: #F59E0B;
 }
 
+.dist-ultra {
+  background: #2563EB;
+}
+
 .dist-admin {
   background: #E5322D;
 }
@@ -2870,6 +2874,12 @@ body.dark-mode #registerModal .modal-footer-text a {
   background: #FEF3C7;
   color: #92400E;
   border: 1px solid #FCD34D;
+}
+
+.badge-sub.ultra {
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border: 1px solid #93C5FD;
 }
 
 .badge-sub.admin {

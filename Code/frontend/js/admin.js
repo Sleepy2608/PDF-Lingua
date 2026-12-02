@@ -272,34 +272,46 @@
     const elTotalUsers = document.getElementById('statTotalUsers');
     const elFreeUsers = document.getElementById('statFreeUsers');
     const elProUsers = document.getElementById('statProUsers');
+    const elUltraUsers = document.getElementById('statUltraUsers');
     const elAdminUsers = document.getElementById('statAdminUsers');
 
     const total = stats.total_users || 0;
     const freeCount = stats.free_users || 0;
     const proCount = stats.pro_users || 0;
+    const ultraCount = stats.ultra_users || 0;
     const adminCount = stats.admin_users || 0;
 
     if (elTotalUsers) elTotalUsers.textContent = total.toLocaleString(locale);
     if (elFreeUsers) elFreeUsers.textContent = `${freeLabel}: ${freeCount}`;
     if (elProUsers) elProUsers.textContent = `Pro: ${proCount}`;
+    if (elUltraUsers) elUltraUsers.textContent = `Ultra: ${ultraCount}`;
     if (elAdminUsers) elAdminUsers.textContent = `${adminLabel}: ${adminCount}`;
 
     // Bento Distribution Bar segments
     const segFree = document.getElementById('distSegFree');
     const segPro = document.getElementById('distSegPro');
+    const segUltra = document.getElementById('distSegUltra');
     const segAdmin = document.getElementById('distSegAdmin');
     if (segFree) segFree.title = t('admin_seg_free_title', 'Tài khoản Miễn phí');
     if (segPro) segPro.title = t('admin_seg_pro_title', 'Tài khoản Pro');
+    if (segUltra) segUltra.title = t('admin_seg_ultra_title', 'Tài khoản Ultra');
     if (segAdmin) segAdmin.title = t('admin_seg_admin_title', 'Tài khoản Quản trị');
 
     if (total > 0) {
       const freePct = Math.round((freeCount / total) * 100);
       const proPct = Math.round((proCount / total) * 100);
+      const ultraPct = Math.round((ultraCount / total) * 100);
       const adminPct = Math.round((adminCount / total) * 100);
 
       if (segFree) segFree.style.width = `${Math.max(freePct, freeCount > 0 ? 5 : 0)}%`;
       if (segPro) segPro.style.width = `${Math.max(proPct, proCount > 0 ? 5 : 0)}%`;
+      if (segUltra) segUltra.style.width = `${Math.max(ultraPct, ultraCount > 0 ? 5 : 0)}%`;
       if (segAdmin) segAdmin.style.width = `${Math.max(adminPct, adminCount > 0 ? 5 : 0)}%`;
+    } else {
+      if (segFree) segFree.style.width = '0%';
+      if (segPro) segPro.style.width = '0%';
+      if (segUltra) segUltra.style.width = '0%';
+      if (segAdmin) segAdmin.style.width = '0%';
     }
 
     // Card 2: Account Status
