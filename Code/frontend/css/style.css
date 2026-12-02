@@ -123,6 +123,12 @@
   --text-muted: #94A3B8;
   --text-light: #64748B;
   --text-inverse: #FFFFFF;
+  --text-primary: #FFFFFF;
+  --text-secondary: #CBD5E1;
+
+  /* Workspace High-Contrast Surfaces */
+  --bg-workspace-outer: #080D18;
+  --bg-workspace-canvas: #000000;
 
   /* Borders */
   --border-light: #334155;

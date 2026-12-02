@@ -272,34 +272,46 @@
     const elTotalUsers = document.getElementById('statTotalUsers');
     const elFreeUsers = document.getElementById('statFreeUsers');
     const elProUsers = document.getElementById('statProUsers');
+    const elUltraUsers = document.getElementById('statUltraUsers');
     const elAdminUsers = document.getElementById('statAdminUsers');
 
     const total = stats.total_users || 0;
     const freeCount = stats.free_users || 0;
     const proCount = stats.pro_users || 0;
+    const ultraCount = stats.ultra_users || 0;
     const adminCount = stats.admin_users || 0;
 
     if (elTotalUsers) elTotalUsers.textContent = total.toLocaleString(locale);
     if (elFreeUsers) elFreeUsers.textContent = `${freeLabel}: ${freeCount}`;
     if (elProUsers) elProUsers.textContent = `Pro: ${proCount}`;
+    if (elUltraUsers) elUltraUsers.textContent = `Ultra: ${ultraCount}`;
     if (elAdminUsers) elAdminUsers.textContent = `${adminLabel}: ${adminCount}`;
 
     // Bento Distribution Bar segments
     const segFree = document.getElementById('distSegFree');
     const segPro = document.getElementById('distSegPro');
+    const segUltra = document.getElementById('distSegUltra');
     const segAdmin = document.getElementById('distSegAdmin');
     if (segFree) segFree.title = t('admin_seg_free_title', 'Tài khoản Miễn phí');
     if (segPro) segPro.title = t('admin_seg_pro_title', 'Tài khoản Pro');
+    if (segUltra) segUltra.title = t('admin_seg_ultra_title', 'Tài khoản Ultra');
     if (segAdmin) segAdmin.title = t('admin_seg_admin_title', 'Tài khoản Quản trị');
 
     if (total > 0) {
       const freePct = Math.round((freeCount / total) * 100);
       const proPct = Math.round((proCount / total) * 100);
+      const ultraPct = Math.round((ultraCount / total) * 100);
       const adminPct = Math.round((adminCount / total) * 100);
 
       if (segFree) segFree.style.width = `${Math.max(freePct, freeCount > 0 ? 5 : 0)}%`;
       if (segPro) segPro.style.width = `${Math.max(proPct, proCount > 0 ? 5 : 0)}%`;
+      if (segUltra) segUltra.style.width = `${Math.max(ultraPct, ultraCount > 0 ? 5 : 0)}%`;
       if (segAdmin) segAdmin.style.width = `${Math.max(adminPct, adminCount > 0 ? 5 : 0)}%`;
+    } else {
+      if (segFree) segFree.style.width = '0%';
+      if (segPro) segPro.style.width = '0%';
+      if (segUltra) segUltra.style.width = '0%';
+      if (segAdmin) segAdmin.style.width = '0%';
     }
 
     // Card 2: Account Status
@@ -553,15 +565,14 @@
     const currentAdminId = currentAdmin ? currentAdmin.id : -1;
 
     const unnamedText = t('admin_unnamed_user', 'Chưa đặt tên');
-    const freeText = t('common_free', 'Miễn phí');
     const adminText = t('common_admin', 'Quản trị');
     const activeText = t('admin_status_active', 'Hoạt động');
     const lockedText = t('admin_status_locked', 'Đã khóa');
     const btnLockText = t('admin_btn_lock', 'Khóa');
     const btnUnlockText = t('admin_btn_unlock', 'Mở khóa');
-    const btnDemoteFreeText = t('admin_btn_demote_free', 'Hạ Miễn phí');
-    const btnGrantProText = t('admin_btn_grant_pro', 'Cấp Pro');
+    const btnEditPlanText = t('admin_btn_edit_plan', 'Chỉnh gói');
     const selfAccountText = t('admin_self_account_tag', '(Tài khoản hiện tại)');
+    const protectedAdminText = t('admin_protected_account_tag', '(Quản trị viên)');
     const ipNotRecordedText = t('admin_ip_not_recorded', 'Chưa ghi nhận');
     const unknownDeviceText = t('admin_unknown_device', 'Thiết bị chưa rõ');
     const ipBadgeTitle = t('admin_ip_badge_title', 'Nhấn để xem lịch sử IP');
@@ -579,7 +590,7 @@
       // Role badge with sleek inline SVG
       let roleBadgeClass = 'role-badge free';
       let roleAvatarClass = 'role-avatar-free';
-      let roleLabel = `<svg class="badge-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>${freeText}`;
+      let roleLabel = '<svg class="badge-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>Free';
       if (u.role === 'ultra') {
         roleBadgeClass = 'role-badge ultra';
         roleAvatarClass = 'role-avatar-ultra';
@@ -604,20 +615,24 @@
       let actionButtons = '';
       if (isSelf) {
         actionButtons = `<span class="admin-self-tag">${selfAccountText}</span>`;
+      } else if (u.role === 'admin') {
+        actionButtons = `<span class="admin-self-tag">${protectedAdminText}</span>`;
+      } else if (!u.is_active) {
+        const unlockBtn = `<button type="button" class="btn-action btn-action-unlock" data-action="unlock" data-user-id="${u.id}" data-user-email="${email}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg> ${btnUnlockText}</button>`;
+        actionButtons = `
+          <div class="user-actions-group">
+            ${unlockBtn}
+          </div>
+        `;
       } else {
-        const toggleStatusBtn = u.is_active
-          ? `<button type="button" class="btn-action btn-action-lock" data-action="lock" data-user-id="${u.id}" data-user-email="${email}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg> ${btnLockText}</button>`
-          : `<button type="button" class="btn-action btn-action-unlock" data-action="unlock" data-user-id="${u.id}" data-user-email="${email}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg> ${btnUnlockText}</button>`;
-
-        const nextRole = u.role === 'pro' ? 'free' : 'pro';
-        const roleBtnLabel = u.role === 'pro' ? btnDemoteFreeText : btnGrantProText;
-        const roleBtnClass = u.role === 'pro' ? 'btn-action-role action-to-free' : 'btn-action-role action-to-pro';
-        const changeRoleBtn = `<button type="button" class="btn-action ${roleBtnClass}" data-action="change-role" data-user-id="${u.id}" data-user-email="${email}" data-target-role="${nextRole}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg> ${roleBtnLabel}</button>`;
+        const lockBtn = `<button type="button" class="btn-action btn-action-lock" data-action="lock" data-user-id="${u.id}" data-user-email="${email}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg> ${btnLockText}</button>`;
+        const currentRole = escapeHtml((u.role || 'free').toLowerCase());
+        const changeRoleBtn = `<button type="button" class="btn-action btn-action-role action-to-pro" data-action="change-role" data-user-id="${u.id}" data-user-email="${email}" data-current-role="${currentRole}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg> ${btnEditPlanText}</button>`;
 
         actionButtons = `
           <div class="user-actions-group">
             ${changeRoleBtn}
-            ${toggleStatusBtn}
+            ${lockBtn}
           </div>
         `;
       }
@@ -689,12 +704,45 @@
     const targetEmailEl = document.getElementById('confirmModalTargetEmail');
     const iconWrap = document.getElementById('confirmModalIconWrap');
     const proceedBtn = document.getElementById('btnProceedAdminConfirm');
+    const planPickerEl = document.getElementById('confirmModalPlanPicker');
 
     if (!modal) return;
 
     if (titleEl) titleEl.textContent = config.title || t('admin_confirm_title', 'Xác nhận thao tác trọng yếu');
     if (descEl) descEl.textContent = config.desc || '';
     if (targetEmailEl) targetEmailEl.textContent = config.email || '';
+
+    if (planPickerEl) {
+      if (config.planPicker && Array.isArray(config.planPicker.options)) {
+        const currentRole = (config.planPicker.currentRole || 'free').toLowerCase();
+        const currentBadgeText = t('admin_plan_current_badge', 'Hiện tại');
+        let selectedRole = config.planPicker.initialRole || '';
+        planPickerEl.innerHTML = config.planPicker.options.map((opt) => {
+          const isCurrent = opt.value === currentRole;
+          const isSelected = !isCurrent && opt.value === selectedRole;
+          const cls = `plan-pick-option${isCurrent ? ' is-current' : ''}${isSelected ? ' is-selected' : ''}`;
+          const badge = isCurrent ? `<span class="plan-pick-badge">${escapeHtml(currentBadgeText)}</span>` : '';
+          return `<button type="button" class="${cls}" data-plan-value="${escapeHtml(opt.value)}"${isCurrent ? ' disabled' : ''}><span>${escapeHtml(opt.label)}</span>${badge}</button>`;
+        }).join('');
+        planPickerEl.style.display = 'grid';
+
+        planPickerEl.querySelectorAll('.plan-pick-option').forEach((optBtn) => {
+          optBtn.addEventListener('click', () => {
+            if (optBtn.disabled) return;
+            const val = optBtn.getAttribute('data-plan-value');
+            if (!val || val === currentRole) return;
+            planPickerEl.querySelectorAll('.plan-pick-option').forEach((b) => b.classList.remove('is-selected'));
+            optBtn.classList.add('is-selected');
+            if (typeof config.planPicker.onSelect === 'function') {
+              config.planPicker.onSelect(val);
+            }
+          });
+        });
+      } else {
+        planPickerEl.innerHTML = '';
+        planPickerEl.style.display = 'none';
+      }
+    }
 
     // Style adjustments based on severity
     if (config.actionType === 'danger') {
@@ -741,6 +789,11 @@
 
   function closeConfirmModal() {
     const modal = document.getElementById('adminConfirmModal');
+    const planPickerEl = document.getElementById('confirmModalPlanPicker');
+    if (planPickerEl) {
+      planPickerEl.innerHTML = '';
+      planPickerEl.style.display = 'none';
+    }
     if (modal) modal.style.display = 'none';
     pendingConfirmAction = null;
   }
@@ -1010,7 +1063,7 @@
               <span class="traffic-legend-dot ${escapeHtml(state.dotClass)}"></span>
               <span>${escapeHtml(state.seriesLabel)}</span>
             </span>
-            <span class="traffic-tooltip-val">${escapeHtml(String(pt.value))}</span>
+            <span class="traffic-tooltip-val">${escapeHtml(String(pt.displayValue !== undefined ? pt.displayValue : pt.value))}</span>
           </div>
         `;
         tooltipEl.style.display = 'block';
@@ -1057,9 +1110,9 @@
     const tooltipEl = document.getElementById(opts.tooltipId);
     if (!svgEl) return;
 
-    const vbWidth = 560;
+    const vbWidth = opts.vbWidth || 560;
     const vbHeight = 210;
-    const padLeft = 48;
+    const padLeft = opts.padLeft || 48;
     const padRight = 14;
     const padTop = 16;
     const padBottom = 28;
@@ -1080,6 +1133,7 @@
         x,
         y,
         value: val,
+        displayValue: typeof opts.formatValue === 'function' ? opts.formatValue(val, p) : String(val),
         label: formatTrafficShortDate(p.date),
       };
     });
@@ -1087,9 +1141,10 @@
     const gradId = `${opts.svgId}AreaGrad`;
     const gridRowsHtml = ticks.map((tickVal) => {
       const yPos = (padTop + plotH - (tickVal / yMax) * plotH).toFixed(1);
+      const tickLabel = typeof opts.formatTick === 'function' ? opts.formatTick(tickVal) : String(tickVal);
       return `
         <line class="traffic-grid-line horizontal" x1="${padLeft}" y1="${yPos}" x2="${vbWidth - padRight}" y2="${yPos}" />
-        <text class="traffic-axis-label" x="${padLeft - 8}" y="${Number(yPos) + 3.5}" text-anchor="end">${tickVal}</text>
+        <text class="traffic-axis-label" x="${padLeft - 8}" y="${Number(yPos) + 3.5}" text-anchor="end">${escapeHtml(tickLabel)}</text>
       `;
     }).join('');
 
@@ -1164,7 +1219,7 @@
       });
     }
     if (uniqueEl) {
-      uniqueEl.textContent = t('admin_traffic_unique_count', `${traffic.unique_visitors} IP duy nhất`, {
+      uniqueEl.textContent = t('admin_traffic_unique_count', `${traffic.unique_visitors} IP khác nhau`, {
         count: traffic.unique_visitors,
       });
     }
@@ -1189,8 +1244,8 @@
       valueKey: 'unique_visitors',
       strokeColor: '#16A34A',
       dotClass: 'unique',
-      yAxisLabel: t('admin_traffic_unique_yaxis', 'IP duy nhất'),
-      seriesLabel: t('admin_traffic_unique_series', 'Duy nhất'),
+      yAxisLabel: t('admin_traffic_unique_yaxis', 'Số IP'),
+      seriesLabel: t('admin_traffic_unique_series', 'Khách'),
     });
   }
 
@@ -1206,7 +1261,7 @@
     const multiCount = data.multi_ip_users_count || 0;
 
     if (uniqueBadge) {
-      uniqueBadge.textContent = t('admin_ip_unique_badge', `IP duy nhất (24h): ${data.unique_ips_24h || 0}`, {
+      uniqueBadge.textContent = t('admin_ip_unique_badge', `IP khác nhau (24h): ${data.unique_ips_24h || 0}`, {
         count: data.unique_ips_24h || 0,
       });
     }
@@ -1342,9 +1397,56 @@
     }
   }
 
+  function formatVndCompact(amount) {
+    const num = Number(amount) || 0;
+    if (num >= 1000000) {
+      const m = num / 1000000;
+      return `${Number.isInteger(m) ? m : m.toFixed(1)}M`;
+    }
+    if (num >= 1000) {
+      return `${Math.round(num / 1000)}k`;
+    }
+    return String(num);
+  }
+
+  function formatVndFull(amount) {
+    return `${Math.round(Number(amount) || 0).toLocaleString('vi-VN')}đ`;
+  }
+
+  function renderAdminRevenueChart(chartData) {
+    const rawDaily = (chartData && Array.isArray(chartData.daily) && chartData.daily.length > 0)
+      ? chartData.daily
+      : normalizeAccessTraffic(null, 14).daily.map((d) => ({ date: d.date, revenue_vnd: 0, transactions_count: 0 }));
+
+    const totalEl = document.getElementById('adminTxChartTotal');
+    const windowTotal = chartData && typeof chartData.total_revenue_vnd === 'number'
+      ? chartData.total_revenue_vnd
+      : rawDaily.reduce((sum, pt) => sum + (Number(pt.revenue_vnd) || 0), 0);
+    if (totalEl) {
+      totalEl.textContent = formatVndFull(windowTotal);
+    }
+
+    renderSingleTrafficChart({
+      svgId: 'adminTxRevenueSvg',
+      stageId: 'adminTxRevenueChartStage',
+      tooltipId: 'adminTxRevenueTooltip',
+      daily: rawDaily,
+      valueKey: 'revenue_vnd',
+      vbWidth: 840,
+      padLeft: 56,
+      strokeColor: '#10B981',
+      dotClass: 'revenue',
+      yAxisLabel: t('admin_tx_chart_yaxis', 'Doanh thu (VNĐ)'),
+      seriesLabel: t('admin_tx_chart_series', 'Doanh thu'),
+      formatTick: formatVndCompact,
+      formatValue: (val) => formatVndFull(val),
+    });
+  }
+
   function renderAdminTransactions(data) {
     if (!data) return;
     lastTransactionsData = data;
+    renderAdminRevenueChart(data.revenue_chart);
     const locale = getLocale();
 
     const revBadge = document.getElementById('adminTxRevenueBadge');
@@ -1416,12 +1518,22 @@
       const safeCode = escapeHtml(tx.transaction_code || '');
       const safeEmail = escapeHtml(tx.user_email || '');
       const rawPlan = String(tx.plan_name || '');
-      const isYearlyPlan = /năm|year/i.test(rawPlan) || String(tx.billing_cycle || '').toLowerCase() === 'yearly';
-      const isMonthlyPlan = /tháng|month/i.test(rawPlan) || String(tx.billing_cycle || '').toLowerCase() === 'monthly';
-      const localizedPlan = isYearlyPlan
-        ? t('admin_tx_plan_yearly', rawPlan || 'Gói Pro Hàng Năm')
-        : (isMonthlyPlan ? t('admin_tx_plan_monthly', rawPlan || 'Gói Pro Hàng Tháng') : rawPlan);
+      const rawPlanCode = String(tx.plan_code || '').trim().toLowerCase();
+      const isUltraPlan = rawPlanCode.startsWith('ultra') || /ultra/i.test(rawPlan);
+      const isYearlyPlan = /năm|year/i.test(rawPlan) || rawPlanCode.endsWith('yearly') || String(tx.billing_cycle || '').toLowerCase() === 'yearly';
+      const isMonthlyPlan = /tháng|month/i.test(rawPlan) || rawPlanCode.endsWith('monthly') || String(tx.billing_cycle || '').toLowerCase() === 'monthly';
+      let localizedPlan = rawPlan;
+      if (isUltraPlan) {
+        localizedPlan = isYearlyPlan
+          ? t('admin_tx_plan_ultra_yearly', rawPlan || 'Gói Ultra Hàng Năm')
+          : (isMonthlyPlan ? t('admin_tx_plan_ultra_monthly', rawPlan || 'Gói Ultra Hàng Tháng') : (rawPlan || t('admin_plan_ultra', 'Gói Ultra')));
+      } else if (isYearlyPlan) {
+        localizedPlan = t('admin_tx_plan_yearly', rawPlan || 'Gói Pro Hàng Năm');
+      } else if (isMonthlyPlan) {
+        localizedPlan = t('admin_tx_plan_monthly', rawPlan || 'Gói Pro Hàng Tháng');
+      }
       const safePlan = escapeHtml(localizedPlan);
+      const planPillClasses = ['tx-plan-pill', isUltraPlan ? 'ultra' : '', isYearlyPlan ? 'yearly' : ''].filter(Boolean).join(' ');
 
       let actionsHtml = `<span class="admin-self-tag font-mono">${processedText}</span>`;
       if (tx.payment_status === 'pending') {
@@ -1444,7 +1556,7 @@
         <td>
           <div class="user-cell-email">${safeEmail}</div>
         </td>
-        <td><span class="tx-plan-pill ${isYearlyPlan ? 'yearly' : ''}">${safePlan}</span></td>
+        <td><span class="${planPillClasses}">${safePlan}</span></td>
         <td><span class="tx-amount-mono">${escapeHtml(tx.amount_display || '')}</span></td>
         <td><span class="tx-status-pill ${st.cls}"><span class="tx-status-dot"></span>${st.label}</span></td>
         <td><span class="date-mono">${dateStr}</span></td>
@@ -2005,11 +2117,6 @@
   // ── Event Bindings ──────────────────────────────────────────────────────────
   function initAdminEvents() {
     // 1. Navigation Buttons (Admin navigation handled via left sidebar #sideNavAdmin)
-    const btnCloseAdminView = document.getElementById('btnCloseAdminView');
-    if (btnCloseAdminView) {
-      btnCloseAdminView.addEventListener('click', closeAdminView);
-    }
-
     const btnRefresh = document.getElementById('btnRefreshAdminData');
     if (btnRefresh) {
       btnRefresh.addEventListener('click', () => {
@@ -2107,21 +2214,34 @@
             },
           });
         } else if (action === 'change-role') {
-          const targetRole = btn.getAttribute('data-target-role') || 'pro';
-          const roleDisplayName = targetRole === 'pro'
-            ? t('admin_plan_pro', 'Gói Pro')
-            : t('admin_plan_free', 'Gói Miễn phí');
+          const currentRole = (btn.getAttribute('data-current-role') || 'free').toLowerCase();
+          const planOptions = [
+            { value: 'free', label: 'Free' },
+            { value: 'pro', label: 'Pro' },
+            { value: 'ultra', label: 'Ultra' },
+          ];
+          const firstAvailable = planOptions.find((p) => p.value !== currentRole);
+          let selectedPlan = firstAvailable ? firstAvailable.value : 'pro';
+
           openConfirmModal({
-            title: t('admin_confirm_role_title', 'Thay đổi cấp bậc tài khoản'),
+            title: t('admin_confirm_plan_title', 'Chỉnh gói tài khoản'),
             desc: t(
-              'admin_confirm_role_desc',
-              `Bạn có chắc chắn muốn chuyển vai trò của tài khoản này sang "${roleDisplayName}"?`,
-              { role: roleDisplayName }
+              'admin_confirm_plan_desc',
+              'Chọn gói dịch vụ mới cho tài khoản này (không thể chọn lại gói hiện tại):'
             ),
             email: email,
             actionType: 'warning',
+            planPicker: {
+              currentRole: currentRole,
+              initialRole: selectedPlan,
+              options: planOptions,
+              onSelect: (val) => {
+                selectedPlan = val;
+              },
+            },
             onConfirm: async () => {
-              await executeRoleUpdate(userId, targetRole, email);
+              if (!selectedPlan || selectedPlan === currentRole) return;
+              await executeRoleUpdate(userId, selectedPlan, email);
             },
           });
         } else if (action === 'filter-ip') {

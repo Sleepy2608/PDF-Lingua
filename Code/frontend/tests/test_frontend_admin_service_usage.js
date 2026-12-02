@@ -98,9 +98,11 @@ function createAdminTestEnv(initialToken = 'test_admin_token', customFetch = nul
     statTotalUsers: new MockElement('statTotalUsers', 'span'),
     statFreeUsers: new MockElement('statFreeUsers', 'span'),
     statProUsers: new MockElement('statProUsers', 'span'),
+    statUltraUsers: new MockElement('statUltraUsers', 'span'),
     statAdminUsers: new MockElement('statAdminUsers', 'span'),
     distSegFree: new MockElement('distSegFree', 'div'),
     distSegPro: new MockElement('distSegPro', 'div'),
+    distSegUltra: new MockElement('distSegUltra', 'div'),
     distSegAdmin: new MockElement('distSegAdmin', 'div'),
     statActiveRatio: new MockElement('statActiveRatio', 'div'),
     statActiveUsers: new MockElement('statActiveUsers', 'span'),
@@ -183,7 +185,8 @@ function createAdminTestEnv(initialToken = 'test_admin_token', customFetch = nul
             active_users: 90,
             locked_users: 10,
             free_users: 70,
-            pro_users: 25,
+            pro_users: 20,
+            ultra_users: 5,
             admin_users: 5,
             total_documents: 450,
             total_storage_bytes: 52428800,
@@ -602,8 +605,9 @@ runTest('i18n Runtime Sync: Dynamic admin stats tooltips and labels switch clean
     total_users: 10,
     active_users: 8,
     locked_users: 2,
-    free_users: 7,
+    free_users: 6,
     pro_users: 2,
+    ultra_users: 1,
     admin_users: 1,
     total_documents: 4,
     total_storage_bytes: 1024,
@@ -618,6 +622,8 @@ runTest('i18n Runtime Sync: Dynamic admin stats tooltips and labels switch clean
 
   assert.strictEqual(env.elements.statActiveUsers.textContent, 'Active: 8');
   assert.strictEqual(env.elements.statLockedUsers.textContent, 'Locked: 2');
+  assert.strictEqual(env.elements.statUltraUsers.textContent, 'Ultra: 1');
+  assert.strictEqual(env.elements.distSegUltra.title, 'Ultra Accounts');
   assert.strictEqual(env.elements.statStorageRaw.textContent, '1,024 bytes of data');
   assert.strictEqual(env.elements.distSegExtract.title, 'Extract: 5 runs (50%)');
 });

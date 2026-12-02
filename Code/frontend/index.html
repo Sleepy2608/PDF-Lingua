@@ -3219,7 +3219,7 @@
                                         <span data-i18n="admin_badge_live">HỆ THỐNG QUẢN TRỊ</span>
                                     </span>
                                     <span class="admin-tag-pill font-mono" data-i18n="admin_tag_dashboard">Bảng điều
-                                        khiển v1.0</span>
+                                        khiển v2.0</span>
                                 </div>
                                 <h2 class="admin-title" data-i18n="admin_title">Bảng Điều Khiển Quản Trị Hệ Thống</h2>
                                 <p class="admin-subtitle" data-i18n="admin_subtitle">Giám sát tổng quan số liệu tài
@@ -3237,17 +3237,6 @@
                                         </path>
                                     </svg>
                                     <span data-i18n="admin_btn_refresh">Làm mới</span>
-                                </button>
-                                <button type="button" class="btn btn-admin-secondary btn-admin-close"
-                                    id="btnCloseAdminView" title="Đóng bảng quản trị"
-                                    data-i18n-attr="title:admin_btn_close">
-                                    <svg class="btn-icon-svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
-                                        stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                        stroke-linejoin="round">
-                                        <line x1="18" y1="6" x2="6" y2="18"></line>
-                                        <line x1="6" y1="6" x2="18" y2="18"></line>
-                                    </svg>
-                                    <span data-i18n="admin_btn_close">Đóng Quản trị</span>
                                 </button>
                             </div>
                         </div>
@@ -3282,12 +3271,15 @@
                                         title="Tài khoản Miễn phí" data-i18n-attr="title:admin_seg_free_title"></div>
                                     <div class="dist-seg dist-pro" id="distSegPro" style="width: 20%;"
                                         title="Tài khoản Pro" data-i18n-attr="title:admin_seg_pro_title"></div>
+                                    <div class="dist-seg dist-ultra" id="distSegUltra" style="width: 0%;"
+                                        title="Tài khoản Ultra" data-i18n-attr="title:admin_seg_ultra_title"></div>
                                     <div class="dist-seg dist-admin" id="distSegAdmin" style="width: 10%;"
                                         title="Tài khoản Quản trị" data-i18n-attr="title:admin_seg_admin_title"></div>
                                 </div>
                                 <div class="bento-pills-row">
                                     <span class="badge-sub free" id="statFreeUsers">Miễn phí: --</span>
                                     <span class="badge-sub pro" id="statProUsers">Pro: --</span>
+                                    <span class="badge-sub ultra" id="statUltraUsers">Ultra: --</span>
                                     <span class="badge-sub admin" id="statAdminUsers">Quản trị: --</span>
                                 </div>
                             </div>
@@ -3538,7 +3530,7 @@
                                         <tr>
                                             <th data-i18n="admin_th_id">ID</th>
                                             <th data-i18n="admin_th_user">Người dùng</th>
-                                            <th data-i18n="admin_th_role">Vai trò</th>
+                                            <th data-i18n="admin_th_role">Thông tin gói</th>
                                             <th data-i18n="admin_th_status">Trạng thái</th>
                                             <th data-i18n="admin_th_docs">Tài liệu</th>
                                             <th data-i18n="admin_th_ip">IP & Thiết bị gần nhất</th>
@@ -3640,12 +3632,12 @@
                                 <article class="admin-traffic-card" id="adminTrafficUniqueCard">
                                     <div class="admin-traffic-card-head">
                                         <div class="admin-traffic-card-meta">
-                                            <h4 class="admin-traffic-card-title" data-i18n="admin_traffic_unique_title">Khách truy cập duy nhất (IP)</h4>
-                                            <div class="admin-traffic-count font-mono" id="adminTrafficUniqueCount" data-i18n="admin_traffic_unique_default">0 IP duy nhất</div>
+                                            <h4 class="admin-traffic-card-title" data-i18n="admin_traffic_unique_title">Tổng số lượng khách truy cập</h4>
+                                            <div class="admin-traffic-count font-mono" id="adminTrafficUniqueCount" data-i18n="admin_traffic_unique_default">0 IP khác nhau</div>
                                         </div>
                                         <span class="admin-traffic-legend-pill">
                                             <span class="traffic-legend-dot unique" aria-hidden="true"></span>
-                                            <span data-i18n="admin_traffic_unique_series">Duy nhất</span>
+                                            <span data-i18n="admin_traffic_unique_series">Khách</span>
                                         </span>
                                     </div>
                                     <div class="admin-traffic-chart-stage" id="adminTrafficUniqueChart">
@@ -3677,7 +3669,7 @@
                                 </div>
                                 <div class="admin-tx-summary-pills">
                                     <span class="tx-summary-pill ip-info font-mono" id="adminUniqueIps24hBadge"
-                                        data-i18n="admin_ip_unique_default">IP duy nhất (24h): 0</span>
+                                        data-i18n="admin_ip_unique_default">IP khác nhau (24h): 0</span>
                                     <span class="tx-summary-pill pending font-mono" id="adminMultiIpUsersBadge"
                                         data-i18n="admin_ip_multi_default">Cảnh báo đa IP: 0</span>
                                 </div>
@@ -3761,6 +3753,46 @@
 
                         <!-- TAB 4: VietQR Transactions & Pro Approval -->
                         <div class="admin-tab-panel" id="adminTabTransactions" role="tabpanel" style="display: none;">
+                        <!-- 14-Day Revenue Chart Section -->
+                        <section class="admin-traffic-section" id="adminTxRevenueSection" aria-labelledby="adminTxRevenueHeading">
+                            <div class="admin-traffic-section-head">
+                                <div class="table-title-group">
+                                    <div class="table-icon-pill">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                            stroke-linejoin="round">
+                                            <line x1="12" y1="1" x2="12" y2="23"></line>
+                                            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                                        </svg>
+                                    </div>
+                                    <div>
+                                        <h3 class="table-title" id="adminTxRevenueHeading" data-i18n="admin_tx_chart_heading">Biểu đồ doanh thu</h3>
+                                        <p class="admin-traffic-subheading" data-i18n="admin_tx_chart_subheading">Thống kê doanh thu từ giao dịch hoàn tất trong 14 ngày gần nhất</p>
+                                    </div>
+                                </div>
+                                <span class="admin-traffic-window-pill font-mono" data-i18n="admin_traffic_window_badge">14 ngày gần nhất</span>
+                            </div>
+                            <div class="admin-traffic-grid admin-revenue-grid">
+                                <article class="admin-traffic-card" id="adminTxRevenueChartCard">
+                                    <div class="admin-traffic-card-head">
+                                        <div class="admin-traffic-card-meta">
+                                            <h4 class="admin-traffic-card-title" data-i18n="admin_tx_chart_title">Doanh thu 14 ngày</h4>
+                                            <div class="admin-traffic-count font-mono" id="adminTxChartTotal">0đ</div>
+                                        </div>
+                                        <span class="admin-traffic-legend-pill">
+                                            <span class="traffic-legend-dot revenue" aria-hidden="true"></span>
+                                            <span data-i18n="admin_tx_chart_series">Doanh thu</span>
+                                        </span>
+                                    </div>
+                                    <div class="admin-traffic-chart-stage" id="adminTxRevenueChartStage">
+                                        <svg class="admin-traffic-svg" id="adminTxRevenueSvg" viewBox="0 0 840 210" preserveAspectRatio="xMidYMid meet" role="img"
+                                            aria-label="Biểu đồ doanh thu 14 ngày" data-i18n-attr="aria-label:admin_tx_chart_title"></svg>
+                                        <div class="admin-traffic-tooltip" id="adminTxRevenueTooltip" style="display: none;"></div>
+                                    </div>
+                                </article>
+                            </div>
+                        </section>
+
                         <!-- VietQR Transactions & Pro Approval Card -->
                         <div class="admin-table-card admin-tx-card" id="adminTxCard">
                             <div class="admin-table-header">
@@ -4120,6 +4152,7 @@
                             <strong class="target-email font-mono"
                                 id="confirmModalTargetEmail">user@example.com</strong>
                         </div>
+                        <div class="confirm-plan-picker" id="confirmModalPlanPicker" style="display: none;"></div>
                     </div>
                     <div class="confirm-actions">
                         <button type="button" class="btn btn-secondary" id="btnCancelAdminConfirm"

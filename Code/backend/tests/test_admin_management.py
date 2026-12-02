@@ -204,9 +204,35 @@ def test_admin_stats_returns_accurate_metrics(admin_test_env):
     assert data["locked_users"] == 1
     assert data["free_users"] == 2
     assert data["pro_users"] == 1
+    assert data["ultra_users"] == 0
     assert data["admin_users"] == 1
     assert data["total_documents"] == 2
     assert data["total_storage_bytes"] == 1024 + 4096
+
+
+def test_admin_stats_counts_ultra_users(admin_test_env):
+    """Admin stats accurately count Ultra tier accounts alongside Free/Pro/Admin."""
+    db_gen = app.dependency_overrides[get_db]()
+    db = next(db_gen)
+    try:
+        ultra_user = User(
+            email="ultra_stats@example.com",
+            hashed_password="pw_ultra_hash",
+            full_name="Ultra Stats",
+            role=UserRole.ULTRA,
+            is_active=True,
+        )
+        db.add(ultra_user)
+        db.commit()
+    finally:
+        db.close()
+
+    headers = {"Authorization": f"Bearer {admin_test_env['admin_token']}"}
+    res = client.get("/api/admin/stats", headers=headers)
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert data["total_users"] == 5
+    assert data["ultra_users"] == 1
 
 
 # ==============================================================================
@@ -306,6 +332,35 @@ def test_admin_cannot_lock_own_account(admin_test_env):
     res = client.patch(f"/api/admin/users/{admin_id}/status", json={"is_active": False}, headers=headers)
     assert res.status_code == 400
     assert res.json()["error_code"] == "CANNOT_LOCK_SELF"
+
+
+def test_admin_cannot_lock_another_admin_account(admin_test_env):
+    """Admin cannot suspend/lock another administrator account."""
+    db_gen = app.dependency_overrides[get_db]()
+    db = next(db_gen)
+    try:
+        other_admin = User(
+            email="other_admin@example.com",
+            hashed_password="pw_other_admin_hash",
+            full_name="Other Admin",
+            role=UserRole.ADMIN,
+            is_active=True,
+        )
+        db.add(other_admin)
+        db.commit()
+        db.refresh(other_admin)
+        other_admin_id = other_admin.id
+    finally:
+        db.close()
+
+    headers = {"Authorization": f"Bearer {admin_test_env['admin_token']}"}
+    res = client.patch(
+        f"/api/admin/users/{other_admin_id}/status",
+        json={"is_active": False},
+        headers=headers,
+    )
+    assert res.status_code == 400
+    assert res.json()["error_code"] == "CANNOT_LOCK_ADMIN"
 
 
 # ==============================================================================
@@ -423,10 +478,14 @@ def test_admin_transactions_list_approve_and_reject(admin_test_env):
     db_session.refresh(free_user)
     assert free_user.role == UserRole.PRO
 
-    # 5. Revenue summary updated
+    # 5. Revenue summary & 14-day revenue chart updated
     res_completed = client.get("/api/admin/transactions?status=completed", headers=admin_headers)
     assert res_completed.status_code == 200
-    assert res_completed.json()["data"]["total_revenue_vnd"] >= monthly_plan.price_vnd
+    tx_data = res_completed.json()["data"]
+    assert tx_data["total_revenue_vnd"] >= monthly_plan.price_vnd
+    assert tx_data["revenue_chart"]["window_days"] == 14
+    assert len(tx_data["revenue_chart"]["daily"]) == 14
+    assert tx_data["revenue_chart"]["total_revenue_vnd"] >= monthly_plan.price_vnd
 
 
 # ── User Access Logs & Multi-IP Anomaly Detection ────────────────────────
