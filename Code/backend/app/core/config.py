@@ -7,15 +7,18 @@ except ImportError:
     def load_dotenv(*args, **kwargs):
         pass
 
-# Search for .env file in backend directory or root directory
+# Search for .env file in backend directory, Code directory, or repository root
 _backend_dir = Path(__file__).resolve().parent.parent.parent
 _root_dir = _backend_dir.parent
+_repo_root_dir = _root_dir.parent
 
 _env_candidates = [
     _backend_dir / ".env",
     _root_dir / ".env",
+    _repo_root_dir / ".env",
     _backend_dir / ".env.example",
     _root_dir / ".env.example",
+    _repo_root_dir / ".env.example",
 ]
 
 for env_path in _env_candidates:
@@ -93,8 +96,13 @@ class Settings:
     # Translation
     TRANSLATION_ENGINE: str = os.getenv("TRANSLATION_ENGINE", "deep-translator")
     TRANSLATION_DEFAULT_TARGET: str = os.getenv("TRANSLATION_DEFAULT_TARGET", "vi")
+    TRANSLATION_PRIMARY_ENGINE: str = os.getenv("TRANSLATION_PRIMARY_ENGINE", "auto")
+    TRANSLATION_CIRCUIT_COOLDOWN_SECONDS: int = int(
+        os.getenv("TRANSLATION_CIRCUIT_COOLDOWN_SECONDS", "300")
+    )
+    TRANSLATION_MAX_WORKERS: int = int(os.getenv("TRANSLATION_MAX_WORKERS", "4"))
 
-    # AI Services (B.AI Multi-model Gateway / OpenAI / Gemini)
+    # AI Services (B.AI Multi-model Gateway / OpenAI / Gemini / Groq)
     AI_PROVIDER: str = os.getenv("AI_PROVIDER", "b.ai")
     BAI_API_KEY: str = os.getenv("BAI_API_KEY", "")
     BAI_BASE_URL: str = os.getenv("BAI_BASE_URL", "https://api.b.ai/v1")
@@ -105,6 +113,9 @@ class Settings:
         "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai"
     )
     GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
+    GROQ_BASE_URL: str = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
+    GROQ_MODEL: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
     OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
 
     # CORS Configuration
