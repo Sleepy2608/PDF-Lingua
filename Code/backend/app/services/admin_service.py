@@ -241,7 +241,7 @@ class AdminService:
         Suspend or reactivate a user account.
 
         Enforces safety guardrails:
-        - Admin cannot suspend/lock their own account.
+        - Admin cannot suspend/lock their own account or another admin account.
         - Raises NotFoundException if the target user does not exist.
         """
         if current_admin.id == target_user_id and not is_active:
@@ -255,6 +255,12 @@ class AdminService:
             raise NotFoundException(
                 message=f"Không tìm thấy người dùng với ID {target_user_id}.",
                 details={"user_id": target_user_id},
+            )
+
+        if target_user.role == UserRole.ADMIN and not is_active:
+            raise BadRequestException(
+                message="Quản trị viên không thể khóa tài khoản quản trị viên khác.",
+                error_code="CANNOT_LOCK_ADMIN",
             )
 
         target_user.is_active = is_active
