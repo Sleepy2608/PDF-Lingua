@@ -478,10 +478,14 @@ def test_admin_transactions_list_approve_and_reject(admin_test_env):
     db_session.refresh(free_user)
     assert free_user.role == UserRole.PRO
 
-    # 5. Revenue summary updated
+    # 5. Revenue summary & 14-day revenue chart updated
     res_completed = client.get("/api/admin/transactions?status=completed", headers=admin_headers)
     assert res_completed.status_code == 200
-    assert res_completed.json()["data"]["total_revenue_vnd"] >= monthly_plan.price_vnd
+    tx_data = res_completed.json()["data"]
+    assert tx_data["total_revenue_vnd"] >= monthly_plan.price_vnd
+    assert tx_data["revenue_chart"]["window_days"] == 14
+    assert len(tx_data["revenue_chart"]["daily"]) == 14
+    assert tx_data["revenue_chart"]["total_revenue_vnd"] >= monthly_plan.price_vnd
 
 
 # ── User Access Logs & Multi-IP Anomaly Detection ────────────────────────

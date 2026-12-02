@@ -118,6 +118,7 @@ function createEnv(lang = 'vi') {
     'adminLogPaginationInfo', 'adminLogCurrentPageBadge', 'btnAdminLogPrevPage', 'btnAdminLogNextPage',
     'adminLogUserFilterChip', 'adminLogUserFilterLabel', 'btnClearLogUserFilter',
     'adminTxRevenueBadge', 'adminTxPendingBadge', 'adminTabPendingTxBadge',
+    'adminTxChartTotal', 'adminTxRevenueSvg', 'adminTxRevenueChartStage', 'adminTxRevenueTooltip',
     'adminTxTableBody', 'adminTxTableEmpty', 'adminTxTable',
     'adminTxPaginationInfo', 'adminTxCurrentPageBadge', 'btnAdminTxPrevPage', 'btnAdminTxNextPage',
     'adminTabPendingFbBadge', 'adminFbPendingBadge', 'adminFbInProgressBadge', 'adminFbResolvedBadge', 'adminFbTotalBadge',
@@ -481,6 +482,30 @@ test('VietQR Transactions: Renders summary KPIs, code chips, plan pills, and act
   assert(ultraHtml.includes('Gói Ultra Hàng Năm'), 'Ultra yearly must display Gói Ultra Hàng Năm');
   assert(!ultraHtml.includes('Gói Pro Hàng Tháng'), 'Ultra monthly must never be mislabeled as Gói Pro Hàng Tháng');
   assert(ultraHtml.includes('tx-plan-pill ultra'), 'Ultra plan must receive ultra accent pill class');
+
+  // Verify 14-day Revenue SVG Chart renders inside Transactions tab
+  const todayStr = new Date().toISOString().slice(0, 10);
+  env.admin.renderAdminTransactions({
+    total_revenue_vnd: 999000,
+    total_revenue_display: '999.000đ',
+    pending_count: 0,
+    completed_count: 2,
+    page: 1,
+    total_pages: 1,
+    total_count: 2,
+    revenue_chart: {
+      window_days: 14,
+      total_revenue_vnd: 999000,
+      daily: [
+        { date: '2026-12-01', revenue_vnd: 99000, transactions_count: 1 },
+        { date: todayStr, revenue_vnd: 900000, transactions_count: 1 },
+      ],
+    },
+    items: [],
+  });
+  assert.strictEqual(env.elements.adminTxChartTotal.textContent, '999.000đ');
+  assert(env.elements.adminTxRevenueSvg.innerHTML.includes('traffic-line-path'), 'Revenue chart must render SVG polyline');
+  assert(env.elements.adminTxRevenueSvg.innerHTML.includes('Doanh thu (VNĐ)'), 'Revenue chart must include VND Y-axis label');
 });
 
 test('i18n Live Switch: Changing VI -> EN updates Users, IP Logs, and VietQR tables cleanly', () => {
