@@ -96,7 +96,7 @@ def test_llm_fallback_splits_comma_keys_and_rotates_on_http_error():
     """Verify comma-separated GEMINI_API_KEY values are split individually and rotated on HTTP 400."""
     import io
 
-    service = TranslationService()
+    service = TranslationService(primary_engine="auto")
     http_400 = urllib.error.HTTPError(
         url="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
         code=400,
@@ -134,7 +134,7 @@ def test_llm_fallback_recovers_from_deprecated_model_404_and_skips_dead_model_on
     import io
     import json
 
-    service = TranslationService()
+    service = TranslationService(primary_engine="auto")
 
     def make_http_err(code: int, body: bytes) -> urllib.error.HTTPError:
         return urllib.error.HTTPError(
@@ -652,7 +652,12 @@ def test_pdfl_154_latin_postprocess_caps_extra_gtx_calls_and_ignores_symbol_repl
 
 def test_circuit_breaker_trips_on_429_and_skips_blocked_free_tiers_on_subsequent_chunks():
     """Verify persistent 429 trips circuit breakers so subsequent chunks jump straight to LLM."""
-    service = TranslationService(max_retries=0, chunk_delay_seconds=0, circuit_cooldown_seconds=300)
+    service = TranslationService(
+        max_retries=0,
+        chunk_delay_seconds=0,
+        circuit_cooldown_seconds=300,
+        primary_engine="auto",
+    )
 
     mock_resp = MagicMock()
     mock_resp.read.return_value = b'{"choices": [{"message": {"content": "Ban dich tu LLM nhanh."}}]}'
@@ -814,6 +819,7 @@ def test_parallel_chunks_and_pages_preserve_order_warmup_breaker_and_cache():
         circuit_cooldown_seconds=300,
         max_workers=4,
         enable_cache=True,
+        primary_engine="auto",
     )
 
     def fake_urlopen(req, timeout=20):
@@ -862,7 +868,12 @@ def test_parallel_chunks_and_pages_preserve_order_warmup_breaker_and_cache():
 
 def test_latin_postprocess_skips_gtx_when_circuit_breaker_is_open():
     """Verify Latin post-processing skips Google GTX calls once its circuit breaker is open."""
-    service = TranslationService(max_retries=0, chunk_delay_seconds=0, circuit_cooldown_seconds=300)
+    service = TranslationService(
+        max_retries=0,
+        chunk_delay_seconds=0,
+        circuit_cooldown_seconds=300,
+        primary_engine="auto",
+    )
 
     with (
         patch.object(service, "_translate_google_gtx", side_effect=Exception("429 Too Many Requests")) as mock_gtx,
@@ -878,3 +889,66 @@ def test_latin_postprocess_skips_gtx_when_circuit_breaker_is_open():
     assert translated == "Bản dịch có kèm 日本語 và 中文."
     # GTX failed once on primary attempt -> circuit opened -> post-processing made 0 extra GTX calls
     assert mock_gtx.call_count == 1
+
+
+def test_gemini_geo_block_400_cools_down_host_and_fails_over_to_groq():
+    """Verify HTTP 400 FAILED_PRECONDITION geo-block immediately skips all Gemini models/keys and uses Groq."""
+    import io
+    import json
+
+    service = TranslationService(
+        max_retries=0,
+        chunk_delay_seconds=0,
+        circuit_cooldown_seconds=300,
+        primary_engine="llm",
+    )
+
+    geo_400 = urllib.error.HTTPError(
+        url="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        code=400,
+        msg="Bad Request",
+        hdrs=None,
+        fp=io.BytesIO(
+            b'{"error": {"code": 400, "message": "User location is not supported for the API use.", "status": "FAILED_PRECONDITION"}}'
+        ),
+    )
+
+    mock_groq_ok = MagicMock()
+    mock_groq_ok.read.return_value = b'{"choices": [{"message": {"content": "\xe4\xb8\xad\xe6\x96\x87\xe7\xbf\xbb\xe8\xaf\x91\xe6\x88\x90\xe5\x8a\x9f"}}]}'
+    mock_groq_ok.__enter__.return_value = mock_groq_ok
+    mock_groq_ok.__exit__.return_value = False
+
+    called_urls: list[str] = []
+
+    def fake_urlopen(req, timeout=20):
+        called_urls.append(req.full_url)
+        if "googleapis.com" in req.full_url:
+            raise geo_400
+        if "api.groq.com" in req.full_url:
+            return mock_groq_ok
+        raise AssertionError(f"Unexpected URL: {req.full_url}")
+
+    with (
+        patch("app.services.translation_service.settings.GEMINI_API_KEY", "gem-key-1,gem-key-2"),
+        patch("app.services.translation_service.settings.GROQ_API_KEY", "gsk_test_groq_key"),
+        patch("app.services.translation_service.urllib.request.urlopen", side_effect=fake_urlopen),
+    ):
+        t1, e1 = service.translate_chunk("Hello from Render.", target_lang="zh-CN", source_lang="en")
+        t2, e2 = service.translate_chunk("Second chunk from Render.", target_lang="zh-CN", source_lang="en")
+
+    assert (e1, e2) == ("llm_fallback", "llm_fallback")
+    assert t1 == t2 == "中文翻译成功"
+    # Gemini must be hit ONLY ONCE total (geo-block cools down entire host); Groq handles both chunks
+    gemini_hits = [u for u in called_urls if "googleapis.com" in u]
+    groq_hits = [u for u in called_urls if "api.groq.com" in u]
+    assert len(gemini_hits) == 1
+    assert len(groq_hits) == 2
+
+    # Also verify primary_engine="groq" places Groq candidates ahead of Gemini
+    groq_first = TranslationService(primary_engine="groq")
+    with (
+        patch("app.services.translation_service.settings.GEMINI_API_KEY", "gem-key-1"),
+        patch("app.services.translation_service.settings.GROQ_API_KEY", "gsk_test_groq_key"),
+    ):
+        cands = groq_first._build_llm_candidates()
+    assert "api.groq.com" in cands[0][0]
