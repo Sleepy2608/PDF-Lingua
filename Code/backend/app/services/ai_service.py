@@ -286,7 +286,7 @@ class AIService:
             self._gemini_api_keys = []
         self._gemini_key_index = 0
         self.gemini_base_url = (gemini_base_url or settings.GEMINI_BASE_URL).rstrip("/")
-        self.gemini_model = gemini_model or settings.GEMINI_MODEL or "gemini-3.0-flash-lite"
+        self.gemini_model = gemini_model or settings.GEMINI_MODEL or "gemini-3.5-flash-lite"
 
     def sanitize_document_context(self, text: str) -> tuple[str, bool]:
         """
@@ -658,9 +658,11 @@ class AIService:
                 error_body = e.response.text
                 last_exception = e
 
-                # If 404 (model not found), attempt fallback across 3.5 / 2.5 / 2.0 variants
-                if status_code == 404 and ("3.0" in model_name or "flash-lite" in model_name):
-                    for alt_m in ("gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"):
+                # If 404 (model not found), attempt fallback across active 3.x Gemini models
+                if status_code == 404:
+                    for alt_m in ("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"):
+                        if alt_m == model_name:
+                            continue
                         try:
                             alt_payload = dict(payload, model=alt_m)
                             async with httpx.AsyncClient(timeout=self.REQUEST_TIMEOUT_SECONDS) as client:
