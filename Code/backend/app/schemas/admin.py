@@ -37,6 +37,7 @@ class AdminStatsResponse(BaseModel):
     locked_users: int = Field(..., description="Number of locked/suspended accounts.")
     free_users: int = Field(..., description="Number of Free tier accounts.")
     pro_users: int = Field(..., description="Number of Pro VIP tier accounts.")
+    ultra_users: int = Field(default=0, description="Number of Ultra VIP tier accounts.")
     admin_users: int = Field(..., description="Number of Administrator tier accounts.")
     total_documents: int = Field(..., description="Total document records stored in database.")
     total_storage_bytes: int = Field(..., description="Total storage consumed by uploaded PDFs.")

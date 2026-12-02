@@ -64,6 +64,7 @@ class AdminService:
 
         free_users = db.query(func.count(User.id)).filter(User.role == UserRole.FREE).scalar() or 0
         pro_users = db.query(func.count(User.id)).filter(User.role == UserRole.PRO).scalar() or 0
+        ultra_users = db.query(func.count(User.id)).filter(User.role == UserRole.ULTRA).scalar() or 0
         admin_users = db.query(func.count(User.id)).filter(User.role == UserRole.ADMIN).scalar() or 0
 
         total_documents = db.query(func.count(Document.id)).scalar() or 0
@@ -103,6 +104,7 @@ class AdminService:
             locked_users=locked_users,
             free_users=free_users,
             pro_users=pro_users,
+            ultra_users=ultra_users,
             admin_users=admin_users,
             total_documents=total_documents,
             total_storage_bytes=int(total_storage_bytes),
