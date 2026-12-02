@@ -396,6 +396,8 @@
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .sidebar-section-header {
@@ -627,6 +629,8 @@
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* Empty State (Unslop & Minimalist) */
@@ -735,11 +739,14 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
   line-height: 1.25;
 }
 
 .sidebar-doc-name {
   display: block;
+  width: 100%;
   max-width: 100%;
   font-size: 0.8125rem;
   font-weight: 500;
@@ -756,6 +763,7 @@
 
 .sidebar-doc-meta {
   display: block;
+  width: 100%;
   max-width: 100%;
   font-size: 0.6875rem;
   color: var(--sidebar-text-muted);
@@ -779,8 +787,8 @@
 }
 
 .sidebar-doc-download-btn:hover {
-  color: var(--sidebar-text-primary);
-  background-color: #E2E8F0;
+  color: var(--sidebar-active-text, #DC2626);
+  background-color: #FEE2E2;
 }
 
 /* ==========================================================================
