@@ -36,6 +36,8 @@ from app.schemas.admin import (
     AdminFeedbackDetailResponse,
     AdminFeedbackItem,
     AdminFeedbackListResponse,
+    AdminRevenueChartSummary,
+    AdminRevenueDayPoint,
     AdminServiceUsageStats,
     AdminStatsResponse,
     AdminTrafficDayPoint,
@@ -64,6 +66,7 @@ class AdminService:
 
         free_users = db.query(func.count(User.id)).filter(User.role == UserRole.FREE).scalar() or 0
         pro_users = db.query(func.count(User.id)).filter(User.role == UserRole.PRO).scalar() or 0
+        ultra_users = db.query(func.count(User.id)).filter(User.role == UserRole.ULTRA).scalar() or 0
         admin_users = db.query(func.count(User.id)).filter(User.role == UserRole.ADMIN).scalar() or 0
 
         total_documents = db.query(func.count(Document.id)).scalar() or 0
@@ -103,6 +106,7 @@ class AdminService:
             locked_users=locked_users,
             free_users=free_users,
             pro_users=pro_users,
+            ultra_users=ultra_users,
             admin_users=admin_users,
             total_documents=total_documents,
             total_storage_bytes=int(total_storage_bytes),
@@ -241,7 +245,7 @@ class AdminService:
         Suspend or reactivate a user account.
 
         Enforces safety guardrails:
-        - Admin cannot suspend/lock their own account.
+        - Admin cannot suspend/lock their own account or another admin account.
         - Raises NotFoundException if the target user does not exist.
         """
         if current_admin.id == target_user_id and not is_active:
@@ -255,6 +259,12 @@ class AdminService:
             raise NotFoundException(
                 message=f"Không tìm thấy người dùng với ID {target_user_id}.",
                 details={"user_id": target_user_id},
+            )
+
+        if target_user.role == UserRole.ADMIN and not is_active:
+            raise BadRequestException(
+                message="Quản trị viên không thể khóa tài khoản quản trị viên khác.",
+                error_code="CANNOT_LOCK_ADMIN",
             )
 
         target_user.is_active = is_active
@@ -299,6 +309,53 @@ class AdminService:
     @staticmethod
     def _format_vnd(amount: int) -> str:
         return f"{amount:,}".replace(",", ".") + "đ"
+
+    @staticmethod
+    def _build_revenue_chart_summary(db: Session, window_days: int = 14) -> AdminRevenueChartSummary:
+        """Build a continuous daily completed-revenue time series for the last `window_days` days."""
+        today_utc = datetime.now(timezone.utc).date()
+        start_date = today_utc - timedelta(days=window_days - 1)
+        start_dt = datetime(start_date.year, start_date.month, start_date.day, tzinfo=timezone.utc)
+
+        rows = (
+            db.query(PaymentTransaction.paid_at, PaymentTransaction.created_at, PaymentTransaction.amount_vnd)
+            .filter(PaymentTransaction.payment_status == PaymentStatus.COMPLETED.value)
+            .all()
+        )
+
+        daily_rev: dict[str, int] = {}
+        daily_cnt: dict[str, int] = {}
+        window_total = 0
+
+        for paid_at, created_at, amount_vnd in rows:
+            ref_dt = paid_at or created_at
+            if ref_dt is None:
+                continue
+            dt_utc = ref_dt.replace(tzinfo=timezone.utc) if ref_dt.tzinfo is None else ref_dt.astimezone(timezone.utc)
+            if dt_utc < start_dt:
+                continue
+            day_key = dt_utc.date().isoformat()
+            amt = int(amount_vnd or 0)
+            daily_rev[day_key] = daily_rev.get(day_key, 0) + amt
+            daily_cnt[day_key] = daily_cnt.get(day_key, 0) + 1
+            window_total += amt
+
+        daily_points: list[AdminRevenueDayPoint] = []
+        for offset in range(window_days):
+            day_str = (start_date + timedelta(days=offset)).isoformat()
+            daily_points.append(
+                AdminRevenueDayPoint(
+                    date=day_str,
+                    revenue_vnd=daily_rev.get(day_str, 0),
+                    transactions_count=daily_cnt.get(day_str, 0),
+                )
+            )
+
+        return AdminRevenueChartSummary(
+            window_days=window_days,
+            total_revenue_vnd=window_total,
+            daily=daily_points,
+        )
 
     @staticmethod
     def list_transactions(
@@ -392,6 +449,7 @@ class AdminService:
             total_revenue_display=AdminService._format_vnd(int(total_revenue_vnd)),
             pending_count=int(pending_count),
             completed_count=int(completed_count),
+            revenue_chart=AdminService._build_revenue_chart_summary(db, window_days=14),
         )
 
     @staticmethod

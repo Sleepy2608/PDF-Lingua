@@ -3932,45 +3932,285 @@
 }
 
 /* Billing History & Tables */
+[data-theme="dark"] .billing-history-toolbar {
+  background-color: #0f172a;
+  border-bottom-color: #334155;
+}
+
 [data-theme="dark"] .billing-table-responsive {
   border-color: #334155;
 }
 
 [data-theme="dark"] .billing-table thead th {
   background-color: #0f172a;
-  color: #cbd5e1;
+  color: var(--text-primary, #FFFFFF);
   border-color: #334155;
 }
 
 [data-theme="dark"] .billing-table tbody td {
-  color: #e2e8f0;
+  color: var(--text-primary, #FFFFFF);
   border-color: #334155;
 }
 
 [data-theme="dark"] .billing-table tbody tr:hover td {
-  background-color: #334155;
+  background-color: #273549;
+}
+
+[data-theme="dark"] .billing-table tbody td .billing-cell-plan,
+[data-theme="dark"] .billing-table tbody td.billing-cell-amount,
+[data-theme="dark"] .billing-table tbody td.billing-cell-method {
+  color: var(--text-primary, #FFFFFF);
+}
+
+[data-theme="dark"] .billing-table tbody td.billing-cell-stt,
+[data-theme="dark"] .billing-table tbody td .billing-cell-cycle,
+[data-theme="dark"] .billing-table tbody td.billing-cell-date {
+  color: var(--text-secondary, #CBD5E1);
+}
+
+[data-theme="dark"] .status-badge-completed {
+  background-color: rgba(16, 185, 129, 0.18);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #6ee7b7;
+}
+
+[data-theme="dark"] .status-badge-completed .billing-status-dot {
+  background-color: #34d399;
+}
+
+[data-theme="dark"] .status-badge-pending {
+  background-color: rgba(245, 158, 11, 0.18);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
+[data-theme="dark"] .status-badge-pending .billing-status-dot {
+  background-color: #fbbf24;
+}
+
+[data-theme="dark"] .status-badge-failed {
+  background-color: rgba(239, 68, 68, 0.2);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+}
+
+[data-theme="dark"] .status-badge-expired {
+  background-color: rgba(148, 163, 184, 0.18);
+  border-color: rgba(148, 163, 184, 0.4);
+  color: #cbd5e1;
 }
 
 [data-theme="dark"] .billing-history-toolbar .documents-count-chip {
-  background-color: #0f172a;
+  background-color: #1e293b;
   border-color: #334155;
-  color: #cbd5e1;
+  color: var(--text-secondary, #CBD5E1);
 }
 
 [data-theme="dark"] .billing-filter-label {
-  color: #cbd5e1;
+  color: var(--text-secondary, #CBD5E1);
 }
 
 [data-theme="dark"] .billing-status-select {
-  background-color: #0f172a;
-  border-color: #334155;
-  color: #f8fafc;
+  background-color: #1e293b;
+  border-color: #475569;
+  color: var(--text-primary, #FFFFFF);
+  background-image: url("data:image/svg+xml,%3Csvg width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23CBD5E1' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' xmlns='http://www.w3.org/2000/svg'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
 }
 
-[data-theme="dark"] .quota-dashboard-card,
-[data-theme="dark"] .quota-meter-item {
+[data-theme="dark"] .billing-status-select:hover {
+  background-color: #273549;
+  border-color: #64748b;
+}
+
+[data-theme="dark"] .billing-status-select:focus {
+  background-color: #0f172a;
+  border-color: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
+}
+
+[data-theme="dark"] .billing-state-icon {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: var(--text-secondary, #CBD5E1);
+}
+
+[data-theme="dark"] .billing-state-icon.error-icon {
+  background-color: rgba(239, 68, 68, 0.16);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fca5a5;
+}
+
+[data-theme="dark"] .billing-state-title {
+  color: var(--text-primary, #FFFFFF);
+}
+
+[data-theme="dark"] .billing-state-desc,
+[data-theme="dark"] .billing-pagination-footer .pagination-info {
+  color: var(--text-secondary, #CBD5E1);
+}
+
+/* Plan Management & Quota Usage Dashboard (Dark Mode) */
+[data-theme="dark"] .quota-dashboard-card {
   background-color: #1e293b;
   border-color: #334155;
+  color: var(--text-primary, #FFFFFF);
+}
+
+[data-theme="dark"] .quota-dashboard-card.is-loading::after {
+  background: rgba(15, 23, 42, 0.65);
+}
+
+[data-theme="dark"] .quota-header-row {
+  border-bottom-color: #334155;
+}
+
+[data-theme="dark"] .quota-plan-name,
+[data-theme="dark"] .quota-meta-item strong,
+[data-theme="dark"] .quota-meter-title,
+[data-theme="dark"] .quota-value-numbers strong {
+  color: var(--text-primary, #FFFFFF);
+}
+
+[data-theme="dark"] .quota-meta-dates,
+[data-theme="dark"] .quota-meta-sep,
+[data-theme="dark"] .quota-header-desc,
+[data-theme="dark"] .quota-free-desc,
+[data-theme="dark"] .quota-value-numbers,
+[data-theme="dark"] .quota-meter-note,
+[data-theme="dark"] .quota-meter-details .quota-meter-note {
+  color: var(--text-secondary, #CBD5E1);
+}
+
+[data-theme="dark"] .quota-header-right #btnQuotaUpgradeYearly {
+  background-color: #0f172a;
+  border-color: #475569;
+  color: var(--text-primary, #FFFFFF);
+}
+
+[data-theme="dark"] .quota-header-right #btnQuotaUpgradeYearly:hover {
+  background-color: #334155;
+  border-color: #ef4444;
+  color: var(--text-primary, #FFFFFF);
+}
+
+[data-theme="dark"] .quota-mini-save-pill {
+  background-color: rgba(16, 185, 129, 0.18);
+  border-color: rgba(52, 211, 153, 0.4);
+  color: #6ee7b7;
+}
+
+[data-theme="dark"] .badge-free-tier {
+  background-color: #0f172a;
+  border-color: #475569;
+  color: var(--text-secondary, #CBD5E1);
+}
+
+[data-theme="dark"] .badge-pro-vip {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.22) 0%, rgba(217, 119, 6, 0.3) 100%);
+  border-color: rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+  box-shadow: 0 1px 4px rgba(245, 158, 11, 0.25);
+}
+
+[data-theme="dark"] .badge-pro-vip svg {
+  color: #fbbf24;
+}
+
+[data-theme="dark"] .quota-countdown-pill {
+  background-color: rgba(16, 185, 129, 0.18);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #6ee7b7;
+}
+
+[data-theme="dark"] .quota-countdown-pill.pill-expiring {
+  background-color: rgba(245, 158, 11, 0.18);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
+[data-theme="dark"] .quota-countdown-pill.pill-expired {
+  background-color: rgba(239, 68, 68, 0.2);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+}
+
+[data-theme="dark"] .quota-meter-item {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: var(--text-primary, #FFFFFF);
+}
+
+[data-theme="dark"] .quota-meter-item:hover {
+  border-color: #475569;
+}
+
+[data-theme="dark"] .quota-meter-icon {
+  background-color: rgba(239, 68, 68, 0.16);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fca5a5;
+}
+
+[data-theme="dark"] .quota-ring-track {
+  stroke: #334155;
+}
+
+[data-theme="dark"] .quota-ring-center .quota-percent-pill,
+[data-theme="dark"] .quota-ring-center .quota-percent-pill.quota-pill-active {
+  color: var(--text-primary, #FFFFFF) !important;
+}
+
+[data-theme="dark"] .quota-ring-center .quota-percent-pill.quota-pill-warning {
+  color: #fbbf24 !important;
+}
+
+[data-theme="dark"] .quota-ring-center .quota-percent-pill.quota-pill-danger {
+  color: #f87171 !important;
+}
+
+[data-theme="dark"] .quota-percent-pill {
+  background-color: #1e293b;
+  border-color: #475569;
+  color: var(--text-primary, #FFFFFF);
+}
+
+[data-theme="dark"] .quota-percent-pill.quota-pill-active {
+  background-color: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.4);
+  color: #fca5a5;
+}
+
+[data-theme="dark"] .quota-percent-pill.quota-pill-warning {
+  background-color: rgba(245, 158, 11, 0.18);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
+[data-theme="dark"] .quota-percent-pill.quota-pill-danger {
+  background-color: rgba(239, 68, 68, 0.2);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+}
+
+[data-theme="dark"] .quota-threshold-badge.badge-threshold-warning {
+  background-color: rgba(245, 158, 11, 0.18);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
+[data-theme="dark"] .quota-threshold-badge.badge-threshold-danger {
+  background-color: rgba(239, 68, 68, 0.2);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+}
+
+[data-theme="dark"] .btn-quota-meter-cta {
+  color: #f87171;
+  border-bottom-color: rgba(248, 113, 113, 0.45);
+}
+
+[data-theme="dark"] .btn-quota-meter-cta:hover {
+  color: #fca5a5;
+  border-bottom-color: #fca5a5;
 }
 
 /* ==========================================================================
@@ -4155,26 +4395,29 @@
 [data-theme="dark"] .pricing-header-actions .doc-header-back-btn,
 [data-theme="dark"] .pricing-section .btn-secondary {
   background-color: #0f172a;
-  border-color: #334155;
-  color: #cbd5e1;
+  border-color: #475569;
+  color: var(--text-primary, #FFFFFF);
 }
 
 [data-theme="dark"] .checkout-cycle-btn.active {
   background-color: #1e293b;
   border-color: #ef4444;
-  color: #f8fafc;
+  color: var(--text-primary, #FFFFFF);
 }
 
 [data-theme="dark"] .btn-checkout-copy:hover,
 [data-theme="dark"] .btn-view-invoice:hover,
+[data-theme="dark"] .billing-pagination-footer .btn-pagination:hover:not(:disabled),
+[data-theme="dark"] .pricing-header-actions .doc-header-back-btn:hover,
 [data-theme="dark"] .pricing-section .btn-secondary:hover:not(:disabled) {
   background-color: #334155;
-  color: #f8fafc;
+  border-color: #ef4444;
+  color: var(--text-primary, #FFFFFF);
 }
 
 [data-theme="dark"] .checkout-modal-close,
 [data-theme="dark"] .quota-modal-close {
-  color: #94a3b8;
+  color: var(--text-secondary, #CBD5E1);
 }
 
 [data-theme="dark"] .checkout-qr-box,
@@ -4183,20 +4426,82 @@
   border-color: #334155;
 }
 
-[data-theme="dark"] .invoice-items-table th {
+/* Electronic Invoice Modal Typography & Table (Dark Mode) */
+[data-theme="dark"] .invoice-eyebrow {
+  background-color: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.4);
+  color: #fca5a5;
+}
+
+[data-theme="dark"] .invoice-modal-title,
+[data-theme="dark"] .invoice-brand-logo,
+[data-theme="dark"] .invoice-number-val,
+[data-theme="dark"] .invoice-meta-val,
+[data-theme="dark"] .invoice-item-name,
+[data-theme="dark"] .invoice-item-total,
+[data-theme="dark"] .invoice-grand-total {
+  color: var(--text-primary, #FFFFFF);
+}
+
+[data-theme="dark"] .invoice-modal-subtitle,
+[data-theme="dark"] .invoice-brand-meta,
+[data-theme="dark"] .invoice-number-label,
+[data-theme="dark"] .invoice-code-val,
+[data-theme="dark"] .invoice-meta-title,
+[data-theme="dark"] .invoice-meta-label,
+[data-theme="dark"] .invoice-item-sub,
+[data-theme="dark"] .invoice-sum-row,
+[data-theme="dark"] .invoice-reconcile-label,
+[data-theme="dark"] .invoice-reconcile-hint,
+[data-theme="dark"] .invoice-qr-caption,
+[data-theme="dark"] .invoice-receipt-footer {
+  color: var(--text-secondary, #CBD5E1);
+}
+
+[data-theme="dark"] .invoice-breakdown-title {
   background-color: #1e293b;
-  color: #cbd5e1;
+  color: var(--text-secondary, #CBD5E1);
+  border-bottom-color: #334155;
+}
+
+[data-theme="dark"] .invoice-meta-title,
+[data-theme="dark"] .invoice-receipt-brand,
+[data-theme="dark"] .invoice-grand-total,
+[data-theme="dark"] .invoice-receipt-footer {
   border-color: #334155;
 }
 
+[data-theme="dark"] .invoice-items-table th {
+  background-color: #1e293b;
+  color: var(--text-primary, #FFFFFF);
+  border-color: #334155;
+}
+
+[data-theme="dark"] .invoice-items-table td {
+  color: var(--text-primary, #FFFFFF);
+  border-color: #334155;
+}
+
+[data-theme="dark"] .invoice-reconcile-memo {
+  background-color: #1e293b;
+  border-color: #475569;
+  color: var(--text-primary, #FFFFFF);
+}
+
 [data-theme="dark"] .quota-progress-track {
-  background-color: #0f172a;
+  background-color: #1e293b;
 }
 
 [data-theme="dark"] .quota-warning-banner {
   background-color: rgba(245, 158, 11, 0.14);
   border-color: rgba(245, 158, 11, 0.35);
   color: #fcd34d;
+}
+
+[data-theme="dark"] .quota-warning-banner.banner-danger {
+  background-color: rgba(239, 68, 68, 0.16);
+  border-color: rgba(248, 113, 113, 0.4);
+  color: #fecaca;
 }
 
 

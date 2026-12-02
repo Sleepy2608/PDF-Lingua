@@ -1,0 +1,2 @@
+Link github: https://github.com/Sleepy2608/PDF-Lingua
+Clone mã nguồn: git clone https://github.com/Sleepy2608/PDF-Lingua.git

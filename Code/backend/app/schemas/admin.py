@@ -37,6 +37,7 @@ class AdminStatsResponse(BaseModel):
     locked_users: int = Field(..., description="Number of locked/suspended accounts.")
     free_users: int = Field(..., description="Number of Free tier accounts.")
     pro_users: int = Field(..., description="Number of Pro VIP tier accounts.")
+    ultra_users: int = Field(default=0, description="Number of Ultra VIP tier accounts.")
     admin_users: int = Field(..., description="Number of Administrator tier accounts.")
     total_documents: int = Field(..., description="Total document records stored in database.")
     total_storage_bytes: int = Field(..., description="Total storage consumed by uploaded PDFs.")
@@ -117,6 +118,22 @@ class AdminTransactionItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class AdminRevenueDayPoint(BaseModel):
+    """Single day bucket in the 14-day completed revenue time series."""
+
+    date: str = Field(..., description="UTC date string in YYYY-MM-DD format.")
+    revenue_vnd: int = Field(default=0, description="Completed revenue in VND for this day.")
+    transactions_count: int = Field(default=0, description="Completed transactions count for this day.")
+
+
+class AdminRevenueChartSummary(BaseModel):
+    """14-day completed revenue time series summary for the transactions tab."""
+
+    window_days: int = Field(default=14, description="Number of trailing days included in the window.")
+    total_revenue_vnd: int = Field(default=0, description="Total completed revenue across the window.")
+    daily: list[AdminRevenueDayPoint] = Field(default_factory=list, description="Chronological daily revenue series.")
+
+
 class AdminTransactionListResponse(BaseModel):
     """Paginated list of payment transactions with revenue & status summary."""
 
@@ -129,6 +146,10 @@ class AdminTransactionListResponse(BaseModel):
     total_revenue_display: str = Field(default="0đ", description="Formatted total revenue.")
     pending_count: int = Field(default=0, description="Total pending transactions waiting for approval.")
     completed_count: int = Field(default=0, description="Total completed transactions.")
+    revenue_chart: Optional[AdminRevenueChartSummary] = Field(
+        default=None,
+        description="14-day completed revenue chart series.",
+    )
 
 
 # ── User Access & IP Audit Logs ───────────────────────────────────
