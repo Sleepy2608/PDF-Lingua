@@ -61,7 +61,10 @@ router = APIRouter(prefix="/api/process", tags=["Document Processing"])
 pdf_service = PDFService()
 _ORIGINAL_EXTRACT_TEXT = PDFService.extract_text
 ocr_service = OCRService()
-translation_service = TranslationService()
+translation_service = TranslationService(
+    max_workers=settings.TRANSLATION_MAX_WORKERS,
+    enable_cache=True,
+)
 export_service = ExportService()
 storage_service = StorageService()
 
