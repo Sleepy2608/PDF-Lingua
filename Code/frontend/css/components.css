@@ -4887,6 +4887,57 @@ body.dark-mode #registerModal .modal-footer-text a {
   margin: 0 0 0.5rem;
 }
 
+.confirm-plan-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.625rem;
+  margin-top: 1rem;
+  text-align: center;
+}
+
+.plan-pick-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.75rem 0.5rem;
+  border-radius: 10px;
+  border: 1.5px solid #E2E8F0;
+  background: #F8FAFC;
+  color: #0F172A;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.plan-pick-option:hover:not(:disabled) {
+  border-color: #E5322D;
+  background: #FFF5F5;
+}
+
+.plan-pick-option.is-selected {
+  border-color: #E5322D;
+  background: #FEF2F2;
+  color: #B91C1C;
+  box-shadow: 0 0 0 2px rgba(229, 50, 45, 0.15);
+}
+
+.plan-pick-option.is-current,
+.plan-pick-option:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background: #F1F5F9;
+  border-style: dashed;
+}
+
+.plan-pick-badge {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #64748B;
+}
+
 .confirm-desc {
   font-size: 0.875rem;
   color: #475569;
@@ -6603,10 +6654,26 @@ body.dark-mode #registerModal .modal-footer-text a {
 [data-theme="dark"] .admin-fb-meta-cell,
 [data-theme="dark"] .admin-fb-message-box,
 [data-theme="dark"] .confirm-target-box,
+[data-theme="dark"] .plan-pick-option,
 [data-theme="dark"] .service-stat-item {
   background-color: #0f172a;
   border-color: #334155;
   color: #e2e8f0;
+}
+
+[data-theme="dark"] .plan-pick-option:hover:not(:disabled) {
+  border-color: #f87171;
+  background-color: rgba(229, 50, 45, 0.12);
+}
+
+[data-theme="dark"] .plan-pick-option.is-selected {
+  border-color: #f87171;
+  background-color: rgba(229, 50, 45, 0.18);
+  color: #fecaca;
+}
+
+[data-theme="dark"] .plan-pick-badge {
+  color: #94a3b8;
 }
 
 [data-theme="dark"] .admin-search-input,

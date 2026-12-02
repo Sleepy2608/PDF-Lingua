@@ -558,8 +558,7 @@
     const lockedText = t('admin_status_locked', 'Đã khóa');
     const btnLockText = t('admin_btn_lock', 'Khóa');
     const btnUnlockText = t('admin_btn_unlock', 'Mở khóa');
-    const btnDemoteFreeText = t('admin_btn_demote_free', 'Hạ Miễn phí');
-    const btnGrantProText = t('admin_btn_grant_pro', 'Cấp Pro');
+    const btnEditPlanText = t('admin_btn_edit_plan', 'Chỉnh gói');
     const selfAccountText = t('admin_self_account_tag', '(Tài khoản hiện tại)');
     const protectedAdminText = t('admin_protected_account_tag', '(Quản trị viên)');
     const ipNotRecordedText = t('admin_ip_not_recorded', 'Chưa ghi nhận');
@@ -606,20 +605,22 @@
         actionButtons = `<span class="admin-self-tag">${selfAccountText}</span>`;
       } else if (u.role === 'admin') {
         actionButtons = `<span class="admin-self-tag">${protectedAdminText}</span>`;
+      } else if (!u.is_active) {
+        const unlockBtn = `<button type="button" class="btn-action btn-action-unlock" data-action="unlock" data-user-id="${u.id}" data-user-email="${email}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg> ${btnUnlockText}</button>`;
+        actionButtons = `
+          <div class="user-actions-group">
+            ${unlockBtn}
+          </div>
+        `;
       } else {
-        const toggleStatusBtn = u.is_active
-          ? `<button type="button" class="btn-action btn-action-lock" data-action="lock" data-user-id="${u.id}" data-user-email="${email}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg> ${btnLockText}</button>`
-          : `<button type="button" class="btn-action btn-action-unlock" data-action="unlock" data-user-id="${u.id}" data-user-email="${email}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg> ${btnUnlockText}</button>`;
-
-        const nextRole = u.role === 'pro' ? 'free' : 'pro';
-        const roleBtnLabel = u.role === 'pro' ? btnDemoteFreeText : btnGrantProText;
-        const roleBtnClass = u.role === 'pro' ? 'btn-action-role action-to-free' : 'btn-action-role action-to-pro';
-        const changeRoleBtn = `<button type="button" class="btn-action ${roleBtnClass}" data-action="change-role" data-user-id="${u.id}" data-user-email="${email}" data-target-role="${nextRole}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg> ${roleBtnLabel}</button>`;
+        const lockBtn = `<button type="button" class="btn-action btn-action-lock" data-action="lock" data-user-id="${u.id}" data-user-email="${email}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg> ${btnLockText}</button>`;
+        const currentRole = escapeHtml((u.role || 'free').toLowerCase());
+        const changeRoleBtn = `<button type="button" class="btn-action btn-action-role action-to-pro" data-action="change-role" data-user-id="${u.id}" data-user-email="${email}" data-current-role="${currentRole}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg> ${btnEditPlanText}</button>`;
 
         actionButtons = `
           <div class="user-actions-group">
             ${changeRoleBtn}
-            ${toggleStatusBtn}
+            ${lockBtn}
           </div>
         `;
       }
@@ -691,12 +692,45 @@
     const targetEmailEl = document.getElementById('confirmModalTargetEmail');
     const iconWrap = document.getElementById('confirmModalIconWrap');
     const proceedBtn = document.getElementById('btnProceedAdminConfirm');
+    const planPickerEl = document.getElementById('confirmModalPlanPicker');
 
     if (!modal) return;
 
     if (titleEl) titleEl.textContent = config.title || t('admin_confirm_title', 'Xác nhận thao tác trọng yếu');
     if (descEl) descEl.textContent = config.desc || '';
     if (targetEmailEl) targetEmailEl.textContent = config.email || '';
+
+    if (planPickerEl) {
+      if (config.planPicker && Array.isArray(config.planPicker.options)) {
+        const currentRole = (config.planPicker.currentRole || 'free').toLowerCase();
+        const currentBadgeText = t('admin_plan_current_badge', 'Hiện tại');
+        let selectedRole = config.planPicker.initialRole || '';
+        planPickerEl.innerHTML = config.planPicker.options.map((opt) => {
+          const isCurrent = opt.value === currentRole;
+          const isSelected = !isCurrent && opt.value === selectedRole;
+          const cls = `plan-pick-option${isCurrent ? ' is-current' : ''}${isSelected ? ' is-selected' : ''}`;
+          const badge = isCurrent ? `<span class="plan-pick-badge">${escapeHtml(currentBadgeText)}</span>` : '';
+          return `<button type="button" class="${cls}" data-plan-value="${escapeHtml(opt.value)}"${isCurrent ? ' disabled' : ''}><span>${escapeHtml(opt.label)}</span>${badge}</button>`;
+        }).join('');
+        planPickerEl.style.display = 'grid';
+
+        planPickerEl.querySelectorAll('.plan-pick-option').forEach((optBtn) => {
+          optBtn.addEventListener('click', () => {
+            if (optBtn.disabled) return;
+            const val = optBtn.getAttribute('data-plan-value');
+            if (!val || val === currentRole) return;
+            planPickerEl.querySelectorAll('.plan-pick-option').forEach((b) => b.classList.remove('is-selected'));
+            optBtn.classList.add('is-selected');
+            if (typeof config.planPicker.onSelect === 'function') {
+              config.planPicker.onSelect(val);
+            }
+          });
+        });
+      } else {
+        planPickerEl.innerHTML = '';
+        planPickerEl.style.display = 'none';
+      }
+    }
 
     // Style adjustments based on severity
     if (config.actionType === 'danger') {
@@ -743,6 +777,11 @@
 
   function closeConfirmModal() {
     const modal = document.getElementById('adminConfirmModal');
+    const planPickerEl = document.getElementById('confirmModalPlanPicker');
+    if (planPickerEl) {
+      planPickerEl.innerHTML = '';
+      planPickerEl.style.display = 'none';
+    }
     if (modal) modal.style.display = 'none';
     pendingConfirmAction = null;
   }
@@ -2109,21 +2148,34 @@
             },
           });
         } else if (action === 'change-role') {
-          const targetRole = btn.getAttribute('data-target-role') || 'pro';
-          const roleDisplayName = targetRole === 'pro'
-            ? t('admin_plan_pro', 'Gói Pro')
-            : t('admin_plan_free', 'Gói Miễn phí');
+          const currentRole = (btn.getAttribute('data-current-role') || 'free').toLowerCase();
+          const planOptions = [
+            { value: 'free', label: 'Free' },
+            { value: 'pro', label: 'Pro' },
+            { value: 'ultra', label: 'Ultra' },
+          ];
+          const firstAvailable = planOptions.find((p) => p.value !== currentRole);
+          let selectedPlan = firstAvailable ? firstAvailable.value : 'pro';
+
           openConfirmModal({
-            title: t('admin_confirm_role_title', 'Thay đổi cấp bậc tài khoản'),
+            title: t('admin_confirm_plan_title', 'Chỉnh gói tài khoản'),
             desc: t(
-              'admin_confirm_role_desc',
-              `Bạn có chắc chắn muốn chuyển vai trò của tài khoản này sang "${roleDisplayName}"?`,
-              { role: roleDisplayName }
+              'admin_confirm_plan_desc',
+              'Chọn gói dịch vụ mới cho tài khoản này (không thể chọn lại gói hiện tại):'
             ),
             email: email,
             actionType: 'warning',
+            planPicker: {
+              currentRole: currentRole,
+              initialRole: selectedPlan,
+              options: planOptions,
+              onSelect: (val) => {
+                selectedPlan = val;
+              },
+            },
             onConfirm: async () => {
-              await executeRoleUpdate(userId, targetRole, email);
+              if (!selectedPlan || selectedPlan === currentRole) return;
+              await executeRoleUpdate(userId, selectedPlan, email);
             },
           });
         } else if (action === 'filter-ip') {
