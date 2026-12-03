@@ -605,6 +605,27 @@ def test_simulate_endpoint_blocked_in_production_for_regular_user(pricing_test_e
     assert res_status.json()["data"]["user_role"] == "free"
 
 
+def test_simulate_endpoint_blocked_in_production_even_if_debug_true(pricing_test_env):
+    """Calling /simulate in production must stay blocked even if DEBUG is accidentally True."""
+    headers = {"Authorization": f"Bearer {pricing_test_env['free_token']}"}
+
+    res_sub = client.post(
+        "/api/pricing/subscribe",
+        json={"plan_code": "pro_monthly"},
+        headers=headers,
+    )
+    assert res_sub.status_code == 201
+    tx_code = res_sub.json()["data"]["transaction_code"]
+
+    with patch.object(settings, "APP_ENV", "production"), patch.object(settings, "DEBUG", True):
+        res_sim = client.post(
+            f"/api/pricing/transactions/{tx_code}/simulate",
+            headers=headers,
+        )
+        assert res_sim.status_code == 403
+        assert res_sim.json()["error_code"] == "FEATURE_DISABLED_IN_PRODUCTION"
+
+
 def test_simulate_endpoint_allowed_in_production_for_admin_user(pricing_test_env):
     """Admin users are allowed to use /simulate even in production for administrative verification."""
     admin_headers = {"Authorization": f"Bearer {pricing_test_env['admin_token']}"}
