@@ -92,11 +92,11 @@ Hệ thống sử dụng bảng tra cứu dải mã Unicode để nhận diện 
   - Dấu đầu dòng phân cấp danh sách (Số La Mã `I, II, III`, ký tự gạch đầu dòng `-`, `•`).
 
 ### Chuỗi Fallback Dịch Thuật Đa Tầng (Cloud-Resilient Translation Pipeline):
-Để đảm bảo dịch ổn định trên cả môi trường Local lẫn Cloud Datacenter (Render), `TranslationService.translate_chunk()` thực thi tuần tự 4 tầng:
-1. **Tầng 1 - Google API ban đầu & Dự phòng miễn phí**: `Google GTX` -> `GoogleTranslator` (`deep-translator`) -> `MyMemoryTranslator`.
-2. **Tầng 2 - Microsoft Azure Translator (F0)**: Kích hoạt khi cấu hình `AZURE_TRANSLATOR_KEY` + `AZURE_TRANSLATOR_REGION`, tự chuẩn hóa `zh-Hans`/`zh-Hant`.
-3. **Tầng 3 - Google Cloud Translation API (v2)**: Kích hoạt khi cấu hình `GOOGLE_TRANSLATE_API_KEY`.
-4. **Tầng 4 - Authenticated LLM Fallback (ưu tiên Gemini)**: Tự động tách chuỗi nhiều API key (`,`/`;`), thử lần lượt model Gemini (`GEMINI_MODEL`, `gemini-2.5-flash`, `gemini-2.0-flash`) trước khi chuyển sang `BAI_API_KEY` / `OPENAI_API_KEY`. Nếu toàn bộ đều lỗi, trả về `fallback_raw` kèm thông báo lỗi rõ ràng trên giao diện.
+Để đảm bảo dịch ổn định trên cả môi trường Local lẫn Cloud Datacenter (Render), `TranslationService.translate_chunk()` kết hợp **LRU Cache**, **Circuit Breaker** (tự bỏ qua tầng miễn phí khi liên tiếp dính `429`) và thực thi tuần tự 4 tầng:
+1. **Tầng 1 - Google GTX (`_translate_google_gtx`)**: Miễn phí, nhanh ở Local; retry tối đa 2 lần trước khi mở circuit breaker khi bị chặn IP.
+2. **Tầng 2 - `GoogleTranslator` (`deep_translator`)**: Dự phòng khi Google GTX lỗi, có retry và circuit breaker riêng.
+3. **Tầng 3 - `MyMemoryTranslator`**: Tự động nhận diện ngôn ngữ nguồn khi `source_lang="auto"`, có circuit breaker riêng.
+4. **Tầng 4 - Authenticated LLM Fallback (`_translate_via_llm`)**: Tách chuỗi nhiều API key theo dấu `,`/`;`, chạy theo thứ tự **`Gemini` -> `Groq` (`openai/gpt-oss-20b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-120b`) -> `B.AI` -> `OpenAI`** (hoặc ưu tiên `Groq` lên trước nếu `TRANSLATION_ENGINE=groq`), kèm cooldown riêng cho geo-block `400`, model `404` và key `401/403/429`. Nếu toàn bộ đều lỗi, trả về `fallback_raw` kèm thông báo lỗi rõ ràng trên giao diện.
 
 ---
 
