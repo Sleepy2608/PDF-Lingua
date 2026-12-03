@@ -289,12 +289,15 @@ async def chat_copilot(
         else None
     )
 
+    rag_mode = "deep" if (is_ultra or is_admin) else "standard"
+
     try:
         result = await ai_service.chat_with_document(
             query=payload.query,
             document_text=source_text,
             conversation_history=history_dicts,
             model=payload.model,
+            rag_mode=rag_mode,
         )
     except Exception as exc:
         logger.error(f"[AI API Chat] Service error: {exc}")
@@ -350,6 +353,7 @@ async def chat_copilot(
         daily_questions_remaining=remaining_questions,
         injection_detected=result.get("injection_detected", False),
         moderation_flagged=result.get("moderation_flagged", False),
+        rag_mode=result.get("rag_mode", rag_mode),
     )
 
     return ApiResponse(

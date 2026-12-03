@@ -8,18 +8,18 @@
 | **Tên dự án (VN)** | Nền tảng Dịch thuật PDF Học thuật & Trợ lý Nghiên cứu AI |
 | **Loại tài liệu** | Test Artifacts & Edge Case Examples Directory |
 | **Viết tắt** | PDF-Lingua |
-| **Phiên bản tài liệu** | 1.3 |
+| **Phiên bản tài liệu** | 1.4 |
 | **Ngày tạo** | 20/10/2026 |
 | **Ngày chỉnh sửa lần cuối** | 03/12/2026 |
 | **Trạng thái** | Hoàn thành (Release) |
 
 ---
 
-Thư mục này chứa tập hợp các tệp PDF mẫu dùng để kiểm thử (functional testing), kiểm thử hồi quy (regression testing) và đánh giá các trường hợp biên (edge cases) của luồng xử lý tài liệu, trích xuất văn bản số, tách đoạn thông minh (`chunking`) và dịch thuật đa ngôn ngữ trên hệ thống **PDF-Lingua**.
+Thư mục này chứa tập hợp các tệp mẫu (PDF, TXT) dùng để kiểm thử (functional testing), kiểm thử hồi quy (regression testing) và đánh giá các trường hợp biên (edge cases) của luồng xử lý tài liệu, trích xuất văn bản số, tách đoạn thông minh (`chunking`) và dịch thuật đa ngôn ngữ trên hệ thống **PDF-Lingua**.
 
 ---
 
-## 1. Bảng Tổng Hợp 6 Tệp Kiểm Thử
+## 1. Bảng Tổng Hợp 9 Tệp Kiểm Thử
 
 | STT | Tên Tệp PDF | Mục Tiêu Kiểm Thử / Nhóm Edge Case | Định Dạng Văn Bản | Dung Lượng |
 | :---: | :--- | :--- | :--- | :---: |
@@ -29,6 +29,9 @@ Thư mục này chứa tập hợp các tệp PDF mẫu dùng để kiểm thử
 | **04** | [`test_pdfl3.pdf`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/test-examples/test_pdfl3.pdf) | **Số liệu, tiền tệ, ngày tháng & Danh sách gạch đầu dòng**: Kiểm tra độ chính xác của các đơn vị tiền tệ (`VNĐ`, `$`, `€`, `¥`), phần trăm (`%`), ngày tháng và số La Mã. | Số La Mã (I, II, III), Bullet points (`•`, `-`), Tiền tệ đa quốc gia | ~356 KB |
 | **05** | [`test_pdfl4.pdf`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/test-examples/test_pdfl4.pdf) | **Hội thoại, trích dẫn trong ngoặc kép & Ký tự đặc biệt**: Kiểm tra khả năng dịch mượt mà câu hỏi/cảm thán và các kiểu dấu ngoặc (`"..."`, `«...»`, `「...」`, `¿... ?`). | Dấu ngoặc kép quốc tế, ký hiệu `@`, `#`, `[]`, `{}` | ~208 KB |
 | **06** | [`truyen_ngan_ve_chu_meo_nho_va_chiec_la_thu_roi_ben_cua_so_tai_lieu_kiem_thu_ten_file_sieu_dai_pdf_lingua.pdf`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/test-examples/truyen_ngan_ve_chu_meo_nho_va_chiec_la_thu_roi_ben_cua_so_tai_lieu_kiem_thu_ten_file_sieu_dai_pdf_lingua.pdf) | **Tên tệp siêu dài & Truyện ngắn tiếng Việt (~91 ký tự)**: Kiểm tra cắt gọn tên tệp (`text-overflow: ellipsis`) ở sidebar và kiểm thử luồng dịch cơ bản. | Tiếng Việt có dấu (1 đoạn ngắn) | ~16 KB |
+| **07** | [`test_gioi_thieu_pdf_lingua_co_ban.pdf`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/test-examples/test_gioi_thieu_pdf_lingua_co_ban.pdf) | **Giới thiệu PDF-Lingua cơ bản (245 ký tự)**: Tệp PDF tiếng Việt ngắn gọn mô tả tổng quan tính năng hệ thống để kiểm thử dịch nhanh và RAG cơ bản. | Tiếng Việt có dấu (245 ký tự) | ~18 KB |
+| **08** | [`test_gioi_thieu_pdf_lingua_co_ban.txt`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/test-examples/test_gioi_thieu_pdf_lingua_co_ban.txt) | **Văn bản thuần `.txt` giới thiệu PDF-Lingua (245 ký tự)**: Kiểm thử trường hợp tải tệp không phải PDF (chặn định dạng sai) hoặc copy nội dung dán trực tiếp. | Văn bản thuần UTF-8 (245 ký tự) | < 1 KB |
+| **09** | [`test_noi_dung_dai_500_ky_tu.pdf`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/test-examples/test_noi_dung_dai_500_ky_tu.pdf) | **Tệp PDF tiếng Việt dài (~503 ký tự)**: Kiểm thử hiệu năng trích xuất, dịch thuật đa tầng, tóm tắt AI và hỏi đáp RAG trên đoạn văn bản dài hơn. | Tiếng Việt có dấu (503 ký tự) | ~19 KB |
 
 ---
 

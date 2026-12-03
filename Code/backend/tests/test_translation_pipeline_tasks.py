@@ -92,66 +92,11 @@ def test_cloud_ip_blocked_uses_authenticated_llm_fallback():
         mock_urlopen.assert_called_once()
 
 
-def test_cloud_ip_blocked_uses_azure_translator_f0_before_google_cloud_and_llm():
-    """When Google free tiers fail, Azure Translator F0 runs before Google Cloud and LLM."""
-    service = TranslationService()
-    mock_resp = MagicMock()
-    mock_resp.read.return_value = b'[{"translations": [{"text": "Van ban tu Azure.", "to": "vi"}]}]'
-    mock_resp.__enter__.return_value = mock_resp
-    mock_resp.__exit__.return_value = False
-
-    with (
-        patch.object(service, "_translate_google_gtx", side_effect=urllib.error.URLError("429 Too Many Requests")),
-        patch("app.services.translation_service.GoogleTranslator", side_effect=Exception("429 Too Many Requests")),
-        patch("app.services.translation_service.MyMemoryTranslator", side_effect=Exception("Quota exceeded")),
-        patch("app.services.translation_service.settings.AZURE_TRANSLATOR_KEY", "azure-test-key"),
-        patch("app.services.translation_service.settings.AZURE_TRANSLATOR_REGION", "southeastasia"),
-        patch("app.services.translation_service.settings.GOOGLE_TRANSLATE_API_KEY", "gcloud-test-key"),
-        patch("app.services.translation_service.settings.GEMINI_API_KEY", "gemini-test-key"),
-        patch("app.services.translation_service.urllib.request.urlopen", return_value=mock_resp) as mock_urlopen,
-    ):
-        translated, engine = service.translate_chunk("Important text.", target_lang="vi", source_lang="en")
-
-        assert translated == "Van ban tu Azure."
-        assert engine == "azure"
-        mock_urlopen.assert_called_once()
-        req = mock_urlopen.call_args.args[0]
-        assert "api.cognitive.microsofttranslator.com/translate" in req.full_url
-        assert req.headers.get("Ocp-apim-subscription-key") == "azure-test-key"
-        assert req.headers.get("Ocp-apim-subscription-region") == "southeastasia"
-
-
-def test_azure_unconfigured_falls_back_to_google_cloud_v2():
-    """When Google free tiers fail and Azure is unconfigured, Google Cloud v2 runs before LLM."""
-    service = TranslationService()
-    mock_resp = MagicMock()
-    mock_resp.read.return_value = b'{"data": {"translations": [{"translatedText": "Van ban tu Google Cloud."}]}}'
-    mock_resp.__enter__.return_value = mock_resp
-    mock_resp.__exit__.return_value = False
-
-    with (
-        patch.object(service, "_translate_google_gtx", side_effect=urllib.error.URLError("429 Too Many Requests")),
-        patch("app.services.translation_service.GoogleTranslator", side_effect=Exception("429 Too Many Requests")),
-        patch("app.services.translation_service.MyMemoryTranslator", side_effect=Exception("Quota exceeded")),
-        patch("app.services.translation_service.settings.AZURE_TRANSLATOR_KEY", ""),
-        patch("app.services.translation_service.settings.GOOGLE_TRANSLATE_API_KEY", "gcloud-test-key"),
-        patch("app.services.translation_service.settings.GEMINI_API_KEY", "gemini-test-key"),
-        patch("app.services.translation_service.urllib.request.urlopen", return_value=mock_resp) as mock_urlopen,
-    ):
-        translated, engine = service.translate_chunk("Important text.", target_lang="vi", source_lang="en")
-
-        assert translated == "Van ban tu Google Cloud."
-        assert engine == "google_cloud"
-        mock_urlopen.assert_called_once()
-        req = mock_urlopen.call_args.args[0]
-        assert "translation.googleapis.com/language/translate/v2?key=gcloud-test-key" in req.full_url
-
-
 def test_llm_fallback_splits_comma_keys_and_rotates_on_http_error():
     """Verify comma-separated GEMINI_API_KEY values are split individually and rotated on HTTP 400."""
     import io
 
-    service = TranslationService()
+    service = TranslationService(primary_engine="auto")
     http_400 = urllib.error.HTTPError(
         url="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
         code=400,
@@ -168,8 +113,6 @@ def test_llm_fallback_splits_comma_keys_and_rotates_on_http_error():
         patch.object(service, "_translate_google_gtx", side_effect=urllib.error.URLError("429 Too Many Requests")),
         patch("app.services.translation_service.GoogleTranslator", side_effect=Exception("429 Too Many Requests")),
         patch("app.services.translation_service.MyMemoryTranslator", side_effect=Exception("Quota exceeded")),
-        patch("app.services.translation_service.settings.AZURE_TRANSLATOR_KEY", ""),
-        patch("app.services.translation_service.settings.GOOGLE_TRANSLATE_API_KEY", ""),
         patch("app.services.translation_service.settings.GEMINI_API_KEY", "key-one,key-two"),
         patch("app.services.translation_service.urllib.request.urlopen", side_effect=[http_400, mock_ok]) as mock_urlopen,
     ):
@@ -184,6 +127,59 @@ def test_llm_fallback_splits_comma_keys_and_rotates_on_http_error():
         assert "," not in second_auth
         assert first_auth == "Bearer key-one"
         assert second_auth == "Bearer key-one"
+
+
+def test_llm_fallback_recovers_from_deprecated_model_404_and_skips_dead_model_on_next_key():
+    """Verify 404 on invalid/deprecated GEMINI_MODEL falls back to gemini-3.5-flash-lite and skips 404 model on next key."""
+    import io
+    import json
+
+    service = TranslationService(primary_engine="auto")
+
+    def make_http_err(code: int, body: bytes) -> urllib.error.HTTPError:
+        return urllib.error.HTTPError(
+            url="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+            code=code,
+            msg="Error",
+            hdrs=None,
+            fp=io.BytesIO(body),
+        )
+
+    mock_ok = MagicMock()
+    mock_ok.read.return_value = b'{"choices": [{"message": {"content": "Ban dich tu Gemini 3.5 Flash Lite."}}]}'
+    mock_ok.__enter__.return_value = mock_ok
+    mock_ok.__exit__.return_value = False
+
+    called_pairs: list[tuple[str, str]] = []
+
+    def fake_urlopen(req, timeout=20):
+        payload = json.loads(req.data.decode("utf-8"))
+        model = payload["model"]
+        auth = req.headers.get("Authorization")
+        called_pairs.append((auth, model))
+        if model == "gemini-3.0-flash-lite":
+            raise make_http_err(404, b'{"error": {"code": 404, "message": "not found"}}')
+        if auth == "Bearer key-one":
+            raise make_http_err(429, b'{"error": {"code": 429, "message": "rate limit"}}')
+        if model == "gemini-3.5-flash-lite":
+            return mock_ok
+        raise make_http_err(404, b'{"error": {"code": 404}}')
+
+    with (
+        patch.object(service, "_translate_google_gtx", side_effect=urllib.error.URLError("429 Too Many Requests")),
+        patch("app.services.translation_service.GoogleTranslator", side_effect=Exception("429 Too Many Requests")),
+        patch("app.services.translation_service.MyMemoryTranslator", side_effect=Exception("Quota exceeded")),
+        patch("app.services.translation_service.settings.GEMINI_MODEL", "gemini-3.0-flash-lite"),
+        patch("app.services.translation_service.settings.GEMINI_API_KEY", "key-one,key-two"),
+        patch("app.services.translation_service.urllib.request.urlopen", side_effect=fake_urlopen),
+    ):
+        translated, engine = service.translate_chunk("Important text.", target_lang="vi", source_lang="en")
+
+        assert translated == "Ban dich tu Gemini 3.5 Flash Lite."
+        assert engine == "llm_fallback"
+        # key-two must NOT retry dead 404 model gemini-3.0-flash-lite
+        assert ("Bearer key-two", "gemini-3.0-flash-lite") not in called_pairs
+        assert ("Bearer key-two", "gemini-3.5-flash-lite") in called_pairs
 
 
 def test_pdfl_120_empty_chunk_handled_without_network():
@@ -652,3 +648,307 @@ def test_pdfl_154_latin_postprocess_caps_extra_gtx_calls_and_ignores_symbol_repl
     assert len(extra_calls) == service.MAX_FOREIGN_POSTPROCESS_CALLS
     assert "###---" not in translated
     assert "tu_2" in translated
+
+
+def test_circuit_breaker_trips_on_429_and_skips_blocked_free_tiers_on_subsequent_chunks():
+    """Verify persistent 429 trips circuit breakers so subsequent chunks jump straight to LLM."""
+    service = TranslationService(
+        max_retries=0,
+        chunk_delay_seconds=0,
+        circuit_cooldown_seconds=300,
+        primary_engine="auto",
+    )
+
+    mock_resp = MagicMock()
+    mock_resp.read.return_value = b'{"choices": [{"message": {"content": "Ban dich tu LLM nhanh."}}]}'
+    mock_resp.__enter__.return_value = mock_resp
+    mock_resp.__exit__.return_value = False
+
+    with (
+        patch.object(service, "_translate_google_gtx", side_effect=Exception("HTTP Error 429: Too Many Requests")) as mock_gtx,
+        patch("app.services.translation_service.GoogleTranslator", side_effect=Exception("TooManyRequests 429")) as mock_gt,
+        patch("app.services.translation_service.MyMemoryTranslator", side_effect=Exception("TooManyRequests 429")) as mock_mm,
+        patch("app.services.translation_service.settings.GEMINI_API_KEY", "test-gemini-key"),
+        patch("app.services.translation_service.urllib.request.urlopen", return_value=mock_resp) as mock_urlopen,
+    ):
+        t1, e1 = service.translate_chunk("First chunk of document.", target_lang="vi", source_lang="auto")
+        t2, e2 = service.translate_chunk("Second chunk of document.", target_lang="vi", source_lang="auto")
+        t3, e3 = service.translate_chunk("Third chunk of document.", target_lang="vi", source_lang="auto")
+
+    assert (e1, e2, e3) == ("llm_fallback", "llm_fallback", "llm_fallback")
+    assert t1 == t2 == t3 == "Ban dich tu LLM nhanh."
+    # Free tiers must only be called ONCE (on chunk 1), then skipped in 0ms on chunks 2 and 3
+    assert mock_gtx.call_count == 1
+    assert mock_gt.call_count == 1
+    assert mock_mm.call_count == 1
+    assert mock_urlopen.call_count == 3
+
+    status = service.get_circuit_status()
+    assert set(status.keys()) == {"google_gtx", "google_web", "mymemory"}
+    service.reset_circuit_breakers()
+    assert service.get_circuit_status() == {}
+
+
+def test_circuit_breaker_persists_dead_404_model_and_403_key_across_chunks():
+    """Verify HTTP 404 models and HTTP 403 keys stay cooled down across subsequent chunks."""
+    import io
+    import json
+
+    service = TranslationService(
+        max_retries=0,
+        chunk_delay_seconds=0,
+        circuit_cooldown_seconds=300,
+        primary_engine="llm",
+    )
+
+    def make_http_err(code: int, body: bytes) -> urllib.error.HTTPError:
+        return urllib.error.HTTPError(
+            url="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+            code=code,
+            msg="Error",
+            hdrs=None,
+            fp=io.BytesIO(body),
+        )
+
+    mock_ok = MagicMock()
+    mock_ok.read.return_value = b'{"choices": [{"message": {"content": "Translated cleanly."}}]}'
+    mock_ok.__enter__.return_value = mock_ok
+    mock_ok.__exit__.return_value = False
+
+    calls: list[tuple[str, str]] = []
+
+    def fake_urlopen(req, timeout=20):
+        payload = json.loads(req.data.decode("utf-8"))
+        model = payload["model"]
+        auth = req.headers.get("Authorization")
+        calls.append((auth, model))
+        if model == "dead-model-404":
+            raise make_http_err(404, b'{"error": {"code": 404}}')
+        if auth == "Bearer bad-key-403":
+            raise make_http_err(403, b'{"error": {"code": 403}}')
+        return mock_ok
+
+    with (
+        patch("app.services.translation_service.settings.GEMINI_MODEL", "dead-model-404"),
+        patch("app.services.translation_service.settings.GEMINI_API_KEY", "bad-key-403,good-key-200"),
+        patch("app.services.translation_service.urllib.request.urlopen", side_effect=fake_urlopen),
+    ):
+        _, e1 = service.translate_chunk("Chunk one.", target_lang="ja", source_lang="en")
+        calls_after_chunk1 = len(calls)
+        _, e2 = service.translate_chunk("Chunk two.", target_lang="ja", source_lang="en")
+
+    assert e1 == "llm_fallback"
+    assert e2 == "llm_fallback"
+    # Chunk 2 must call ONLY the healthy (good-key-200, gemini-3.5-flash-lite) directly in 1 call
+    assert len(calls) == calls_after_chunk1 + 1
+    assert calls[-1] == ("Bearer good-key-200", "gemini-3.5-flash-lite")
+
+
+def test_primary_engine_llm_bypasses_free_tiers_and_uses_larger_chunk_limit():
+    """Verify primary_engine='llm' uses 4500-char chunks and skips free Google/MyMemory calls."""
+    service = TranslationService(max_retries=0, chunk_delay_seconds=0, primary_engine="llm")
+    text_3000 = ("This is a long academic paragraph for translation speed testing. " * 45).strip()
+    assert 2000 < len(text_3000) < service.LLM_MAX_CHARS
+
+    mock_resp = MagicMock()
+    mock_resp.read.return_value = b'{"choices": [{"message": {"content": "Translated full block."}}]}'
+    mock_resp.__enter__.return_value = mock_resp
+    mock_resp.__exit__.return_value = False
+
+    with (
+        patch.object(service, "_translate_google_gtx") as mock_gtx,
+        patch("app.services.translation_service.GoogleTranslator") as mock_gt,
+        patch("app.services.translation_service.MyMemoryTranslator") as mock_mm,
+        patch("app.services.translation_service.settings.GEMINI_API_KEY", "test-gemini-key"),
+        patch("app.services.translation_service.urllib.request.urlopen", return_value=mock_resp) as mock_urlopen,
+    ):
+        res = service.translate_text(text_3000, target_lang="fr", source_lang="en")
+
+    assert res["status"] == "completed"
+    assert res["chunk_count"] == 1
+    assert res["engine_used"] == "llm_fallback"
+    mock_gtx.assert_not_called()
+    mock_gt.assert_not_called()
+    mock_mm.assert_not_called()
+    assert mock_urlopen.call_count == 1
+
+
+def test_multilingual_detect_russian_and_french_to_english_not_skipped_as_same_language():
+    """Verify Russian detection and that French/German/Spanish -> English is not falsely skipped."""
+    import json
+
+    service = TranslationService(max_retries=0, chunk_delay_seconds=0)
+    assert service.detect_language("Привет, это тестовый документ на русском языке.") == "ru"
+
+    for lang_code in ("vi", "en", "ja", "ko", "zh-CN", "fr", "de", "es", "ru"):
+        assert lang_code in service.LANG_NAME_MAP
+
+    captured_system_prompts: list[str] = []
+    mock_resp = MagicMock()
+    mock_resp.read.return_value = b'{"choices": [{"message": {"content": "Hello world, this is an important document."}}]}'
+    mock_resp.__enter__.return_value = mock_resp
+    mock_resp.__exit__.return_value = False
+
+    def fake_urlopen(req, timeout=20):
+        payload = json.loads(req.data.decode("utf-8"))
+        captured_system_prompts.append(payload["messages"][0]["content"])
+        return mock_resp
+
+    with (
+        patch.object(service, "_translate_google_gtx", side_effect=Exception("429 Too Many Requests")),
+        patch("app.services.translation_service.GoogleTranslator", side_effect=Exception("429 Too Many Requests")),
+        patch("app.services.translation_service.MyMemoryTranslator", side_effect=Exception("429 Too Many Requests")),
+        patch("app.services.translation_service.settings.GEMINI_API_KEY", "test-gemini-key"),
+        patch("app.services.translation_service.urllib.request.urlopen", side_effect=fake_urlopen),
+    ):
+        french_text = "Bonjour le monde, ceci est un document important."
+        translated, engine = service.translate_chunk(french_text, target_lang="en", source_lang="auto")
+
+    assert engine == "llm_fallback"
+    assert translated == "Hello world, this is an important document."
+    assert any("English (en)" in p for p in captured_system_prompts)
+
+
+def test_parallel_chunks_and_pages_preserve_order_warmup_breaker_and_cache():
+    """Verify parallel mode probes chunk 0 first, preserves order, and reuses cached chunks."""
+    import json
+
+    service = TranslationService(
+        max_retries=0,
+        chunk_delay_seconds=0,
+        circuit_cooldown_seconds=300,
+        max_workers=4,
+        enable_cache=True,
+        primary_engine="auto",
+    )
+
+    def fake_urlopen(req, timeout=20):
+        payload = json.loads(req.data.decode("utf-8"))
+        user_text = payload["messages"][1]["content"]
+        resp = MagicMock()
+        resp.read.return_value = json.dumps(
+            {"choices": [{"message": {"content": f"[JA] {user_text}"}}]}
+        ).encode("utf-8")
+        resp.__enter__.return_value = resp
+        resp.__exit__.return_value = False
+        return resp
+
+    pages = [
+        {"page_number": 1, "original_text": "Header repeated\n\nPage 1 body.", "is_blank": False},
+        {"page_number": 2, "original_text": "", "is_blank": True},
+        {"page_number": 3, "original_text": "Page 3 body.", "is_blank": False},
+        {"page_number": 4, "original_text": "Page 3 body.", "is_blank": False},
+    ]
+
+    with (
+        patch.object(service, "_translate_google_gtx", side_effect=Exception("429 Too Many Requests")) as mock_gtx,
+        patch("app.services.translation_service.GoogleTranslator", side_effect=Exception("429 Too Many Requests")) as mock_gt,
+        patch("app.services.translation_service.MyMemoryTranslator", side_effect=Exception("429 Too Many Requests")) as mock_mm,
+        patch("app.services.translation_service.settings.GEMINI_API_KEY", "test-gemini-key"),
+        patch("app.services.translation_service.urllib.request.urlopen", side_effect=fake_urlopen) as mock_urlopen,
+    ):
+        res = service.translate_pages(pages, target_lang="ja", source_lang="en")
+        calls_first_run = mock_urlopen.call_count
+        # Second identical call must be served 100% from cache with zero new LLM calls
+        res_cached = service.translate_pages(pages, target_lang="ja", source_lang="en")
+
+    assert res["status"] == "completed"
+    assert [p["page_number"] for p in res["pages"]] == [1, 2, 3, 4]
+    assert res["pages"][0]["translated_text"] == "[JA] Header repeated\n\nPage 1 body."
+    assert res["pages"][1]["is_blank"] is True
+    assert res["pages"][2]["translated_text"] == "[JA] Page 3 body."
+    assert res["pages"][3]["translated_text"] == "[JA] Page 3 body."
+    # Warmup tripped each free tier ONCE instead of once per page/worker
+    assert mock_gtx.call_count == 1
+    assert mock_gt.call_count == 1
+    assert mock_mm.call_count == 1
+    assert mock_urlopen.call_count == calls_first_run
+    assert res_cached["translated_text"] == res["translated_text"]
+
+
+def test_latin_postprocess_skips_gtx_when_circuit_breaker_is_open():
+    """Verify Latin post-processing skips Google GTX calls once its circuit breaker is open."""
+    service = TranslationService(
+        max_retries=0,
+        chunk_delay_seconds=0,
+        circuit_cooldown_seconds=300,
+        primary_engine="auto",
+    )
+
+    with (
+        patch.object(service, "_translate_google_gtx", side_effect=Exception("429 Too Many Requests")) as mock_gtx,
+        patch("app.services.translation_service.GoogleTranslator") as mock_gt,
+    ):
+        gt_inst = MagicMock()
+        gt_inst.translate.return_value = "Bản dịch có kèm 日本語 và 中文."
+        mock_gt.return_value = gt_inst
+
+        translated, engine = service.translate_chunk("Text with foreign words.", target_lang="vi", source_lang="en")
+
+    assert engine == "google_web"
+    assert translated == "Bản dịch có kèm 日本語 và 中文."
+    # GTX failed once on primary attempt -> circuit opened -> post-processing made 0 extra GTX calls
+    assert mock_gtx.call_count == 1
+
+
+def test_gemini_geo_block_400_cools_down_host_and_fails_over_to_groq():
+    """Verify HTTP 400 FAILED_PRECONDITION geo-block immediately skips all Gemini models/keys and uses Groq."""
+    import io
+    import json
+
+    service = TranslationService(
+        max_retries=0,
+        chunk_delay_seconds=0,
+        circuit_cooldown_seconds=300,
+        primary_engine="llm",
+    )
+
+    geo_400 = urllib.error.HTTPError(
+        url="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        code=400,
+        msg="Bad Request",
+        hdrs=None,
+        fp=io.BytesIO(
+            b'{"error": {"code": 400, "message": "User location is not supported for the API use.", "status": "FAILED_PRECONDITION"}}'
+        ),
+    )
+
+    mock_groq_ok = MagicMock()
+    mock_groq_ok.read.return_value = b'{"choices": [{"message": {"content": "\xe4\xb8\xad\xe6\x96\x87\xe7\xbf\xbb\xe8\xaf\x91\xe6\x88\x90\xe5\x8a\x9f"}}]}'
+    mock_groq_ok.__enter__.return_value = mock_groq_ok
+    mock_groq_ok.__exit__.return_value = False
+
+    called_urls: list[str] = []
+
+    def fake_urlopen(req, timeout=20):
+        called_urls.append(req.full_url)
+        if "googleapis.com" in req.full_url:
+            raise geo_400
+        if "api.groq.com" in req.full_url:
+            return mock_groq_ok
+        raise AssertionError(f"Unexpected URL: {req.full_url}")
+
+    with (
+        patch("app.services.translation_service.settings.GEMINI_API_KEY", "gem-key-1,gem-key-2"),
+        patch("app.services.translation_service.settings.GROQ_API_KEY", "gsk_test_groq_key"),
+        patch("app.services.translation_service.urllib.request.urlopen", side_effect=fake_urlopen),
+    ):
+        t1, e1 = service.translate_chunk("Hello from Render.", target_lang="zh-CN", source_lang="en")
+        t2, e2 = service.translate_chunk("Second chunk from Render.", target_lang="zh-CN", source_lang="en")
+
+    assert (e1, e2) == ("llm_fallback", "llm_fallback")
+    assert t1 == t2 == "中文翻译成功"
+    # Gemini must be hit ONLY ONCE total (geo-block cools down entire host); Groq handles both chunks
+    gemini_hits = [u for u in called_urls if "googleapis.com" in u]
+    groq_hits = [u for u in called_urls if "api.groq.com" in u]
+    assert len(gemini_hits) == 1
+    assert len(groq_hits) == 2
+
+    # Also verify primary_engine="groq" places Groq candidates ahead of Gemini
+    groq_first = TranslationService(primary_engine="groq")
+    with (
+        patch("app.services.translation_service.settings.GEMINI_API_KEY", "gem-key-1"),
+        patch("app.services.translation_service.settings.GROQ_API_KEY", "gsk_test_groq_key"),
+    ):
+        cands = groq_first._build_llm_candidates()
+    assert "api.groq.com" in cands[0][0]

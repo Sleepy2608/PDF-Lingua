@@ -92,11 +92,11 @@ Hệ thống sử dụng bảng tra cứu dải mã Unicode để nhận diện 
   - Dấu đầu dòng phân cấp danh sách (Số La Mã `I, II, III`, ký tự gạch đầu dòng `-`, `•`).
 
 ### Chuỗi Fallback Dịch Thuật Đa Tầng (Cloud-Resilient Translation Pipeline):
-Để đảm bảo dịch ổn định trên cả môi trường Local lẫn Cloud Datacenter (Render), `TranslationService.translate_chunk()` thực thi tuần tự 4 tầng:
-1. **Tầng 1 - Google API ban đầu & Dự phòng miễn phí**: `Google GTX` -> `GoogleTranslator` (`deep-translator`) -> `MyMemoryTranslator`.
-2. **Tầng 2 - Microsoft Azure Translator (F0)**: Kích hoạt khi cấu hình `AZURE_TRANSLATOR_KEY` + `AZURE_TRANSLATOR_REGION`, tự chuẩn hóa `zh-Hans`/`zh-Hant`.
-3. **Tầng 3 - Google Cloud Translation API (v2)**: Kích hoạt khi cấu hình `GOOGLE_TRANSLATE_API_KEY`.
-4. **Tầng 4 - Authenticated LLM Fallback (ưu tiên Gemini)**: Tự động tách chuỗi nhiều API key (`,`/`;`), thử lần lượt model Gemini (`GEMINI_MODEL`, `gemini-2.5-flash`, `gemini-2.0-flash`) trước khi chuyển sang `BAI_API_KEY` / `OPENAI_API_KEY`. Nếu toàn bộ đều lỗi, trả về `fallback_raw` kèm thông báo lỗi rõ ràng trên giao diện.
+Để đảm bảo dịch ổn định trên cả môi trường Local lẫn Cloud Datacenter (Render), `TranslationService.translate_chunk()` kết hợp **LRU Cache**, **Circuit Breaker** (tự bỏ qua tầng miễn phí khi liên tiếp dính `429`) và thực thi tuần tự 4 tầng:
+1. **Tầng 1 - Google GTX (`_translate_google_gtx`)**: Miễn phí, nhanh ở Local; retry tối đa 2 lần trước khi mở circuit breaker khi bị chặn IP.
+2. **Tầng 2 - `GoogleTranslator` (`deep_translator`)**: Dự phòng khi Google GTX lỗi, có retry và circuit breaker riêng.
+3. **Tầng 3 - `MyMemoryTranslator`**: Tự động nhận diện ngôn ngữ nguồn khi `source_lang="auto"`, có circuit breaker riêng.
+4. **Tầng 4 - Authenticated LLM Fallback (`_translate_via_llm`)**: Tách chuỗi nhiều API key theo dấu `,`/`;`, chạy theo thứ tự **`Gemini` -> `Groq` (`openai/gpt-oss-20b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-120b`) -> `B.AI` -> `OpenAI`** (hoặc ưu tiên `Groq` lên trước nếu `TRANSLATION_ENGINE=groq`), kèm cooldown riêng cho geo-block `400`, model `404` và key `401/403/429`. Nếu toàn bộ đều lỗi, trả về `fallback_raw` kèm thông báo lỗi rõ ràng trên giao diện.
 
 ---
 
@@ -125,11 +125,22 @@ flowchart TD
 
 ---
 
-## 6. Trợ Lý AI Copilot Hỏi Đáp Theo Ngữ Cảnh (Document-Grounded QA)
+## 6. Trợ Lý AI Copilot Hỏi Đáp Theo Ngữ Cảnh (BM25 Bigram RAG: Standard vs Deep)
 
-Tính năng **Hỏi đáp AI Copilot** hoạt động theo mô hình RAG rút gọn trực tiếp từ nội dung đã bóc tách:
-- **Ngữ cảnh hóa (Document In-Context)**: Trợ lý AI chỉ trả lời dựa trên chính xác thông tin có trong văn bản đã dịch hoặc trích xuất.
-- **Chống ảo giác (Anti-Hallucination Guardrail)**: Nếu câu hỏi nằm ngoài phạm vi tài liệu, trợ lý AI sẽ phản hồi rõ ràng: *"Thông tin này không được đề cập trong nội dung tài liệu hiện tại."*
+Tính năng **Hỏi đáp AI Copilot** (`/api/ai/chat`) áp dụng kiến trúc truy xuất **BM25 + Vietnamese Bigram Overlap + Folded-Accent** phân tầng theo gói dịch vụ (`rag_mode` trong `Code/backend/app/api/ai.py` và `Code/backend/app/services/ai_service.py`):
+
+- **Phân tách & trọng số token (`_tokenize_rag`)**: Kết hợp unigram (`1.0`), bigram tiếng Việt (`1.4`), token bỏ dấu tiếng Việt (`0.35` cho unigram, `0.5` cho bigram) và tiền tố từ (`0.55` cho từ >= 5 ký tự), giúp truy xuất chính xác cả khi người dùng gõ có dấu hoặc không dấu.
+- **Hai chế độ truy xuất theo phân hạng gói**:
+
+| Tiêu chí | Standard RAG (Gói Pro) | Deep RAG (Gói Ultra / Admin) |
+| :--- | :--- | :--- |
+| **Cửa sổ chunk (`_split_into_paged_chunks`)** | Tối đa `300` từ, `overlap = 40` từ | Tối đa `300` từ, `overlap = 60` từ |
+| **Chiến lược truy vấn** | BM25 một lượt (`_score_chunks_bm25`) | Mở rộng đa truy vấn (`_build_deep_subqueries`) |
+| **Tổng hợp & đa dạng hóa** | Sắp xếp trực tiếp theo điểm BM25 | **RRF Fusion** (`rrf_k = 60`) + **MMR** (`lambda = 0.72`) |
+| **Số đoạn ngữ cảnh (`top_k`)** | `3` đoạn liên quan nhất | `6` đoạn đa dạng theo trang/ý |
+
+- **Sơ đồ tương tác (Archify)**: [`Docs/ai-design/bm25-rag-tiers-workflow.html`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/ai-design/bm25-rag-tiers-workflow.html)
+- **Ngữ cảnh hóa & Chống ảo giác (Anti-Hallucination Guardrail)**: Trợ lý AI chỉ trả lời bám sát các đoạn trích xuất được kèm số trang; nếu câu hỏi nằm ngoài tài liệu sẽ từ chối trung thực (*"Thông tin này không được đề cập trong nội dung tài liệu hiện tại."*).
 - **Hỗ trợ đa ngôn ngữ đối chiếu**: Người dùng có thể hỏi bằng tiếng Việt về một tài liệu gốc viết bằng tiếng Anh, tiếng Nhật hoặc tiếng Pháp.
 
 ---

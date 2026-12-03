@@ -110,10 +110,9 @@ Tại mục **Environment Variables** trên Render, thêm các biến sau:
 | `AI_PROVIDER` | `b.ai` | Nhà cung cấp AI (hoặc `openai`, `gemini`) |
 | `BAI_API_KEY` | *(Điền API Key của bạn nếu dùng)* | Khóa kết nối LLM B.AI (hỗ trợ nhiều key cách nhau `,`) |
 | `BAI_BASE_URL` | `https://api.b.ai/v1` | Cổng gateway AI |
-| `GEMINI_API_KEY` | *(Điền Gemini API Key nếu dùng)* | Khóa Google Gemini cho AI & LLM fallback dịch thuật |
-| `AZURE_TRANSLATOR_KEY` | *(Tùy chọn - gói Free F0 2M ký tự/tháng)* | Khóa Microsoft Azure Translator chống chặn IP Render |
-| `AZURE_TRANSLATOR_REGION` | `southeastasia` | Khu vực tài nguyên Azure Translator |
-| `GOOGLE_TRANSLATE_API_KEY` | *(Tùy chọn - 500k ký tự/tháng)* | Khóa Google Cloud Translation API v2 |
+| `GEMINI_API_KEY` | *(Điền Gemini API Key nếu dùng, cách nhau `,`)* | Khóa Google Gemini cho AI & fallback dịch thuật |
+| `GROQ_API_KEY` | *(Điền Groq API Key `gsk_...`, cách nhau `,`)* | Khóa Groq tốc độ cao (`openai/gpt-oss-20b`, `qwen/qwen3.8-27b`) cho fallback dịch thuật |
+| `GROQ_MODEL` | `openai/gpt-oss-20b` | Model ưu tiên trên Groq (có thể giữ mặc định) |
 
 6. Bấm nút **Create Web Service**. Render sẽ tự động kéo Dockerfile, build image và khởi chạy.  
 Khi hoàn tất, bạn nhận được đường dẫn API chính thức: `https://pdf-lingua.onrender.com`.

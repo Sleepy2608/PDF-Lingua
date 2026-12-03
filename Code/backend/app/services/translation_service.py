@@ -1,10 +1,13 @@
 import json
 import re
 import socket
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any
 
@@ -16,12 +19,32 @@ from app.core.logger import logger
 
 class TranslationService:
     DEFAULT_MAX_CHARS = 1500
+    LLM_MAX_CHARS = 4500
     MYMEMORY_MAX_CHARS = 450
     GTX_TIMEOUT_SECONDS = 15
     DEFAULT_MAX_RETRIES = 2
     DEFAULT_RETRY_BACKOFF_SECONDS = 0.4
     DEFAULT_CHUNK_DELAY_SECONDS = 0.2
+    DEFAULT_CIRCUIT_COOLDOWN_SECONDS = 300.0
+    DEFAULT_LLM_KEY_429_COOLDOWN_SECONDS = 60.0
+    DEFAULT_CACHE_MAX_SIZE = 512
     MAX_FOREIGN_POSTPROCESS_CALLS = 10
+
+    LANG_NAME_MAP = {
+        "vi": "Vietnamese",
+        "en": "English",
+        "ja": "Japanese",
+        "ko": "Korean",
+        "zh": "Simplified Chinese",
+        "zh-CN": "Simplified Chinese",
+        "zh-TW": "Traditional Chinese",
+        "fr": "French",
+        "de": "German",
+        "es": "Spanish",
+        "ru": "Russian",
+    }
+
+    DISTINCTIVE_SCRIPT_LANGS = {"vi", "ja", "ko", "zh-CN", "zh-TW", "ru"}
 
     MYMEMORY_LANG_MAP = {
         "en": "en-US",
@@ -88,12 +111,193 @@ class TranslationService:
         retry_backoff_seconds: float = DEFAULT_RETRY_BACKOFF_SECONDS,
         chunk_delay_seconds: float = DEFAULT_CHUNK_DELAY_SECONDS,
         gtx_timeout: int = GTX_TIMEOUT_SECONDS,
+        circuit_cooldown_seconds: float | None = None,
+        max_workers: int = 1,
+        enable_cache: bool = False,
+        primary_engine: str | None = None,
     ):
         self.default_target_lang = self.normalize_lang_code(default_target_lang)
         self.max_retries = max(0, int(max_retries))
         self.retry_backoff_seconds = max(0.0, float(retry_backoff_seconds))
         self.chunk_delay_seconds = max(0.0, float(chunk_delay_seconds))
         self.gtx_timeout = max(1, int(gtx_timeout))
+        default_cd = getattr(
+            settings,
+            "TRANSLATION_CIRCUIT_COOLDOWN_SECONDS",
+            self.DEFAULT_CIRCUIT_COOLDOWN_SECONDS,
+        )
+        self.circuit_cooldown_seconds = max(
+            0.0,
+            float(default_cd if circuit_cooldown_seconds is None else circuit_cooldown_seconds),
+        )
+        self.max_workers = max(1, int(max_workers))
+        self.enable_cache = bool(enable_cache)
+        self.primary_engine = (primary_engine or "").strip().lower() or None
+
+        self._state_lock = threading.Lock()
+        self._thread_local = threading.local()
+        self._provider_cooldown_until: dict[str, float] = {}
+        self._dead_llm_hosts: dict[str, float] = {}
+        self._dead_llm_models: dict[tuple[str, str], float] = {}
+        self._dead_llm_keys: dict[tuple[str, str], float] = {}
+        self._translation_cache: OrderedDict[tuple[str, str, str], tuple[str, str]] = OrderedDict()
+
+    def _resolve_primary_engine(self) -> str:
+        if self.primary_engine:
+            return self.primary_engine
+        return (getattr(settings, "TRANSLATION_PRIMARY_ENGINE", "auto") or "auto").strip().lower()
+
+    def _is_circuit_open(self, provider: str) -> bool:
+        if self.circuit_cooldown_seconds <= 0:
+            return False
+        now = time.monotonic()
+        with self._state_lock:
+            until = self._provider_cooldown_until.get(provider, 0.0)
+            if until > now:
+                return True
+            if provider in self._provider_cooldown_until:
+                del self._provider_cooldown_until[provider]
+            return False
+
+    def _trip_circuit(self, provider: str, reason: str, duration: float | None = None) -> None:
+        ttl = self.circuit_cooldown_seconds if duration is None else max(0.0, float(duration))
+        if ttl <= 0:
+            return
+        until = time.monotonic() + ttl
+        with self._state_lock:
+            already_open = self._provider_cooldown_until.get(provider, 0.0) > time.monotonic()
+            self._provider_cooldown_until[provider] = max(self._provider_cooldown_until.get(provider, 0.0), until)
+        if not already_open:
+            logger.warning(
+                "[Translation] Circuit breaker OPEN for '%s' for %.0fs (%s).",
+                provider,
+                ttl,
+                str(reason)[:160],
+            )
+
+    def get_circuit_status(self) -> dict[str, float]:
+        now = time.monotonic()
+        with self._state_lock:
+            return {
+                provider: round(until - now, 2)
+                for provider, until in self._provider_cooldown_until.items()
+                if until > now
+            }
+
+    def reset_circuit_breakers(self) -> None:
+        with self._state_lock:
+            self._provider_cooldown_until.clear()
+            self._dead_llm_hosts.clear()
+            self._dead_llm_models.clear()
+            self._dead_llm_keys.clear()
+
+    def _is_llm_host_dead(self, base_url: str) -> bool:
+        if self.circuit_cooldown_seconds <= 0:
+            return False
+        now = time.monotonic()
+        with self._state_lock:
+            until = self._dead_llm_hosts.get(base_url, 0.0)
+            if until > now:
+                return True
+            self._dead_llm_hosts.pop(base_url, None)
+            return False
+
+    def _mark_llm_host_dead(self, base_url: str, duration: float | None = None) -> None:
+        ttl = self.circuit_cooldown_seconds if duration is None else max(0.0, float(duration))
+        if ttl <= 0:
+            return
+        with self._state_lock:
+            already_dead = self._dead_llm_hosts.get(base_url, 0.0) > time.monotonic()
+            self._dead_llm_hosts[base_url] = time.monotonic() + ttl
+        if not already_dead:
+            logger.warning(
+                "[Translation] LLM host '%s' geo-blocked or unavailable; cooling down for %.0fs.",
+                base_url,
+                ttl,
+            )
+
+    def _is_llm_model_dead(self, base_url: str, model: str) -> bool:
+        if self.circuit_cooldown_seconds <= 0:
+            return False
+        now = time.monotonic()
+        with self._state_lock:
+            until = self._dead_llm_models.get((base_url, model), 0.0)
+            if until > now:
+                return True
+            self._dead_llm_models.pop((base_url, model), None)
+            return False
+
+    def _mark_llm_model_dead(self, base_url: str, model: str, duration: float | None = None) -> None:
+        ttl = self.circuit_cooldown_seconds if duration is None else max(0.0, float(duration))
+        if ttl <= 0:
+            return
+        with self._state_lock:
+            self._dead_llm_models[(base_url, model)] = time.monotonic() + ttl
+
+    def _is_llm_key_dead(self, base_url: str, api_key: str) -> bool:
+        if self.circuit_cooldown_seconds <= 0:
+            return False
+        now = time.monotonic()
+        with self._state_lock:
+            until = self._dead_llm_keys.get((base_url, api_key), 0.0)
+            if until > now:
+                return True
+            self._dead_llm_keys.pop((base_url, api_key), None)
+            return False
+
+    def _mark_llm_key_dead(self, base_url: str, api_key: str, duration: float | None = None) -> None:
+        ttl = self.circuit_cooldown_seconds if duration is None else max(0.0, float(duration))
+        if ttl <= 0:
+            return
+        with self._state_lock:
+            self._dead_llm_keys[(base_url, api_key)] = time.monotonic() + ttl
+
+    def _should_prefer_llm(self) -> bool:
+        if not self._build_llm_candidates():
+            return False
+        if self._resolve_primary_engine() in ("llm", "groq"):
+            return True
+        return (
+            self._is_circuit_open("google_gtx")
+            and self._is_circuit_open("google_web")
+            and self._is_circuit_open("mymemory")
+        )
+
+    def _cache_get(self, key: tuple[str, str, str]) -> tuple[str, str] | None:
+        if not self.enable_cache:
+            return None
+        with self._state_lock:
+            val = self._translation_cache.get(key)
+            if val is not None:
+                self._translation_cache.move_to_end(key)
+            return val
+
+    def _cache_set(self, key: tuple[str, str, str], value: tuple[str, str]) -> None:
+        if not self.enable_cache:
+            return
+        with self._state_lock:
+            self._translation_cache[key] = value
+            self._translation_cache.move_to_end(key)
+            while len(self._translation_cache) > self.DEFAULT_CACHE_MAX_SIZE:
+                self._translation_cache.popitem(last=False)
+
+    @staticmethod
+    def _is_rate_limit_or_quota_error(exc: Exception) -> bool:
+        if isinstance(exc, urllib.error.HTTPError) and exc.code in (429, 403):
+            return True
+        msg = str(exc).lower()
+        return any(
+            token in msg
+            for token in (
+                "429",
+                "too many requests",
+                "rate limit",
+                "quota",
+                "used all available free translations",
+                "/sorry/index",
+                "unexpected_eof",
+            )
+        )
 
     def normalize_lang_code(
         self,
@@ -115,12 +319,6 @@ class TranslationService:
                 canonical,
                 self.MYMEMORY_LANG_MAP.get(canonical.split("-")[0], "en-US" if is_source else "vi-VN"),
             )
-
-        if provider == "azure":
-            if canonical == "zh-CN":
-                return "zh-Hans"
-            if canonical == "zh-TW":
-                return "zh-Hant"
 
         return canonical
 
@@ -164,6 +362,8 @@ class TranslationService:
             return "ko"
         if re.search(r"[\u4e00-\u9fff]", text):
             return "zh-CN"
+        if re.search(r"[\u0400-\u04ff]", text):
+            return "ru"
         return "en"
 
     def _pack_units(
@@ -483,130 +683,62 @@ class TranslationService:
             if k.strip() and k.strip() not in placeholder_keys
         ]
 
-    def _translate_azure(self, chunk: str, target_lang: str, source_lang: str = "auto") -> str:
-        """Translate text via Microsoft Azure AI Translator (v3.0)."""
-        keys = self._split_api_keys(getattr(settings, "AZURE_TRANSLATOR_KEY", ""))
-        if not keys:
-            return ""
-
-        endpoint = (
-            getattr(settings, "AZURE_TRANSLATOR_ENDPOINT", "")
-            or "https://api.cognitive.microsofttranslator.com"
-        ).rstrip("/")
-        region = (getattr(settings, "AZURE_TRANSLATOR_REGION", "") or "").strip()
-        azure_target = self.normalize_lang_code(target_lang, provider="azure")
-        azure_source = self.normalize_lang_code(source_lang, provider="azure", is_source=True)
-
-        params = {"api-version": "3.0", "to": azure_target}
-        if azure_source and azure_source != "auto":
-            params["from"] = azure_source
-        url = f"{endpoint}/translate?{urllib.parse.urlencode(params)}"
-        body = json.dumps([{"text": chunk}]).encode("utf-8")
-
-        last_exc: Exception | None = None
-        for api_key in keys:
-            headers = {
-                "Content-Type": "application/json",
-                "Ocp-Apim-Subscription-Key": api_key,
-            }
-            if region:
-                headers["Ocp-Apim-Subscription-Region"] = region
-            req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-            try:
-                with urllib.request.urlopen(req, timeout=self.gtx_timeout) as resp:
-                    raw = resp.read().decode("utf-8", errors="replace")
-                data = json.loads(raw)
-                if isinstance(data, list) and data:
-                    translations = data[0].get("translations") or []
-                    if translations:
-                        text = str(translations[0].get("text") or "").strip()
-                        if text:
-                            return text
-            except urllib.error.HTTPError as exc:
-                err_body = exc.read().decode("utf-8", errors="replace")[:300]
-                logger.warning("[Translation] Azure Translator HTTP %s: %s", exc.code, err_body)
-                last_exc = exc
-            except Exception as exc:
-                last_exc = exc
-
-        if last_exc:
-            raise last_exc
-        return ""
-
-    def _translate_google_cloud(self, chunk: str, target_lang: str, source_lang: str = "auto") -> str:
-        """Translate text via Google Cloud Translation API (v2)."""
-        keys = self._split_api_keys(getattr(settings, "GOOGLE_TRANSLATE_API_KEY", ""))
-        if not keys:
-            return ""
-
-        payload: dict[str, Any] = {
-            "q": chunk,
-            "target": self.normalize_lang_code(target_lang, provider="google"),
-            "format": "text",
-        }
-        norm_source = self.normalize_lang_code(source_lang, provider="google", is_source=True)
-        if norm_source and norm_source != "auto":
-            payload["source"] = norm_source
-        body = json.dumps(payload).encode("utf-8")
-
-        last_exc: Exception | None = None
-        for api_key in keys:
-            url = f"https://translation.googleapis.com/language/translate/v2?key={urllib.parse.quote(api_key, safe='')}"
-            req = urllib.request.Request(
-                url,
-                data=body,
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            try:
-                with urllib.request.urlopen(req, timeout=self.gtx_timeout) as resp:
-                    raw = resp.read().decode("utf-8", errors="replace")
-                data = json.loads(raw)
-                translations = ((data.get("data") or {}).get("translations") or [])
-                if translations:
-                    text = str(translations[0].get("translatedText") or "").strip()
-                    if text:
-                        return text
-            except urllib.error.HTTPError as exc:
-                err_body = exc.read().decode("utf-8", errors="replace")[:300]
-                logger.warning("[Translation] Google Cloud Translate HTTP %s: %s", exc.code, err_body)
-                last_exc = exc
-            except Exception as exc:
-                last_exc = exc
-
-        if last_exc:
-            raise last_exc
-        return ""
-
     def _build_llm_candidates(self) -> list[tuple[str, str, str]]:
-        """Build ordered (base_url, api_key, model) candidates prioritizing Gemini first."""
-        candidates: list[tuple[str, str, str]] = []
-
+        """Build ordered (base_url, api_key, model) candidates for Gemini, Groq, B.AI, and OpenAI."""
+        gemini_candidates: list[tuple[str, str, str]] = []
         gemini_keys = self._split_api_keys(settings.GEMINI_API_KEY)
         if gemini_keys:
             gemini_base = (
                 settings.GEMINI_BASE_URL or "https://generativelanguage.googleapis.com/v1beta/openai"
             ).rstrip("/")
             gemini_models: list[str] = []
-            for m in (settings.GEMINI_MODEL, "gemini-2.5-flash", "gemini-2.0-flash"):
+            for m in (
+                settings.GEMINI_MODEL,
+                "gemini-3.5-flash-lite",
+                "gemini-3.8-flash",
+                "gemini-3.1-flash-lite",
+            ):
                 if m and m not in gemini_models:
                     gemini_models.append(m)
             for key in gemini_keys:
                 for model in gemini_models:
-                    candidates.append((gemini_base, key, model))
+                    gemini_candidates.append((gemini_base, key, model))
 
+        groq_candidates: list[tuple[str, str, str]] = []
+        groq_keys = self._split_api_keys(getattr(settings, "GROQ_API_KEY", ""))
+        if groq_keys:
+            groq_base = (
+                getattr(settings, "GROQ_BASE_URL", "https://api.groq.com/openai/v1")
+                or "https://api.groq.com/openai/v1"
+            ).rstrip("/")
+            groq_models: list[str] = []
+            for m in (
+                getattr(settings, "GROQ_MODEL", "openai/gpt-oss-20b"),
+                "openai/gpt-oss-20b",
+                "qwen/qwen3.8-27b",
+                "openai/gpt-oss-120b",
+            ):
+                if m and m not in groq_models:
+                    groq_models.append(m)
+            for key in groq_keys:
+                for model in groq_models:
+                    groq_candidates.append((groq_base, key, model))
+
+        other_candidates: list[tuple[str, str, str]] = []
         bai_keys = self._split_api_keys(settings.BAI_API_KEY)
         if bai_keys:
             bai_base = (settings.BAI_BASE_URL or "https://api.b.ai/v1").rstrip("/")
             bai_model = settings.BAI_MODEL_CHAT or "gpt-5-mini"
             for key in bai_keys:
-                candidates.append((bai_base, key, bai_model))
+                other_candidates.append((bai_base, key, bai_model))
 
         openai_keys = self._split_api_keys(settings.OPENAI_API_KEY)
         for key in openai_keys:
-            candidates.append(("https://api.openai.com/v1", key, "gpt-4o-mini"))
+            other_candidates.append(("https://api.openai.com/v1", key, "gpt-4o-mini"))
 
-        return candidates
+        if self._resolve_primary_engine() == "groq":
+            return groq_candidates + gemini_candidates + other_candidates
+        return gemini_candidates + groq_candidates + other_candidates
 
     def _resolve_llm_credentials(self) -> tuple[str, str, str] | None:
         """Return (base_url, api_key, model) for the first configured LLM candidate, or None."""
@@ -619,20 +751,31 @@ class TranslationService:
         if not candidates:
             return ""
 
-        src_hint = f"from {source_lang} " if source_lang and source_lang != "auto" else ""
+        target_name = self.LANG_NAME_MAP.get(target_lang, target_lang)
+        source_name = self.LANG_NAME_MAP.get(source_lang, source_lang) if source_lang and source_lang != "auto" else ""
+        src_hint = f"from {source_name} ({source_lang}) " if source_name else ""
         messages = [
             {
                 "role": "system",
                 "content": (
-                    f"You are a precise academic translator. Translate the user text {src_hint}to '{target_lang}'. "
-                    "Preserve line breaks, numbers, markdown, and structure. Output ONLY the translated text."
+                    f"You are a precise academic translator. Translate the user text {src_hint}into "
+                    f"{target_name} ({target_lang}). Preserve line breaks, numbers, markdown, and structure. "
+                    f"Output ONLY the translated text in {target_name}."
                 ),
             },
             {"role": "user", "content": chunk},
         ]
 
         last_exc: Exception | None = None
+        not_found_models: set[tuple[str, str]] = set()
         for base_url, api_key, model in candidates:
+            if self._is_llm_host_dead(base_url):
+                continue
+            if (base_url, model) in not_found_models or self._is_llm_model_dead(base_url, model):
+                continue
+            if self._is_llm_key_dead(base_url, api_key):
+                continue
+
             endpoint = f"{base_url}/chat/completions"
             payload: dict[str, Any] = {
                 "model": model,
@@ -641,13 +784,18 @@ class TranslationService:
             if not any(tag in model.lower() for tag in ("gpt-5", "o1", "o3", "o4")):
                 payload["temperature"] = 0.1
 
+            headers = {
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {api_key}",
+                "User-Agent": "PDF-Lingua/1.0",
+            }
+            if "generativelanguage.googleapis.com" in base_url:
+                headers["x-goog-api-key"] = api_key
+
             req = urllib.request.Request(
                 endpoint,
                 data=json.dumps(payload).encode("utf-8"),
-                headers={
-                    "Content-Type": "application/json",
-                    "Authorization": f"Bearer {api_key}",
-                },
+                headers=headers,
                 method="POST",
             )
             try:
@@ -658,7 +806,7 @@ class TranslationService:
                 if not choices:
                     continue
                 content = (choices[0].get("message") or {}).get("content") or ""
-                text = str(content).strip()
+                text = re.sub(r"<think>.*?</think>", "", str(content), flags=re.DOTALL).strip()
                 if text:
                     return text
             except urllib.error.HTTPError as exc:
@@ -669,6 +817,22 @@ class TranslationService:
                     exc.code,
                     err_body,
                 )
+                if exc.code == 400 and (
+                    "location is not supported" in err_body.lower()
+                    or "failed_precondition" in err_body.lower()
+                ):
+                    self._mark_llm_host_dead(base_url)
+                elif exc.code == 404:
+                    not_found_models.add((base_url, model))
+                    self._mark_llm_model_dead(base_url, model)
+                elif exc.code in (401, 403):
+                    self._mark_llm_key_dead(base_url, api_key)
+                elif exc.code == 429:
+                    self._mark_llm_key_dead(
+                        base_url,
+                        api_key,
+                        duration=min(self.DEFAULT_LLM_KEY_429_COOLDOWN_SECONDS, self.circuit_cooldown_seconds),
+                    )
                 last_exc = exc
             except Exception as exc:
                 last_exc = exc
@@ -676,6 +840,18 @@ class TranslationService:
         if last_exc:
             raise last_exc
         return ""
+
+    def _try_llm_tier(self, chunk: str, norm_target: str, norm_source: str) -> tuple[str, str]:
+        try:
+            candidate = self._translate_via_llm(chunk, target_lang=norm_target, source_lang=norm_source)
+            if candidate and candidate.strip():
+                if self._is_corrupted_translation_output(chunk, candidate):
+                    logger.warning("[Translation] LLM fallback returned corrupted symbol-heavy output.")
+                else:
+                    return candidate, "llm_fallback"
+        except Exception as e:
+            logger.error(f"[Translation] LLM fallback failed: {e}")
+        return "", "none"
 
     def translate_chunk(self, chunk: str, target_lang: str, source_lang: str = "auto") -> tuple[str, str]:
         if not chunk.strip():
@@ -690,26 +866,41 @@ class TranslationService:
         if norm_source != "auto" and norm_source == norm_target:
             return chunk, "same_language"
 
+        cache_key = (norm_source, norm_target, chunk)
+        cached = self._cache_get(cache_key)
+        if cached is not None:
+            return cached
+
         translated = ""
         engine = "none"
+        llm_attempted = False
 
-        try:
-            candidate, _detected = self._execute_with_retry(
-                lambda: self._translate_google_gtx(chunk, target_lang=norm_target, source_lang=norm_source),
-                provider_label="Google GTX",
-            )
-            if candidate and candidate.strip():
-                if self._is_provider_error_response(candidate) or self._is_corrupted_translation_output(chunk, candidate):
-                    logger.warning(
-                        "[Translation] Google GTX returned corrupted symbol-heavy output. Trying GoogleTranslator fallback."
-                    )
-                else:
-                    translated = candidate
-                    engine = "google"
-        except Exception as e:
-            logger.warning(f"[Translation] Google GTX endpoint failed: {e}. Trying GoogleTranslator fallback.")
+        if self._resolve_primary_engine() in ("llm", "groq") and self._build_llm_candidates():
+            llm_attempted = True
+            translated, engine = self._try_llm_tier(chunk, norm_target, norm_source)
 
-        if not translated or not translated.strip():
+        if (not translated or not translated.strip()) and not self._is_circuit_open("google_gtx"):
+            try:
+                candidate, _detected = self._execute_with_retry(
+                    lambda: self._translate_google_gtx(chunk, target_lang=norm_target, source_lang=norm_source),
+                    provider_label="Google GTX",
+                )
+                if candidate and candidate.strip():
+                    if self._is_provider_error_response(candidate) or self._is_corrupted_translation_output(
+                        chunk, candidate
+                    ):
+                        logger.warning(
+                            "[Translation] Google GTX returned corrupted symbol-heavy output. Trying GoogleTranslator fallback."
+                        )
+                    else:
+                        translated = candidate
+                        engine = "google"
+            except Exception as e:
+                if self._is_rate_limit_or_quota_error(e):
+                    self._trip_circuit("google_gtx", str(e))
+                logger.warning(f"[Translation] Google GTX endpoint failed: {e}. Trying GoogleTranslator fallback.")
+
+        if (not translated or not translated.strip()) and not self._is_circuit_open("google_web"):
             try:
                 candidate = self._execute_with_retry(
                     lambda: GoogleTranslator(source=norm_source, target=norm_target).translate(chunk),
@@ -727,72 +918,44 @@ class TranslationService:
                         translated = candidate_str
                         engine = "google_web"
             except Exception as e:
+                if self._is_rate_limit_or_quota_error(e):
+                    self._trip_circuit("google_web", str(e))
                 logger.warning(f"[Translation] GoogleTranslator failed: {e}. Trying MyMemory fallback.")
 
         if not translated or not translated.strip():
-            try:
-                detected = (
-                    self.normalize_lang_code(self.detect_language(chunk), is_source=True)
-                    if norm_source == "auto"
-                    else norm_source
-                )
-                if detected == norm_target:
-                    return chunk, "same_language"
+            detected = (
+                self.normalize_lang_code(self.detect_language(chunk), is_source=True)
+                if norm_source == "auto"
+                else norm_source
+            )
+            if norm_source == "auto" and detected == norm_target and detected in self.DISTINCTIVE_SCRIPT_LANGS:
+                return chunk, "same_language"
 
-                mm_source = self.normalize_lang_code(detected, provider="mymemory", is_source=True)
-                mm_target = self.normalize_lang_code(norm_target, provider="mymemory")
+            if not self._is_circuit_open("mymemory") and detected != norm_target:
+                try:
+                    mm_source = self.normalize_lang_code(detected, provider="mymemory", is_source=True)
+                    mm_target = self.normalize_lang_code(norm_target, provider="mymemory")
 
-                candidate = self._translate_mymemory(chunk, mm_source=mm_source, mm_target=mm_target)
-                if candidate and candidate.strip():
-                    if self._is_corrupted_translation_output(chunk, candidate):
-                        logger.warning("[Translation] MyMemory returned corrupted symbol-heavy output.")
-                    else:
-                        translated = candidate
-                        engine = "mymemory"
-            except Exception as e:
-                logger.error(f"[Translation] MyMemory fallback failed: {e}")
+                    candidate = self._translate_mymemory(chunk, mm_source=mm_source, mm_target=mm_target)
+                    if candidate and candidate.strip():
+                        if self._is_corrupted_translation_output(chunk, candidate):
+                            logger.warning("[Translation] MyMemory returned corrupted symbol-heavy output.")
+                        else:
+                            translated = candidate
+                            engine = "mymemory"
+                except Exception as e:
+                    if self._is_rate_limit_or_quota_error(e):
+                        self._trip_circuit("mymemory", str(e))
+                    logger.error(f"[Translation] MyMemory fallback failed: {e}")
 
-        if not translated or not translated.strip():
-            try:
-                candidate = self._translate_azure(chunk, target_lang=norm_target, source_lang=norm_source)
-                if candidate and candidate.strip():
-                    if self._is_corrupted_translation_output(chunk, candidate):
-                        logger.warning("[Translation] Azure Translator returned corrupted symbol-heavy output.")
-                    else:
-                        translated = candidate
-                        engine = "azure"
-            except Exception as e:
-                logger.error(f"[Translation] Azure Translator fallback failed: {e}")
-
-        if not translated or not translated.strip():
-            try:
-                candidate = self._translate_google_cloud(chunk, target_lang=norm_target, source_lang=norm_source)
-                if candidate and candidate.strip():
-                    if self._is_corrupted_translation_output(chunk, candidate):
-                        logger.warning("[Translation] Google Cloud Translate returned corrupted symbol-heavy output.")
-                    else:
-                        translated = candidate
-                        engine = "google_cloud"
-            except Exception as e:
-                logger.error(f"[Translation] Google Cloud Translate fallback failed: {e}")
-
-        if not translated or not translated.strip():
-            try:
-                candidate = self._translate_via_llm(chunk, target_lang=norm_target, source_lang=norm_source)
-                if candidate and candidate.strip():
-                    if self._is_corrupted_translation_output(chunk, candidate):
-                        logger.warning("[Translation] LLM fallback returned corrupted symbol-heavy output.")
-                    else:
-                        translated = candidate
-                        engine = "llm_fallback"
-            except Exception as e:
-                logger.error(f"[Translation] LLM fallback failed: {e}")
+        if (not translated or not translated.strip()) and not llm_attempted:
+            translated, engine = self._try_llm_tier(chunk, norm_target, norm_source)
 
         if not translated or not translated.strip():
             return chunk, "fallback_raw"
 
-        # Post-process foreign scripts if target is Latin-based (capped to prevent 429 storms)
-        if norm_target in self.LATIN_LANGS:
+        # Post-process foreign scripts if target is Latin-based (skipped if GTX circuit is open)
+        if norm_target in self.LATIN_LANGS and not self._is_circuit_open("google_gtx"):
             unique_foreign = list(dict.fromkeys(re.findall(self.NON_LATIN_SCRIPTS, translated)))
             unique_foreign.sort(key=len, reverse=True)
             for f_word in unique_foreign[: self.MAX_FOREIGN_POSTPROCESS_CALLS]:
@@ -807,9 +970,12 @@ class TranslationService:
                         and not self._is_corrupted_translation_output(f_word, f_trans)
                     ):
                         translated = translated.replace(f_word, f_trans.strip())
-                except Exception:
-                    pass
+                except Exception as e:
+                    if self._is_rate_limit_or_quota_error(e):
+                        self._trip_circuit("google_gtx", str(e))
+                        break
 
+        self._cache_set(cache_key, (translated, engine))
         return translated, engine
 
     def translate_text(
@@ -817,7 +983,7 @@ class TranslationService:
         text: str,
         target_lang: str | None = None,
         source_lang: str = "auto",
-        max_chars: int = DEFAULT_MAX_CHARS,
+        max_chars: int | None = None,
     ) -> dict[str, Any]:
         target = self.normalize_lang_code(target_lang or self.default_target_lang)
         norm_source = self.normalize_lang_code(source_lang, is_source=True)
@@ -833,26 +999,69 @@ class TranslationService:
                 "status": "none",
             }
 
-        chunks_with_seps = self._chunk_text_with_separators(text, max_chars=max_chars)
+        effective_max_chars = (
+            max_chars
+            if max_chars is not None
+            else (self.LLM_MAX_CHARS if self._should_prefer_llm() else self.DEFAULT_MAX_CHARS)
+        )
+        chunks_with_seps = self._chunk_text_with_separators(text, max_chars=effective_max_chars)
         translated_pieces: list[tuple[str, str]] = []
         engines_used: set[str] = set()
         translatable_chunks = 0
         failed_chunks = 0
-        prev_used_network = False
+        in_parallel_page_batch = getattr(self._thread_local, "in_parallel_page_batch", False)
 
-        for idx, (chunk, sep_before) in enumerate(chunks_with_seps):
-            if idx > 0 and prev_used_network and self.chunk_delay_seconds > 0:
-                time.sleep(self.chunk_delay_seconds)
+        if self.max_workers > 1 and not in_parallel_page_batch and len(chunks_with_seps) > 1:
+            # Probe first chunk synchronously so any 429 trips circuit breakers once before parallel fan-out
+            first_chunk, first_sep = chunks_with_seps[0]
+            first_translated, first_engine = self.translate_chunk(
+                first_chunk,
+                target_lang=target,
+                source_lang=norm_source,
+            )
+            ordered_results: list[tuple[str, str, str]] = [(first_translated, first_sep, first_engine)]
 
-            translated_part, engine = self.translate_chunk(chunk, target_lang=target, source_lang=norm_source)
-            translated_pieces.append((translated_part, sep_before))
-            engines_used.add(engine)
+            remaining = chunks_with_seps[1:]
+            worker_count = min(self.max_workers, len(remaining))
+            with ThreadPoolExecutor(max_workers=worker_count) as executor:
+                futures = [
+                    (
+                        sep_before,
+                        executor.submit(
+                            self.translate_chunk,
+                            chunk,
+                            target_lang=target,
+                            source_lang=norm_source,
+                        ),
+                    )
+                    for chunk, sep_before in remaining
+                ]
+                for sep_before, fut in futures:
+                    part_text, part_engine = fut.result()
+                    ordered_results.append((part_text, sep_before, part_engine))
 
-            prev_used_network = engine not in ("none", "preserved_characters", "same_language")
-            if engine != "none":
-                translatable_chunks += 1
-            if engine == "fallback_raw":
-                failed_chunks += 1
+            for translated_part, sep_before, engine in ordered_results:
+                translated_pieces.append((translated_part, sep_before))
+                engines_used.add(engine)
+                if engine != "none":
+                    translatable_chunks += 1
+                if engine == "fallback_raw":
+                    failed_chunks += 1
+        else:
+            prev_used_network = False
+            for idx, (chunk, sep_before) in enumerate(chunks_with_seps):
+                if idx > 0 and prev_used_network and self.chunk_delay_seconds > 0:
+                    time.sleep(self.chunk_delay_seconds)
+
+                translated_part, engine = self.translate_chunk(chunk, target_lang=target, source_lang=norm_source)
+                translated_pieces.append((translated_part, sep_before))
+                engines_used.add(engine)
+
+                prev_used_network = engine not in ("none", "preserved_characters", "same_language")
+                if engine != "none":
+                    translatable_chunks += 1
+                if engine == "fallback_raw":
+                    failed_chunks += 1
 
         if translatable_chunks == 0:
             status = "none"
@@ -915,12 +1124,8 @@ class TranslationService:
                 "failed_pages": [],
             }
 
-        translated_pages: list[dict[str, Any]] = []
-        engines_used: set[str] = set()
-        total_chunks = 0
-        failed_pages: list[int] = []
-        non_blank_statuses: list[str] = []
-
+        prepared_pages: list[dict[str, Any]] = []
+        non_blank_indices: list[int] = []
         for idx, page_item in enumerate(pages):
             raw_page_num = page_item.get("page_number")
             if raw_page_num is None:
@@ -937,16 +1142,71 @@ class TranslationService:
 
             is_ocr_used = bool(page_item.get("is_ocr_used", False))
             raw_is_blank = bool(page_item.get("is_blank", False))
-            is_empty = not original_text.strip()
-            is_blank = raw_is_blank or is_empty
-            updated_at = datetime.now(timezone.utc).isoformat()
-
-            if is_blank:
-                translated_pages.append({
+            is_blank = raw_is_blank or (not original_text.strip())
+            prepared_pages.append(
+                {
                     "page_number": page_number,
                     "original_text": original_text,
-                    "translated_text": "",
                     "is_ocr_used": is_ocr_used,
+                    "is_blank": is_blank,
+                }
+            )
+            if not is_blank:
+                non_blank_indices.append(idx)
+
+        def _translate_single_page(original_text: str, mark_parallel: bool = False) -> dict[str, Any]:
+            prev_flag = getattr(self._thread_local, "in_parallel_page_batch", False)
+            if mark_parallel:
+                self._thread_local.in_parallel_page_batch = True
+            try:
+                if max_chars != self.DEFAULT_MAX_CHARS:
+                    return self.translate_text(
+                        original_text,
+                        target_lang=target,
+                        source_lang=norm_source,
+                        max_chars=max_chars,
+                    )
+                return self.translate_text(
+                    original_text,
+                    target_lang=target,
+                    source_lang=norm_source,
+                )
+            finally:
+                if mark_parallel:
+                    self._thread_local.in_parallel_page_batch = prev_flag
+
+        page_results: dict[int, dict[str, Any]] = {}
+        if self.max_workers > 1 and len(non_blank_indices) > 1:
+            first_idx = non_blank_indices[0]
+            page_results[first_idx] = _translate_single_page(prepared_pages[first_idx]["original_text"])
+
+            rest_indices = non_blank_indices[1:]
+            worker_count = min(self.max_workers, len(rest_indices))
+            with ThreadPoolExecutor(max_workers=worker_count) as executor:
+                future_map = {
+                    idx: executor.submit(_translate_single_page, prepared_pages[idx]["original_text"], True)
+                    for idx in rest_indices
+                }
+                for idx, fut in future_map.items():
+                    page_results[idx] = fut.result()
+        else:
+            for idx in non_blank_indices:
+                page_results[idx] = _translate_single_page(prepared_pages[idx]["original_text"])
+
+        translated_pages: list[dict[str, Any]] = []
+        engines_used: set[str] = set()
+        total_chunks = 0
+        failed_pages: list[int] = []
+        non_blank_statuses: list[str] = []
+
+        for idx, meta in enumerate(prepared_pages):
+            updated_at = datetime.now(timezone.utc).isoformat()
+            if meta["is_blank"]:
+                translated_pages.append({
+                    "page_number": meta["page_number"],
+                    "original_text": meta["original_text"],
+                    "translated_text": "",
+                    "is_ocr_used": meta["is_ocr_used"],
                     "is_blank": True,
                     "target_lang": target,
                     "engine_used": "none",
@@ -955,27 +1215,14 @@ class TranslationService:
                 })
                 continue
 
-            if max_chars != self.DEFAULT_MAX_CHARS:
-                page_res = self.translate_text(
-                    original_text,
-                    target_lang=target,
-                    source_lang=norm_source,
-                    max_chars=max_chars,
-                )
-            else:
-                page_res = self.translate_text(
-                    original_text,
-                    target_lang=target,
-                    source_lang=norm_source,
-                )
-
+            page_res = page_results[idx]
             page_translated = str(page_res.get("translated_text") or "")
             page_engine = str(page_res.get("engine_used") or "none")
             page_status = self._resolve_page_status(page_res, page_engine)
             total_chunks += int(page_res.get("chunk_count", 1) or 0)
             non_blank_statuses.append(page_status)
             if page_status in ("partial", "failed"):
-                failed_pages.append(page_number)
+                failed_pages.append(meta["page_number"])
 
             for part in page_engine.split(","):
                 cleaned_engine = part.strip()
@@ -983,10 +1230,10 @@ class TranslationService:
                     engines_used.add(cleaned_engine)
 
             translated_pages.append({
-                "page_number": page_number,
-                "original_text": original_text,
+                "page_number": meta["page_number"],
+                "original_text": meta["original_text"],
                 "translated_text": page_translated,
-                "is_ocr_used": is_ocr_used,
+                "is_ocr_used": meta["is_ocr_used"],
                 "is_blank": False,
                 "target_lang": target,
                 "engine_used": page_engine,

@@ -144,3 +144,7 @@ class ChatResponseData(BaseModel):
         ge=0,
         description="So luot cau hoi con lai trong ngay cho tai khoan Pro",
     )
+    rag_mode: Optional[str] = Field(
+        default=None,
+        description="Che do truy xuat RAG ap dung theo goi (standard | deep)",
+    )

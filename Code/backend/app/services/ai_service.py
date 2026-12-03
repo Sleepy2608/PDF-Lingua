@@ -9,8 +9,10 @@ when external API credits are exhausted or network is unavailable.
 """
 
 import asyncio
+import math
 import re
 import time
+import unicodedata
 from typing import Any
 
 import httpx
@@ -286,7 +288,7 @@ class AIService:
             self._gemini_api_keys = []
         self._gemini_key_index = 0
         self.gemini_base_url = (gemini_base_url or settings.GEMINI_BASE_URL).rstrip("/")
-        self.gemini_model = gemini_model or settings.GEMINI_MODEL or "gemini-3.0-flash-lite"
+        self.gemini_model = gemini_model or settings.GEMINI_MODEL or "gemini-3.5-flash-lite"
 
     def sanitize_document_context(self, text: str) -> tuple[str, bool]:
         """
@@ -429,6 +431,7 @@ class AIService:
         self,
         text: str,
         max_words: int = 300,
+        overlap_words: int = 0,
     ) -> list[dict[str, Any]]:
         """Split document text into semantic chunks while tracking page numbers.
 
@@ -468,8 +471,25 @@ class AIService:
 
         chunks: list[dict[str, Any]] = []
         chunk_counter = 1
+        safe_overlap = max(0, min(int(overlap_words or 0), max_words // 2))
+        prev_tail_words: list[str] = []
+
+        def _append_chunk(page_num: int | None, words_list: list[str]) -> None:
+            nonlocal chunk_counter, prev_tail_words
+            if not words_list:
+                return
+            combined = (prev_tail_words + words_list) if (safe_overlap > 0 and prev_tail_words) else words_list
+            chunks.append({
+                "page_number": page_num,
+                "chunk_index": chunk_counter,
+                "text": " ".join(combined),
+            })
+            chunk_counter += 1
+            if safe_overlap > 0:
+                prev_tail_words = words_list[-safe_overlap:]
 
         for p_num, p_text in pages:
+            prev_tail_words = []
             raw_paras = [p.strip() for p in re.split(r"\n\s*\n", p_text) if p.strip()]
             if not raw_paras:
                 raw_paras = [p_text.strip()]
@@ -496,12 +516,7 @@ class AIService:
                     continue
 
                 if len(p_words) <= max_words:
-                    chunks.append({
-                        "page_number": p_num,
-                        "chunk_index": chunk_counter,
-                        "text": para,
-                    })
-                    chunk_counter += 1
+                    _append_chunk(p_num, p_words)
                 else:
                     # Oversized paragraph: split by sentences
                     sentences = re.split(r"(?<=[.!?。！？])\s+", para)
@@ -509,22 +524,12 @@ class AIService:
                     for sent in sentences:
                         s_words = sent.split()
                         if len(current_words) + len(s_words) > max_words and current_words:
-                            chunks.append({
-                                "page_number": p_num,
-                                "chunk_index": chunk_counter,
-                                "text": " ".join(current_words),
-                            })
-                            chunk_counter += 1
+                            _append_chunk(p_num, current_words)
                             current_words = []
                         current_words.extend(s_words)
 
                     if current_words:
-                        chunks.append({
-                            "page_number": p_num,
-                            "chunk_index": chunk_counter,
-                            "text": " ".join(current_words),
-                        })
-                        chunk_counter += 1
+                        _append_chunk(p_num, current_words)
 
         return chunks
 
@@ -658,9 +663,11 @@ class AIService:
                 error_body = e.response.text
                 last_exception = e
 
-                # If 404 (model not found), attempt fallback across 3.5 / 2.5 / 2.0 variants
-                if status_code == 404 and ("3.0" in model_name or "flash-lite" in model_name):
-                    for alt_m in ("gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"):
+                # If 404 (model not found), attempt fallback across active 3.x Gemini models
+                if status_code == 404:
+                    for alt_m in ("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"):
+                        if alt_m == model_name:
+                            continue
                         try:
                             alt_payload = dict(payload, model=alt_m)
                             async with httpx.AsyncClient(timeout=self.REQUEST_TIMEOUT_SECONDS) as client:
@@ -958,107 +965,288 @@ class AIService:
             "moderation_flagged": False,
         }
 
-    def _extract_relevant_chunks(
-        self,
-        document_text: str,
-        query: str,
-        top_k: int = 3,
-        max_chunk_words: int = 300,
-    ) -> list[dict[str, Any]]:
-        """
-        Split document text into semantic chunks and score by query keyword relevance (RAG context).
-        Respects page boundaries and attaches page_number and chunk_index.
-        """
-        if not document_text or not document_text.strip():
-            return []
+    _RAG_STOP_WORDS: set[str] = {
+        # Vietnamese unaccented
+        "la", "va", "cua", "cac", "nhung", "mot", "trong", "cho",
+        "duoc", "voi", "khi", "nay", "do", "the", "nao", "gi",
+        "sao", "bao", "nhieu", "co", "hay", "khong", "thi", "neu",
+        "o", "ve", "tu", "den", "nguoi", "rat", "dan", "dung", "vay",
+        "ai", "dau", "se", "bi", "ra", "vao", "theo", "tim", "kiem",
+        "tai", "lieu", "thong", "tin", "hoi", "dap", "thu", "biet",
+        "toi", "ban", "minh", "chung", "ta", "day", "kia", "roi",
+        # Vietnamese accented
+        "là", "và", "của", "các", "những", "một", "được", "với",
+        "này", "đó", "thế", "nào", "gì", "nhiêu", "có", "không",
+        "thì", "nếu", "ở", "về", "từ", "đến", "người", "rất",
+        "đã", "đang", "sẽ", "bị", "vào", "đâu", "tìm", "kiếm",
+        "tài", "liệu", "thông", "tin", "hỏi", "đáp", "thử", "biết",
+        "tôi", "bạn", "mình", "chúng", "đây", "rồi", "văn", "bản",
+        # English
+        "what", "is", "are", "was", "were", "the", "a", "an",
+        "in", "on", "at", "to", "for", "of", "with", "by", "from",
+        "and", "or", "not", "this", "that", "these", "those", "it",
+        "its", "they", "them", "their", "we", "us", "our", "you",
+        "your", "he", "him", "his", "she", "her", "can", "could",
+        "should", "would", "do", "does", "did", "have", "has", "had",
+        "how", "why", "where", "when", "which", "who", "whom", "whose",
+        "document", "text", "file", "information", "mentioned", "tell",
+        "show", "find", "search", "please", "about",
+    }
 
-        paged_chunks = self._split_into_paged_chunks(document_text, max_words=max_chunk_words)
-        if not paged_chunks:
-            return []
+    @staticmethod
+    def _fold_accents(text: str) -> str:
+        """Fold Vietnamese diacritics and map d-stroke to ASCII d for broken-font or unaccented matching."""
+        if not text:
+            return ""
+        decomposed = unicodedata.normalize("NFD", text)
+        stripped = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+        return stripped.replace("đ", "d").replace("Đ", "D")
 
-        # Extract search keywords from query (ignore filler and stop words)
-        stop_words = {
-            # Vietnamese unaccented
-            "la", "va", "cua", "cac", "nhung", "mot", "trong", "cho",
-            "duoc", "voi", "khi", "nay", "do", "the", "nao", "gi",
-            "sao", "bao", "nhieu", "co", "hay", "khong", "thi", "neu",
-            "o", "ve", "tu", "den", "nguoi", "rat", "dan", "dung", "vay",
-            "ai", "dau", "se", "bi", "ra", "vao", "theo", "tim", "kiem",
-            "tai", "lieu", "thong", "tin", "hoi", "dap", "thu", "biet",
-            "toi", "ban", "minh", "chung", "ta", "day", "kia", "roi",
-            # Vietnamese accented
-            "là", "và", "của", "các", "những", "một", "được", "với",
-            "này", "đó", "thế", "nào", "gì", "nhiêu", "có", "không",
-            "thì", "nếu", "ở", "về", "từ", "đến", "người", "rất",
-            "đã", "đang", "sẽ", "bị", "vào", "đâu", "tìm", "kiếm",
-            "tài", "liệu", "thông", "tin", "hỏi", "đáp", "thử", "biết",
-            "tôi", "bạn", "mình", "chúng", "đây", "rồi", "văn", "bản",
-            # English
-            "what", "is", "are", "was", "were", "the", "a", "an",
-            "in", "on", "at", "to", "for", "of", "with", "by", "from",
-            "and", "or", "not", "this", "that", "these", "those", "it",
-            "its", "they", "them", "their", "we", "us", "our", "you",
-            "your", "he", "him", "his", "she", "her", "can", "could",
-            "should", "would", "do", "does", "did", "have", "has", "had",
-            "how", "why", "where", "when", "which", "who", "whom", "whose",
-            "document", "text", "file", "information", "mentioned", "tell",
-            "show", "find", "search", "please", "about",
-        }
-        query_words = [
-            w.lower().strip("?,.!;:\"'()[]{}")
-            for w in query.split()
-            if len(w.strip("?,.!;:\"'()[]{}")) >= 2 and w.lower() not in stop_words
+    @staticmethod
+    def _split_rag_words(text: str) -> list[str]:
+        if not text:
+            return []
+        normalized = unicodedata.normalize("NFC", text.lower())
+        return re.findall(r"[^\W_]+", normalized, flags=re.UNICODE)
+
+    def _tokenize_rag(self, text: str) -> list[tuple[str, float, str]]:
+        """Emit weighted unigram, bigram, folded-accent, and stem tokens."""
+        words = self._split_rag_words(text)
+        tokens: list[tuple[str, float, str]] = []
+        for idx, word in enumerate(words):
+            if len(word) >= 2 and word not in self._RAG_STOP_WORDS:
+                tokens.append((word, 1.0, "u"))
+                folded = self._fold_accents(word)
+                tokens.append((f"~{folded}", 0.35, "fu"))
+                if len(word) >= 5:
+                    tokens.append((f"*{word[:5]}", 0.55, "st"))
+            if idx > 0:
+                bigram = f"{words[idx - 1]}_{word}"
+                tokens.append((bigram, 1.4, "b"))
+                folded_bg = self._fold_accents(bigram)
+                tokens.append((f"~{folded_bg}", 0.5, "fb"))
+        return tokens
+
+    def _build_deep_subqueries(self, query: str) -> list[str]:
+        """Expand complex queries into focused sub-queries for multi-evidence RRF retrieval."""
+        base = (query or "").strip()
+        if not base:
+            return []
+        subqueries: list[str] = [base]
+        clauses = [
+            part.strip()
+            for part in re.split(r"[,;?!]|\b(?:va|và|hoac|hoặc|and|or)\b", base, flags=re.IGNORECASE)
+            if part and len(self._split_rag_words(part)) >= 2
         ]
+        for clause in clauses:
+            if clause not in subqueries:
+                subqueries.append(clause)
+            if len(subqueries) >= 4:
+                break
 
-        scored_chunks = []
+        content_words = [
+            w for w in self._split_rag_words(base)
+            if len(w) >= 2 and w not in self._RAG_STOP_WORDS
+        ]
+        if len(content_words) >= 4 and len(subqueries) < 4:
+            mid = len(content_words) // 2
+            subqueries.append(" ".join(content_words[:mid]))
+            subqueries.append(" ".join(content_words[mid:]))
+        return subqueries[:4]
+
+    def _score_chunks_bm25(
+        self,
+        paged_chunks: list[dict[str, Any]],
+        query: str,
+    ) -> list[dict[str, Any]]:
+        """Score paged chunks using BM25 + Bigram + Folded-accent + IDF coverage guardrail."""
+        n_docs = len(paged_chunks)
+        if n_docs == 0:
+            return []
+
+        df: dict[str, int] = {}
+        doc_records: list[tuple[dict[str, Any], dict[str, float], float]] = []
+        total_len = 0.0
+
         for chunk_meta in paged_chunks:
-            chunk = chunk_meta["text"]
-            chunk_lower = chunk.lower()
-            score = 0
-            matched_terms = []
+            tf: dict[str, float] = {}
+            for tok, weight, _kind in self._tokenize_rag(chunk_meta["text"]):
+                tf[tok] = tf.get(tok, 0.0) + weight
+            doc_len = sum(tf.values())
+            total_len += doc_len
+            for tok in tf:
+                df[tok] = df.get(tok, 0) + 1
+            doc_records.append((chunk_meta, tf, doc_len))
 
-            for qw in query_words:
-                pattern = r"\b" + re.escape(qw) + r"\b"
-                matches = re.findall(pattern, chunk_lower)
-                count = len(matches)
+        avgdl = total_len / n_docs if total_len > 0 else 1.0
+        idf: dict[str, float] = {
+            tok: math.log(1.0 + (n_docs - freq + 0.5) / (freq + 0.5))
+            for tok, freq in df.items()
+        }
+        max_idf = math.log(1.0 + (n_docs + 0.5) / 0.5)
 
-                # Prefix/stem matching for words >= 5 chars (e.g. encrypt / encrypted / encryption)
-                if count == 0 and len(qw) >= 5:
-                    stem = qw[:5]
-                    stem_pattern = r"\b" + re.escape(stem) + r"\w*"
-                    stem_matches = re.findall(stem_pattern, chunk_lower)
-                    count = len(stem_matches)
+        q_tf: dict[str, float] = {}
+        cov_terms: dict[str, tuple[str, float]] = {}
+        for tok, weight, kind in self._tokenize_rag(query):
+            q_tf[tok] = q_tf.get(tok, 0.0) + weight
+            if kind == "u" and tok not in cov_terms:
+                cov_terms[tok] = (self._fold_accents(tok), idf.get(tok, max_idf))
 
-                if count > 0:
-                    score += count * 2
-                    matched_terms.append(qw)
+        cov_denom = sum(val for _folded, val in cov_terms.values())
+        k1 = 1.5
+        b = 0.75
 
-            # Bonus for diverse term match
-            unique_matches = set(matched_terms)
-            score += len(unique_matches) * 5
+        scored_chunks: list[dict[str, Any]] = []
+        for chunk_meta, tf, doc_len in doc_records:
+            bm25_score = 0.0
+            denom_len = k1 * (1.0 - b + b * (doc_len / avgdl)) if avgdl > 0 else k1
 
-            # Anti-hallucination guardrail: Require high term coverage for the query
-            if query_words:
-                match_ratio = len(unique_matches) / len(query_words)
-                if len(query_words) >= 4 and match_ratio < 0.45:
-                    score = 0
-                elif len(query_words) >= 2 and len(unique_matches) < 2:
-                    score = 0
-                elif len(unique_matches) == 0:
-                    score = 0
+            for tok, q_weight in q_tf.items():
+                freq = tf.get(tok, 0.0)
+                if freq <= 0.0:
+                    continue
+                tok_idf = idf.get(tok, 0.0)
+                bm25_score += q_weight * tok_idf * (freq * (k1 + 1.0)) / (freq + denom_len)
+
+            matched_terms: list[str] = []
+            cov_num = 0.0
+            for raw_term, (folded_term, term_idf) in cov_terms.items():
+                matched = raw_term in tf or f"~{folded_term}" in tf
+                if not matched and len(raw_term) >= 5 and f"*{raw_term[:5]}" in tf:
+                    matched = True
+                if matched:
+                    matched_terms.append(raw_term)
+                    cov_num += term_idf
+
+            # Anti-hallucination guardrail: require meaningful query coverage
+            if cov_terms:
+                match_ratio = len(matched_terms) / len(cov_terms)
+                cov_ratio = cov_num / cov_denom if cov_denom > 0 else 0.0
+                if len(cov_terms) >= 4 and max(match_ratio, cov_ratio) < 0.45:
+                    bm25_score = 0.0
+                elif len(cov_terms) >= 2 and len(matched_terms) < 2:
+                    bm25_score = 0.0
+                elif len(matched_terms) == 0:
+                    bm25_score = 0.0
 
             scored_chunks.append({
                 "chunk_index": chunk_meta["chunk_index"],
                 "page_number": chunk_meta["page_number"],
-                "text": chunk,
-                "score": score,
-                "matched_terms": list(unique_matches),
+                "text": chunk_meta["text"],
+                "score": round(bm25_score, 4),
+                "matched_terms": matched_terms,
             })
 
-        # Sort by relevance score descending
         scored_chunks.sort(key=lambda c: c["score"], reverse=True)
+        return scored_chunks
 
-        return scored_chunks[:top_k]
+    @staticmethod
+    def _rrf_fuse_chunks(runs: list[list[dict[str, Any]]], rrf_k: int = 60) -> list[dict[str, Any]]:
+        """Merge ranked chunk lists via Reciprocal Rank Fusion while preserving BM25 scores."""
+        fused: dict[tuple[Any, int], dict[str, Any]] = {}
+        for run in runs:
+            for rank, item in enumerate(run):
+                if item.get("score", 0.0) <= 0.0:
+                    continue
+                key = (item.get("page_number"), item["chunk_index"])
+                entry = fused.get(key)
+                if entry is None:
+                    entry = dict(item)
+                    entry["_rrf"] = 0.0
+                    fused[key] = entry
+                else:
+                    if item["score"] > entry["score"]:
+                        entry["score"] = item["score"]
+                    merged_terms = set(entry.get("matched_terms", [])) | set(item.get("matched_terms", []))
+                    entry["matched_terms"] = list(merged_terms)
+                entry["_rrf"] += 1.0 / (rrf_k + rank + 1)
+
+        out = list(fused.values())
+        out.sort(key=lambda c: (c.get("_rrf", 0.0), c.get("score", 0.0)), reverse=True)
+        return out
+
+    def _jaccard_similarity(self, text_a: str, text_b: str) -> float:
+        words_a = set(self._split_rag_words(text_a))
+        words_b = set(self._split_rag_words(text_b))
+        if not words_a or not words_b:
+            return 0.0
+        inter = len(words_a & words_b)
+        return inter / len(words_a | words_b)
+
+    def _mmr_select_chunks(
+        self,
+        candidates: list[dict[str, Any]],
+        top_k: int,
+        lambda_val: float = 0.72,
+    ) -> list[dict[str, Any]]:
+        """Select diverse high-relevance chunks using Maximal Marginal Relevance."""
+        pool = [dict(c) for c in candidates]
+        if len(pool) <= 1 or top_k <= 1:
+            return pool[:top_k]
+
+        max_rel = max((c.get("_rrf") or c.get("score") or 0.0) for c in pool) or 1.0
+        selected: list[dict[str, Any]] = []
+        while len(selected) < top_k and pool:
+            best_idx = 0
+            best_val = float("-inf")
+            for idx, cand in enumerate(pool):
+                rel = (cand.get("_rrf") or cand.get("score") or 0.0) / max_rel
+                max_sim = max(
+                    (self._jaccard_similarity(cand["text"], sel["text"]) for sel in selected),
+                    default=0.0,
+                )
+                mmr_score = lambda_val * rel - (1.0 - lambda_val) * max_sim
+                if mmr_score > best_val:
+                    best_val = mmr_score
+                    best_idx = idx
+            chosen = pool.pop(best_idx)
+            chosen.pop("_rrf", None)
+            selected.append(chosen)
+        return selected
+
+    def _extract_relevant_chunks(
+        self,
+        document_text: str,
+        query: str,
+        top_k: int | None = None,
+        max_chunk_words: int = 300,
+        rag_mode: str = "standard",
+    ) -> list[dict[str, Any]]:
+        """
+        Retrieve relevant document chunks using BM25 + Vietnamese Bigram + Folded-accent + Overlap.
+        - standard (Pro): single-pass BM25, top_k=3.
+        - deep (Ultra/Admin): multi-query + RRF fusion + MMR diversification, top_k=6.
+        """
+        if not document_text or not document_text.strip():
+            return []
+
+        mode = (rag_mode or "standard").strip().lower()
+        effective_top_k = top_k if top_k is not None else (6 if mode == "deep" else 3)
+        overlap = 60 if mode == "deep" else 40
+
+        paged_chunks = self._split_into_paged_chunks(
+            document_text,
+            max_words=max_chunk_words,
+            overlap_words=overlap,
+        )
+        if not paged_chunks:
+            return []
+
+        primary_scored = self._score_chunks_bm25(paged_chunks, query)
+        if mode != "deep":
+            return primary_scored[:effective_top_k]
+
+        subqueries = self._build_deep_subqueries(query)
+        runs = [primary_scored]
+        for subq in subqueries[1:]:
+            runs.append(self._score_chunks_bm25(paged_chunks, subq))
+
+        fused = self._rrf_fuse_chunks(runs, rrf_k=60)
+        if not fused:
+            return primary_scored[:effective_top_k]
+
+        diverse = self._mmr_select_chunks(fused, top_k=effective_top_k, lambda_val=0.72)
+        return diverse
 
     @staticmethod
     def _detect_language(text: str) -> str:
@@ -1259,10 +1447,12 @@ class AIService:
         document_text: str,
         conversation_history: list[dict[str, str]] | None = None,
         model: str | None = None,
+        rag_mode: str = "standard",
     ) -> dict[str, Any]:
         """
         Interactive Copilot QA over document context using RAG retrieval and anti-hallucination guardrails.
         """
+        normalized_rag_mode = "deep" if (rag_mode or "").strip().lower() == "deep" else "standard"
         start_time = time.time()
         model_name = model or settings.BAI_MODEL_CHAT or self.default_model
         lang = self._detect_language(query)
@@ -1340,7 +1530,7 @@ class AIService:
         relevant_chunks = self._extract_relevant_chunks(
             document_text=sanitized_doc,
             query=query,
-            top_k=3,
+            rag_mode=normalized_rag_mode,
         )
 
         # Build structured citation references for verifiable transparency
@@ -1465,6 +1655,7 @@ class AIService:
             "execution_time_ms": elapsed_ms,
             "injection_detected": injection_detected,
             "moderation_flagged": False,
+            "rag_mode": normalized_rag_mode,
         }
 
 
