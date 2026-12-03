@@ -226,9 +226,9 @@
 - None detected.
 
 ## Hyperedges (group relationships)
-- **Academic Document Copilot Assistant** — docs_ai_design_pdf_processing_and_ai_pipeline_ai_copilot_assistant, docs_workflows_business_workflows_workflow_copilot_qa, docs_software_requirement_specification_srs_specification_fr_ai_copilot [EXTRACTED 1.00]
-- **End-to-End PDF Translation & OCR Pipeline** — docs_ai_design_pdf_processing_and_ai_pipeline_hybrid_fast_path, docs_ai_design_pdf_processing_and_ai_pipeline_smart_layout_engine, docs_ai_design_pdf_processing_and_ai_pipeline_smart_chunking, docs_ai_design_pdf_processing_and_ai_pipeline_translation_orchestrator [EXTRACTED 1.00]
-- **VietQR Payment & Subscription Lifecycle** — docs_pricing_plans_pricing_plans_pro_tier_monthly, docs_pricing_plans_pricing_plans_quota_reset_rules, docs_workflows_business_workflows_workflow_subscription [EXTRACTED 1.00]
+- **Academic Document Copilot Assistant** - docs_ai_design_pdf_processing_and_ai_pipeline_ai_copilot_assistant, docs_workflows_business_workflows_workflow_copilot_qa, docs_software_requirement_specification_srs_specification_fr_ai_copilot [EXTRACTED 1.00]
+- **End-to-End PDF Translation & OCR Pipeline** - docs_ai_design_pdf_processing_and_ai_pipeline_hybrid_fast_path, docs_ai_design_pdf_processing_and_ai_pipeline_smart_layout_engine, docs_ai_design_pdf_processing_and_ai_pipeline_smart_chunking, docs_ai_design_pdf_processing_and_ai_pipeline_translation_orchestrator [EXTRACTED 1.00]
+- **VietQR Payment & Subscription Lifecycle** - docs_pricing_plans_pricing_plans_pro_tier_monthly, docs_pricing_plans_pricing_plans_quota_reset_rules, docs_workflows_business_workflows_workflow_subscription [EXTRACTED 1.00]
 
 ## Communities (238 total, 130 thin omitted)
 
@@ -667,7 +667,7 @@ Nodes (3): Free Tier Plan Limits, Pro VIP Annual Subscription Plan, Pro VIP Mont
 ## Knowledge Gaps
 - **22 isolated node(s):** `Epic Ai Assistant`, `Epic Auth Billing`, `Epic Ocr Processing`, `Epic Pdf Engine`, `Epic Qa Testing` (+17 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 2247 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **130 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **130 thin communities (<3 nodes) omitted from report** - run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
