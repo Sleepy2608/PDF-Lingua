@@ -798,3 +798,68 @@ class TestGeminiLiveFallback:
             assert "PDF-Lingua AI Assistant" in result["answer"]
 
 
+class TestTieredBM25BigramMMRRAG:
+    """Tests for BM25 + Vietnamese Bigram + Folded-accent + Chunk Overlap + RRF/MMR."""
+
+    def test_vietnamese_bigram_and_folded_accent_matching(self):
+        service = AIService(api_key="", gemini_api_key="")
+        doc = (
+            "--- Trang 1 ---\nMục tiêu là bảo tồn dữ liệu lịch sử.\n\n"
+            "--- Trang 2 ---\nHệ thống áp dụng cơ sở dữ liệu phân tán và mã hóa đầu cuối để bảo vệ tài liệu.\n\n"
+            "--- Trang 3 ---\nCơ chế lưu trữ tập trung hỗ trợ xuất tệp nhanh chóng."
+        )
+        # Unaccented Vietnamese query targeting compound bigram "co so du lieu" on page 2
+        chunks = service._extract_relevant_chunks(
+            document_text=doc,
+            query="co so du lieu phan tan",
+            rag_mode="standard",
+        )
+        assert len(chunks) >= 1
+        assert chunks[0]["page_number"] == 2
+        assert chunks[0]["score"] > 0
+
+    def test_chunk_overlap_preserves_boundary_context(self):
+        service = AIService(api_key="", gemini_api_key="")
+        para1 = " ".join(f"tu{i}" for i in range(1, 35)) + " dieu khoan bao mat AES-256."
+        para2 = "Quy trinh kiem tra dinh ky hang thang."
+        doc = f"{para1}\n\n{para2}"
+        paged = service._split_into_paged_chunks(doc, max_words=60, overlap_words=10)
+        assert len(paged) == 2
+        assert "AES-256." in paged[1]["text"]
+
+    def test_deep_rag_returns_up_to_six_diverse_chunks_vs_standard_three(self):
+        service = AIService(api_key="", gemini_api_key="")
+        pages = []
+        for idx in range(1, 9):
+            pages.append(
+                f"--- Trang {idx} ---\nChuong {idx} phan tich kien truc he thong AI va bao mat du lieu muc {idx}."
+            )
+        doc = "\n\n".join(pages)
+
+        std_chunks = service._extract_relevant_chunks(
+            document_text=doc,
+            query="kien truc he thong AI va bao mat du lieu",
+            rag_mode="standard",
+        )
+        deep_chunks = service._extract_relevant_chunks(
+            document_text=doc,
+            query="kien truc he thong AI va bao mat du lieu",
+            rag_mode="deep",
+        )
+
+        assert len(std_chunks) == 3
+        assert len(deep_chunks) == 6
+        assert len({c["page_number"] for c in deep_chunks}) == 6
+
+    def test_unrelated_query_blocked_by_coverage_guardrail(self):
+        service = AIService(api_key="", gemini_api_key="")
+        doc = "Trang 1: Hop dong lao dong thu viec 60 ngay va luong co ban."
+        chunks = service._extract_relevant_chunks(
+            document_text=doc,
+            query="gia vang the gioi hom nay bao nhieu",
+            rag_mode="deep",
+        )
+        assert all(c["score"] == 0 for c in chunks)
+
+
+
