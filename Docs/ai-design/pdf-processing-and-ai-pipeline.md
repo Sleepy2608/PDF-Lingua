@@ -125,11 +125,22 @@ flowchart TD
 
 ---
 
-## 6. Trợ Lý AI Copilot Hỏi Đáp Theo Ngữ Cảnh (Document-Grounded QA)
+## 6. Trợ Lý AI Copilot Hỏi Đáp Theo Ngữ Cảnh (BM25 Bigram RAG: Standard vs Deep)
 
-Tính năng **Hỏi đáp AI Copilot** hoạt động theo mô hình RAG rút gọn trực tiếp từ nội dung đã bóc tách:
-- **Ngữ cảnh hóa (Document In-Context)**: Trợ lý AI chỉ trả lời dựa trên chính xác thông tin có trong văn bản đã dịch hoặc trích xuất.
-- **Chống ảo giác (Anti-Hallucination Guardrail)**: Nếu câu hỏi nằm ngoài phạm vi tài liệu, trợ lý AI sẽ phản hồi rõ ràng: *"Thông tin này không được đề cập trong nội dung tài liệu hiện tại."*
+Tính năng **Hỏi đáp AI Copilot** (`/api/ai/chat`) áp dụng kiến trúc truy xuất **BM25 + Vietnamese Bigram Overlap + Folded-Accent** phân tầng theo gói dịch vụ (`rag_mode` trong `Code/backend/app/api/ai.py` và `Code/backend/app/services/ai_service.py`):
+
+- **Phân tách & trọng số token (`_tokenize_rag`)**: Kết hợp unigram (`1.0`), bigram tiếng Việt (`1.4`), token bỏ dấu tiếng Việt (`0.35` cho unigram, `0.5` cho bigram) và tiền tố từ (`0.55` cho từ >= 5 ký tự), giúp truy xuất chính xác cả khi người dùng gõ có dấu hoặc không dấu.
+- **Hai chế độ truy xuất theo phân hạng gói**:
+
+| Tiêu chí | Standard RAG (Gói Pro) | Deep RAG (Gói Ultra / Admin) |
+| :--- | :--- | :--- |
+| **Cửa sổ chunk (`_split_into_paged_chunks`)** | Tối đa `300` từ, `overlap = 40` từ | Tối đa `300` từ, `overlap = 60` từ |
+| **Chiến lược truy vấn** | BM25 một lượt (`_score_chunks_bm25`) | Mở rộng đa truy vấn (`_build_deep_subqueries`) |
+| **Tổng hợp & đa dạng hóa** | Sắp xếp trực tiếp theo điểm BM25 | **RRF Fusion** (`rrf_k = 60`) + **MMR** (`lambda = 0.72`) |
+| **Số đoạn ngữ cảnh (`top_k`)** | `3` đoạn liên quan nhất | `6` đoạn đa dạng theo trang/ý |
+
+- **Sơ đồ tương tác (Archify)**: [`Docs/ai-design/bm25-rag-tiers-workflow.html`](file:///c:/University%20Coding%20Project/PDF-Lingua/Docs/ai-design/bm25-rag-tiers-workflow.html)
+- **Ngữ cảnh hóa & Chống ảo giác (Anti-Hallucination Guardrail)**: Trợ lý AI chỉ trả lời bám sát các đoạn trích xuất được kèm số trang; nếu câu hỏi nằm ngoài tài liệu sẽ từ chối trung thực (*"Thông tin này không được đề cập trong nội dung tài liệu hiện tại."*).
 - **Hỗ trợ đa ngôn ngữ đối chiếu**: Người dùng có thể hỏi bằng tiếng Việt về một tài liệu gốc viết bằng tiếng Anh, tiếng Nhật hoặc tiếng Pháp.
 
 ---
