@@ -1,0 +1,1 @@
+PDF-Lingua là nền tảng web thông minh hỗ trợ trích xuất văn bản từ tài liệu PDF, nhận dạng ký tự quang học OCR cho tệp scan và dịch thuật đa ngôn ngữ chính xác. Hệ thống còn tích hợp trợ lý AI tóm tắt nội dung và hỏi đáp trực tiếp theo ngữ cảnh.
