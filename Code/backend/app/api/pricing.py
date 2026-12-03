@@ -179,7 +179,7 @@ async def simulate_transaction_payment(
     (intended for local/dev testing and interactive demo verification).
     Protected: Disabled in production environment unless caller has ADMIN privileges.
     """
-    is_dev = settings.APP_ENV.lower() == "development" or settings.DEBUG
+    is_dev = settings.APP_ENV.lower() == "development" and settings.DEBUG
     if not is_dev and current_user.role != UserRole.ADMIN:
         logger.warning(
             f"[Pricing Security] User {current_user.email} (role={current_user.role}) "
