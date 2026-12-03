@@ -16,6 +16,8 @@
     <img src="https://img.shields.io/badge/Tesseract_OCR-5C6BC0?style=for-the-badge&logo=tesseract&logoColor=white" alt="Tesseract OCR"/>
     <img src="https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge" alt="License: MIT"/>
   </p>
+  <br>
+  <img src="Code/frontend/assets/images/pdf-lingua-hero-banner-1200x675.png" alt="PDF-Lingua Hero Banner & Dual-Pane Workspace" width="880" />
 </div>
 
 ---
@@ -55,6 +57,12 @@
 - **Dịch thuật đa ngôn ngữ mượt mà**: Tự động nhận diện ngôn ngữ nguồn, chia nhỏ đoạn thông minh (Smart Chunking) chống gián đoạn mạng và dịch thuật mạch lạc sang Tiếng Việt cùng nhiều ngôn ngữ khác.
 - **Không gian làm việc kép (Dual-pane Workspace)**: So sánh trực quan văn bản gốc và bản dịch song song, hỗ trợ sao chép nhanh và xuất tải tệp TXT / PDF tức thì.
 
+<div align="center">
+  <img src="Code/frontend/assets/images/pdf-lingua-features-showcase.jpg" alt="Các tính năng chính của hệ thống PDF-Lingua" width="820" />
+  <br><br>
+  <img src="Code/frontend/assets/images/pdf-lingua-steps-workflow.png" alt="Quy trình 3 bước sử dụng PDF-Lingua" width="820" />
+</div>
+
 ### 3. Đối tượng sử dụng
 - **Học sinh, sinh viên, nghiên cứu sinh**: Đọc hiểu nhanh tài liệu học thuật quốc tế (IEEE, ScienceDirect, sách giáo trình...).
 - **Giảng viên, dịch giả, chuyên viên văn phòng**: Xử lý, bóc tách và dịch các bản hợp đồng, báo cáo tài chính hoặc tài liệu scan nhiều cột một cách chuẩn xác.
@@ -63,6 +71,13 @@
 - **Bảo mật & Cô lập dữ liệu**: Mật khẩu được mã hóa an toàn bằng `bcrypt` (12 rounds salt); tệp tạm thời xử lý trong phiên cô lập và tự động dọn sạch; không lưu trữ tài liệu nhạy cảm của người dùng.
 - **Độ tin cậy & Dự phòng (Fault Tolerance)**: Cơ chế phân đoạn dịch thuật thông minh, tự động xử lý ngoại lệ khi tệp PDF lỗi cấu trúc.
 - **Tiếp cận & Trực quan (Modern Responsive UI)**: Giao diện tối giản, trực quan, hỗ trợ thao tác kéo thả mượt mà và tương thích tốt trên mọi thiết bị.
+
+### 5. Gói dịch vụ & Phân quyền (Pricing Tiers)
+Hệ thống hỗ trợ 3 phân hạng tài khoản (**Free**, **Pro**, **Ultra**) với hạn mức dung lượng, số trang OCR, lượt hỏi AI Copilot và nâng cấp tự động qua VietQR Napas247:
+
+<div align="center">
+  <img src="Code/frontend/assets/images/pdf-lingua-pricing-tiers.jpg" alt="Bảng giá và quyền lợi 3 gói Free, Pro, Ultra" width="820" />
+</div>
 
 ---
 
@@ -99,7 +114,7 @@ Dự án được xây dựng và phát triển bởi nhóm sinh viên:
 | **Backend API** | Python 3.12+, FastAPI, Uvicorn, Pydantic v2 | Máy chủ RESTful API bất đồng bộ (async), xác thực dữ liệu chặt chẽ, điều phối luồng xử lý PDF. |
 | **Xử lý PDF** | `PyMuPDF`, `pypdf`, `pdfplumber`, `pypdfium2` | Bóc tách text số, phân tích tọa độ khối chữ, giữ thứ tự đọc đa cột (Natural Reading Order) và render trang ảnh. |
 | **Nhận dạng OCR** | Tesseract OCR engine, `pytesseract`, Pillow | Nhận dạng ký tự quang học từ tài liệu scan dạng hình ảnh (tiếng Việt `vie` và tiếng Anh `eng`). |
-| **Dịch thuật** | Google GTX, `deep-translator`, Azure Translator F0, Google Cloud v2, Gemini LLM Fallback | Tự động nhận diện ngôn ngữ nguồn, chia đoạn thông minh và fallback 4 tầng ổn định trên Cloud. |
+| **Dịch thuật** | Google GTX, `deep-translator`, MyMemory, Gemini LLM Fallback | Tự động nhận diện ngôn ngữ nguồn, chia đoạn thông minh và fallback 4 tầng (hỗ trợ xoay vòng nhiều key Gemini) ổn định trên Cloud. |
 | **Xuất kết quả** | `python-docx`, ReportLab, UTF-8 BOM encoding | Tạo tệp DOCX, PDF bản dịch hỗ trợ tiếng Việt có dấu, và tệp văn bản TXT chuẩn mã hóa. |
 | **Cơ sở dữ liệu** | SQLite (WAL) / SQLAlchemy ORM | Lưu trữ thông tin tài khoản người dùng, phân quyền, tài liệu, lịch sử và giao dịch thanh toán. |
 | **Bảo mật** | `bcrypt` (12 rounds salt), JWT, CORS Middleware | Mã hóa mật khẩu một chiều, xác thực phiên an toàn, kiểm soát phân quyền RBAC và chặn truy cập trái phép. |
@@ -111,36 +126,45 @@ Dự án được xây dựng và phát triển bởi nhóm sinh viên:
 
 ```text
 PDF-Lingua/
-├── .github/                  # Workflows CI/CD tự động hóa kiểm thử
-├── .jira/                    # Kế hoạch Sprint và phân công nhiệm vụ (Agile/Scrum)
-├── Docs/                     # Bộ tài liệu kỹ thuật (Kiến trúc, SRS, API, Cài đặt, Bảo mật)
+├── .github/                  # Workflows CI/CD tự động hóa kiểm thử (Frontend Node.js + Backend Pytest)
+├── .jira/                    # Kế hoạch 8 Sprint, Product Backlog và phân công nhiệm vụ (Agile/Scrum)
+├── Course-Reports/           # Báo cáo cuối kỳ, slide và kịch bản demo thuyết trình
+├── Docs/                     # Bộ tài liệu kỹ thuật đầy đủ (xem mục lục tại Docs/README.md)
+│   ├── ai-design/            # Thiết kế pipeline PDF/OCR, Map-Reduce, RAG & Workflow Archify
 │   ├── api-reference/        # Tài liệu API và ví dụ request/response
-│   ├── architecture-design/  # Thiết kế hệ thống & ADR
-│   ├── installation-guide/   # Hướng dẫn cài đặt Local, Cloud & Backup DB
-│   ├── security-and-threat-modeling/ # Phân tích bảo mật & chính sách lưu trữ dữ liệu
-│   └── user-guide/           # Hướng dẫn sử dụng cho người dùng cuối
+│   ├── architecture-design/  # Kiến trúc hệ thống, 6 ADR & ERD tương tác Archify
+│   ├── codebase-knowledge-graph/ # Đồ thị tri thức mã nguồn tương tác (Graphify)
+│   ├── demo-script/          # Kịch bản trình diễn hệ thống
+│   ├── installation-guide/   # Hướng dẫn cài đặt Local, Cloud (Vercel/Render) & Backup DB
+│   ├── pricing-plans/        # Đặc tả 3 gói cước Free / Pro / Ultra & thanh toán VietQR
+│   ├── security-and-threat-modeling/ # Phân tích bảo mật STRIDE & kiểm định secret
+│   ├── test-examples/        # 9 tệp mẫu kiểm thử thực tế (8 PDF, 1 TXT)
+│   ├── testing-documents/    # Ma trận 32 Test Cases & tài liệu kiểm thử
+│   ├── user-guide/           # Hướng dẫn sử dụng cho người dùng cuối
+│   └── workflows/            # Sơ đồ nghiệp vụ & Sequence VietQR/SePay
 ├── Code/
 │   ├── backend/              # Máy chủ Backend (Python / FastAPI)
 │   │   ├── alembic/          # Migration cơ sở dữ liệu
 │   │   ├── app/
 │   │   │   ├── api/          # Endpoints (auth, process, documents, history, ai, pricing, admin, storage)
 │   │   │   ├── core/         # Cấu hình lõi (Config, Database, Security bcrypt, RateLimiter, Logger)
-│   │   │   ├── models/       # Mô hình dữ liệu ORM (SQLAlchemy)
+│   │   │   ├── models/       # Mô hình dữ liệu ORM (SQLAlchemy: 9 bảng)
 │   │   │   ├── schemas/      # Lược đồ chuẩn hóa DTO (Pydantic)
-│   │   │   ├── services/     # Nghiệp vụ PDF, OCR, Dịch thuật, AI Copilot, Storage & Subscription
+│   │   │   ├── services/     # Nghiệp vụ PDF, OCR, Dịch thuật, AI Copilot RAG, Storage & Subscription
 │   │   │   └── main.py       # Điểm khởi chạy ứng dụng FastAPI & Health Check
-│   │   ├── scripts/          # Công cụ quét secret, sao lưu DB & kiểm tra vận hành
+│   │   ├── scripts/          # Công cụ quét secret (scan_secrets.py), sao lưu DB & vận hành
 │   │   ├── tests/            # Bộ kiểm thử tự động Backend (Unit, E2E, Security, Benchmark)
 │   │   ├── Dockerfile        # Đóng gói container kèm Tesseract OCR & Poppler
 │   │   └── requirements.txt  # Danh sách thư viện phụ thuộc Python
 │   └── frontend/             # Giao diện người dùng Web (HTML5, CSS3, Vanilla JS SPA)
-│       ├── assets/           # Tài nguyên tĩnh (Logo, icons, hình ảnh)
-│       ├── css/              # Bố cục giao diện, components, theme và Dual-pane Workspace
+│       ├── assets/           # Tài nguyên tĩnh (Logo, icons, banner, hình ảnh)
+│       ├── css/              # Bố cục giao diện, components, dark mode & Dual-pane Workspace
 │       ├── js/               # Xử lý Auth, Dropzone, API, AI Copilot, Pricing & Admin
 │       ├── tests/            # Bộ kiểm thử tự động Frontend (Node.js)
 │       ├── index.html        # Trang làm việc chính của ứng dụng
 │       └── welcome.html      # Trang giới thiệu & điều hướng ban đầu
 ├── pyproject.toml            # Cấu hình công cụ kiểm thử Pytest
+├── run.bat                   # Launcher 1 chạm trên Windows (tự chuyển port Frontend 5500/3000)
 └── README.md                 # Tài liệu tổng quan dự án
 ```
 
@@ -184,20 +208,20 @@ pip install -r requirements.txt
 cp .env.example .env
 # (Mở file .env và điền API key cho AI nếu muốn dùng LLM thật, xem mục 3.1 bên dưới)
 
-# 6. Khởi chạy máy chủ Backend (FastAPI):
-uvicorn app.main:app --reload --port 8000
+# 6. Khởi chạy máy chủ Backend (FastAPI, chỉ watch thư mục app để tránh restart khi upload PDF):
+uvicorn app.main:app --reload --reload-dir app --port 8000
 ```
 
-> Sau khi chạy thành công, máy chủ Backend sẽ hoạt động tại: `http://localhost:8000`<br>
-> Bạn có thể kiểm tra tài liệu API tự động (Swagger UI) tại: **`http://localhost:8000/docs`**
+> **Mẹo chạy nhanh một chạm trên Windows:** Mở [`run.bat`](run.bat) ở thư mục gốc và chọn `[1]` để tự động khởi chạy đồng thời Frontend (tự chuyển sang cổng `3000` nếu `5500` bị IDE chiếm) và Backend (`http://127.0.0.1:8000`).<br>
+> Khi chạy ở chế độ `development`, bạn có thể mở Swagger UI tại: **`http://localhost:8000/docs`** (tự động ẩn trên `production`).
 
 ### 3.1. Hướng dẫn cấu hình dịch vụ Trí tuệ nhân tạo (AI Services Setup)
 
-Hệ thống PDF-Lingua tích hợp 2 tính năng AI nâng cao (dành cho tài khoản Pro VIP):
+Hệ thống PDF-Lingua tích hợp 2 tính năng AI nâng cao (dành cho tài khoản **Pro** và **Ultra**):
 1. **Tóm tắt văn bản thông minh (AI Summary)**: Hỗ trợ 3 phong cách (ngắn gọn, gạch đầu dòng, phân tích chuyên sâu) và thuật toán Map-Reduce chia đoạn cho tài liệu dài.
-2. **Trợ lý hỏi đáp tài liệu (AI Copilot Document QA)**: Trả lời câu hỏi bám sát nội dung tài liệu kèm trích dẫn số trang/đoạn văn (Grounding Citations) và rào chắn chống ảo giác (Anti-hallucination).
+2. **Trợ lý hỏi đáp tài liệu (AI Copilot RAG)**: Sử dụng lõi truy xuất thuần Python kết hợp **BM25 + Bigram tiếng Việt + Folded-accent + Chunk Overlap**, phân tầng **Standard RAG** cho gói Pro (`15 câu/ngày`, `top_k=3`) và **Deep RAG** cho gói Ultra (`50 câu/ngày`, mở rộng truy vấn + RRF + MMR `top_k=6`), kèm trích dẫn số trang và rào chắn chống ảo giác (Anti-hallucination).
 
-Dự án sử dụng chuẩn kết nối tương thích **OpenAI `/v1/chat/completions`**, cho phép bạn linh hoạt sử dụng bất kỳ nhà cung cấp mô hình ngôn ngữ lớn (LLM) nào bằng cách cấu hình file `.env`:
+Dự án hỗ trợ kết nối **B.AI Gateway** (tương thích OpenAI `/v1/chat/completions`), **Google Gemini** (`GEMINI_API_KEY` - hỗ trợ nhiều key cách nhau bằng dấu `,` dùng chung cho cả AI Copilot fallback lẫn dịch thuật tầng 4), **OpenAI**, **OpenRouter** và **Ollama (Offline)** thông qua file `.env`:
 
 | Nhà cung cấp | Biến cấu hình trong `.env` | Hướng dẫn lấy API Key |
 | :--- | :--- | :--- |
@@ -211,16 +235,26 @@ Dự án sử dụng chuẩn kết nối tương thích **OpenAI `/v1/chat/compl
 
 ### 4. Khởi chạy Giao diện Frontend
 
-* **Cách 1 (Khuyên dùng)**: Mở thư mục dự án bằng **VS Code**, cài extension **Live Server**, chuột phải vào file [`Code/frontend/index.html`](Code/frontend/index.html) và chọn **Open with Live Server** (cổng mặc định `5500`).
-* **Cách 2**: Mở trực tiếp file `Code/frontend/index.html` bằng trình duyệt web bất kỳ.
+* **Cách 1 (Khuyên dùng - Windows):** Chạy [`run.bat`](run.bat) -> chọn `[1]` (mở Welcome Page) hoặc `[2]` (mở thẳng Workspace).
+* **Cách 2 (Python HTTP Server):** Từ thư mục gốc chạy `python -m http.server 5500 --directory Code/frontend` rồi mở `http://localhost:5500/welcome.html`.
+* **Cách 3 (VS Code):** Cài extension **Live Server**, chuột phải vào [`Code/frontend/welcome.html`](Code/frontend/welcome.html) hoặc [`Code/frontend/index.html`](Code/frontend/index.html) và chọn **Open with Live Server**.
 
-### 5. Chạy bộ kiểm thử tự động (Automated Tests)
+### 5. Chạy bộ kiểm thử tự động & Quét bảo mật (Automated Tests)
 
-Từ thư mục gốc dự án, đảm bảo môi trường ảo backend đã được kích hoạt:
+Từ thư mục gốc dự án (khi đã kích hoạt `venv` ở `Code/backend`):
 
 ```bash
-# Chạy toàn bộ automated test cases:
-pytest Code/backend/tests -v
+# 1. Chạy bộ kiểm thử Backend (Pytest):
+cd Code/backend
+python -m pytest tests -v
+
+# 2. Quét kiểm tra rò rỉ API key / secret trước khi commit:
+python scripts/scan_secrets.py
+
+# 3. Chạy kiểm thử Frontend (Node.js 20+, ví dụ test sidebar & dark mode):
+cd ../..
+node Code/frontend/tests/test_frontend_sidebar.js
+node Code/frontend/tests/test_frontend_dark_theme.js
 ```
 
 ---
