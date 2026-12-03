@@ -752,3 +752,58 @@ class TestAIChatSystemKnowledge:
         )
         assert res.status_code == 200
         assert res.json()["data"]["answer"] == ai_service.NO_INFO_RESPONSE
+
+
+class TestTieredRAGProVsUltra:
+    """Verify Pro uses standard RAG (top_k=3) and Ultra uses deep RAG (top_k=6)."""
+
+    def test_pro_uses_standard_and_ultra_uses_deep_rag(self, ai_chat_env):
+        session = ai_chat_env["session"]
+        from app.models.user import User, UserRole
+        from app.core.security import create_access_token, hash_password
+
+        ultra_user = User(
+            email="chat_ultra@example.com",
+            hashed_password=hash_password("UltraPass123!"),
+            full_name="Ultra User",
+            role=UserRole.ULTRA,
+            is_active=True,
+        )
+        session.add(ultra_user)
+        session.commit()
+        session.refresh(ultra_user)
+        ultra_token = create_access_token(subject=ultra_user.id)
+
+        doc = "\n\n".join(
+            f"--- Trang {i} ---\nTai lieu nghien cuu kien truc he thong AI va bao mat du lieu phan {i}."
+            for i in range(1, 9)
+        )
+        query = "kien truc he thong AI va bao mat du lieu"
+
+        with (
+            patch.object(ai_service, "_api_keys", []),
+            patch.object(ai_service, "_gemini_api_keys", []),
+        ):
+            pro_res = client.post(
+                "/api/ai/chat",
+                json={"query": query, "document_text": doc},
+                headers={"Authorization": f"Bearer {ai_chat_env['pro_token']}"},
+            )
+            ultra_res = client.post(
+                "/api/ai/chat",
+                json={"query": query, "document_text": doc},
+                headers={"Authorization": f"Bearer {ultra_token}"},
+            )
+
+        assert pro_res.status_code == 200
+        assert ultra_res.status_code == 200
+
+        pro_data = pro_res.json()["data"]
+        ultra_data = ultra_res.json()["data"]
+
+        assert pro_data["rag_mode"] == "standard"
+        assert len(pro_data["relevant_chunks"]) == 3
+
+        assert ultra_data["rag_mode"] == "deep"
+        assert len(ultra_data["relevant_chunks"]) == 6
+
