@@ -19,6 +19,8 @@
 - **[Nop_bao_cao_cuoi_ky/Nhóm 19 - Báo cáo cuối kỳ - Đồ án CNPM.zip](./Nop_bao_cao_cuoi_ky/Nh%C3%B3m%2019%20-%20B%C3%A1o%20c%C3%A1o%20cu%E1%BB%91i%20k%E1%BB%B3%20-%20%C4%90%E1%BB%93%20%C3%A1n%20CNPM.zip)** - Tệp nén gói nộp cuối kỳ
 
 ### 2. Toàn văn báo cáo & Kịch bản thuyết trình
+- **[Bao_cao_cuoi_ky_PDF_Lingua_Nhom_19.tex](./Bao_cao_cuoi_ky_PDF_Lingua_Nhom_19.tex)** - Mã nguồn LaTeX báo cáo cuối kỳ (XeLaTeX / Tectonic)
+- **[Bao_cao_cuoi_ky_PDF_Lingua_Nhom_19.pdf](./Bao_cao_cuoi_ky_PDF_Lingua_Nhom_19.pdf)** - Toàn văn báo cáo cuối kỳ biên dịch từ LaTeX (định dạng PDF)
 - **[Bao_cao_cuoi_ky_Do_an_thuc_te_CNPM_Nhom_19.pdf](./Bao_cao_cuoi_ky_Do_an_thuc_te_CNPM_Nhom_19.pdf)** - Toàn văn báo cáo cuối kỳ (định dạng PDF)
 - **[Bao_cao_cuoi_ky_Do_an_thuc_te_CNPM_Nhom_19.docx](./Bao_cao_cuoi_ky_Do_an_thuc_te_CNPM_Nhom_19.docx)** - Toàn văn báo cáo cuối kỳ (định dạng Word)
 - **[Báo cáo cuối kỳ - Đồ án thực tế CNPM - Nhóm 19.docx](./B%C3%A1o%20c%C3%A1o%20cu%E1%BB%91i%20k%E1%BB%B3%20-%20%C4%90%E1%BB%93%20%C3%A1n%20th%E1%BB%B1c%20t%E1%BA%BF%20CNPM%20-%20Nh%C3%B3m%2019.docx)** - Bản thảo Word báo cáo cuối kỳ đầy đủ
