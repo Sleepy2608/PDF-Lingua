@@ -1,0 +1,819 @@
+\documentclass[12pt,a4paper]{report}
+
+% --- Packages (Overleaf pdfLaTeX & XeLaTeX/Tectonic compatible) ---
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T5]{fontenc}
+  \usepackage{tgtermes}
+  \usepackage{tgheros}
+  \usepackage[scaled=0.88]{tgcursor}
+\else
+  \usepackage{fontspec}
+  \IfFontExistsTF{Times New Roman}{
+    \setmainfont{Times New Roman}
+    \setsansfont{Arial}
+    \setmonofont{Consolas}[Scale=0.88]
+  }{
+    \IfFontExistsTF{Liberation Serif}{
+      \setmainfont{Liberation Serif}
+      \setsansfont{Liberation Sans}
+      \setmonofont{Liberation Mono}[Scale=0.88]
+    }{}
+  }
+\fi
+
+\usepackage[top=2.5cm, bottom=2.5cm, left=3.0cm, right=2.0cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{indentfirst}
+\setlength{\parindent}{1.0cm}
+\setlength{\parskip}{5pt}
+\emergencystretch=1.5em
+
+\usepackage[table]{xcolor}
+\definecolor{navy}{RGB}{24, 54, 92}
+\definecolor{accent}{RGB}{185, 28, 28}
+\definecolor{slate}{RGB}{51, 65, 85}
+\definecolor{softbg}{RGB}{241, 245, 249}
+\definecolor{bordergray}{RGB}{203, 213, 225}
+\definecolor{codebg}{RGB}{248, 250, 252}
+
+\usepackage{graphicx}
+\graphicspath{{images/}{./}}
+\usepackage{float}
+\usepackage{caption}
+\captionsetup{font={small,bf}, labelfont={color=navy}, textfont={normalfont,it}, justification=centering}
+
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{multirow}
+\renewcommand{\arraystretch}{1.28}
+
+\usepackage{enumitem}
+\setlist[itemize]{leftmargin=1.2cm, itemsep=2pt, topsep=3pt}
+\setlist[enumerate]{leftmargin=1.2cm, itemsep=2pt, topsep=3pt}
+
+\usepackage{tikz}
+\usetikzlibrary{calc}
+
+\usepackage[most]{tcolorbox}
+\tcbset{
+  callout/.style={
+    colback=softbg,
+    colframe=navy,
+    boxrule=0.8pt,
+    leftrule=3.5pt,
+    arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    fonttitle=\bfseries\color{navy}
+  }
+}
+
+\usepackage{listings}
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{bordergray},
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  xleftmargin=6pt,
+  xrightmargin=6pt,
+  aboveskip=8pt,
+  belowskip=8pt
+}
+
+\usepackage{titlesec}
+\titleformat{\chapter}[display]
+  {\normalfont\Large\bfseries\color{navy}}
+  {\MakeUppercase{\chaptername}\ \thechapter}
+  {4pt}
+  {\LARGE\bfseries\color{navy}}
+  [\vspace{4pt}\titlerule]
+\titlespacing*{\chapter}{0pt}{-10pt}{18pt}
+
+\titleformat{\section}
+  {\normalfont\large\bfseries\color{navy}}
+  {\thesection}{0.8em}{}
+\titlespacing*{\section}{0pt}{12pt}{6pt}
+
+\titleformat{\subsection}
+  {\normalfont\normalsize\bfseries\color{slate}}
+  {\thesubsection}{0.8em}{}
+\titlespacing*{\subsection}{0pt}{8pt}{4pt}
+
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{slate}Báo cáo Đồ án thực tế CNPM - Nhóm 19}
+\fancyhead[R]{\small\color{navy}\textbf{PDF-Lingua}}
+\fancyfoot[L]{\small\color{slate}Trường ĐH Giao thông Vận tải TP.HCM}
+\fancyfoot[R]{\small\color{slate}Trang \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \fancyfoot[R]{\small\color{slate}Trang \thepage}
+  \renewcommand{\headrulewidth}{0pt}
+  \renewcommand{\footrulewidth}{0.4pt}
+}
+
+% Vietnamese headings
+\renewcommand{\chaptername}{Chương}
+\renewcommand{\contentsname}{MỤC LỤC}
+\renewcommand{\listfigurename}{DANH MỤC HÌNH ẢNH}
+\renewcommand{\listtablename}{DANH MỤC BẢNG BIỂU}
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
+\renewcommand{\bibname}{TÀI LIỆU THAM KHẢO}
+
+\usepackage[
+  unicode=true,
+  colorlinks=true,
+  linkcolor=navy,
+  citecolor=navy,
+  urlcolor=accent,
+  pdftitle={Bao cao Do an thuc te CNPM - PDF-Lingua - Nhom 19},
+  pdfauthor={Nguyen Le Huy Tam, Huynh Dinh Chan}
+]{hyperref}
+
+\begin{document}
+
+% ==============================================================================
+% TRANG BÌA (COVER PAGE)
+% ==============================================================================
+\begin{titlepage}
+\begin{tikzpicture}[remember picture, overlay]
+  \draw[line width=2pt, color=navy]
+    ($(current page.north west)+(1.5cm,-1.5cm)$)
+    rectangle
+    ($(current page.south east)+(-1.5cm,1.5cm)$);
+  \draw[line width=0.6pt, color=navy]
+    ($(current page.north west)+(1.68cm,-1.68cm)$)
+    rectangle
+    ($(current page.south east)+(-1.68cm,1.68cm)$);
+\end{tikzpicture}
+
+\centering
+\vspace*{0.4cm}
+{\fontsize{13}{16}\selectfont\textbf{TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI TP. HỒ CHÍ MINH}}\\[4pt]
+{\fontsize{12}{15}\selectfont\textbf{VIỆN ĐÀO TẠO CHẤT LƯỢNG CAO}}\\[8pt]
+\rule{6cm}{0.8pt}
+
+\vspace{1.2cm}
+\includegraphics[width=2.6cm]{logo-app-transparent.png}\\[0.8cm]
+
+{\fontsize{18}{24}\selectfont\bfseries\color{navy} BÁO CÁO ĐỒ ÁN THỰC TẾ\\[4pt] CÔNG NGHỆ PHẦN MỀM}
+
+\vspace{1.0cm}
+\begin{tcolorbox}[
+  colback=softbg,
+  colframe=navy,
+  boxrule=1pt,
+  arc=4pt,
+  left=14pt, right=14pt, top=12pt, bottom=12pt,
+  width=0.92\textwidth
+]
+\centering
+{\fontsize{12}{17}\selectfont\bfseries\color{navy} ĐỀ TÀI:}\\[6pt]
+{\fontsize{13}{19}\selectfont\bfseries\color{accent}
+PDF LINGUA - WEB DÙNG ĐỂ TRÍCH XUẤT VĂN BẢN TỪ TÀI LIỆU PDF, DỊCH THUẬT ĐA NGÔN NGỮ VÀ TÍCH HỢP AI GIÚP HỖ TRỢ NGƯỜI DÙNG, TÓM TẮT VĂN BẢN}
+\end{tcolorbox}
+
+\vspace{1.5cm}
+\begin{flushleft}
+\hspace{1.0cm}
+\begin{tabular}{@{}p{5.5cm}p{8.2cm}@{}}
+\textbf{Giảng viên hướng dẫn:} & \textbf{TS. Lê Văn Quốc Anh} \\[10pt]
+\textbf{Nhóm thực hiện:} & \textbf{Nhóm 19} \\[6pt]
+\textbf{Sinh viên thực hiện:} & 1. Nguyễn Lê Huy Tâm - MSSV: 056206011188 (Nhóm trưởng) \\
+                             & 2. Huỳnh Đình Chấn - MSSV: 077206002307 (Thành viên) \\
+\end{tabular}
+\end{flushleft}
+
+\vfill
+{\fontsize{12}{15}\selectfont\textbf{TP. Hồ Chí Minh, tháng 12 năm 2026}}
+\vspace*{0.5cm}
+\end{titlepage}
+
+% ==============================================================================
+% PHẦN MỞ ĐẦU (FRONT MATTER)
+% ==============================================================================
+\pagenumbering{roman}
+\pagestyle{plain}
+
+% --- Lời cảm ơn ---
+\chapter*{LỜI CẢM ƠN}
+\addcontentsline{toc}{chapter}{LỜI CẢM ƠN}
+
+Trước tiên, nhóm chúng em xin gửi lời cảm ơn chân thành và sâu sắc nhất đến \textbf{TS. Lê Văn Quốc Anh}, giảng viên hướng dẫn môn Đồ án thực tế Công nghệ phần mềm, người đã tận tình chỉ bảo, định hướng kiến thức chuyên môn, góp ý giải pháp kiến trúc và tạo mọi điều kiện thuận lợi để nhóm hoàn thành đồ án này.
+
+Nhóm cũng xin trân trọng cảm ơn quý thầy cô giảng viên tại \textbf{Trường Đại học Giao thông Vận tải TP. Hồ Chí Minh - Viện Đào tạo Chất lượng cao} đã trang bị cho chúng em nền tảng kiến thức vững chắc về kỹ thuật phần mềm, cơ sở dữ liệu, mạng máy tính và trí tuệ nhân tạo trong suốt quá trình học tập.
+
+Mặc dù nhóm đã nỗ lực nghiên cứu, xây dựng và kiểm thử hệ thống một cách nghiêm túc, báo cáo không tránh khỏi những thiếu sót nhất định. Nhóm rất mong nhận được những ý kiến đóng góp quý báu từ thầy cô để hệ thống \textbf{PDF-Lingua} ngày càng hoàn thiện hơn.
+
+\vspace{1.0cm}
+\begin{flushright}
+\textit{TP. Hồ Chí Minh, tháng 12 năm 2026}\\
+\textbf{Nhóm thực hiện (Nhóm 19)}
+\end{flushright}
+
+\newpage
+
+% --- Trang cam kết ---
+\chapter*{TRANG CAM KẾT}
+\addcontentsline{toc}{chapter}{TRANG CAM KẾT}
+
+Nhóm sinh viên thực hiện gồm \textbf{Nguyễn Lê Huy Tâm} (MSSV: 056206011188) và \textbf{Huỳnh Đình Chấn} (MSSV: 077206002307) xin cam đoan rằng:
+
+\begin{enumerate}
+  \item Toàn bộ nội dung báo cáo và mã nguồn của dự án \textbf{PDF-Lingua} được trình bày trong đồ án này là kết quả nghiên cứu, thiết kế và lập trình thực tế của nhóm dưới sự hướng dẫn của \textbf{TS. Lê Văn Quốc Anh}.
+  \item Các số liệu đo lường hiệu năng, kết quả kiểm thử tự động, sơ đồ kiến trúc và hình ảnh giao diện trong báo cáo đều được ghi nhận trung thực từ hệ thống thực tế.
+  \item Các thư viện mã nguồn mở và API bên thứ ba được sử dụng trong đồ án đều được trích dẫn rõ ràng trong phần Tài liệu tham khảo và tuân thủ giấy phép sử dụng tương ứng.
+\end{enumerate}
+
+\vspace{1.2cm}
+\begin{flushright}
+\textit{TP. Hồ Chí Minh, tháng 12 năm 2026}\\
+\textbf{Đại diện nhóm sinh viên}\\[1.0cm]
+\textbf{Nguyễn Lê Huy Tâm}
+\end{flushright}
+
+\newpage
+
+% --- Nhận xét của giảng viên hướng dẫn ---
+\chapter*{NHẬN XÉT CỦA GIẢNG VIÊN HƯỚNG DẪN}
+\addcontentsline{toc}{chapter}{NHẬN XÉT CỦA GIẢNG VIÊN HƯỚNG DẪN}
+
+\begin{tcolorbox}[
+  colback=white,
+  colframe=navy,
+  boxrule=0.7pt,
+  arc=2pt,
+  height=14.5cm,
+  left=12pt, right=12pt, top=12pt, bottom=12pt
+]
+\textbf{Họ và tên giảng viên:} TS. Lê Văn Quốc Anh\\[12pt]
+\textbf{Nội dung nhận xét:}\\[14pt]
+\dotfill\\[14pt]
+\dotfill\\[14pt]
+\dotfill\\[14pt]
+\dotfill\\[14pt]
+\dotfill\\[14pt]
+\dotfill\\[14pt]
+\dotfill\\[14pt]
+\dotfill\\[14pt]
+\dotfill\\[14pt]
+\dotfill\\[14pt]
+\dotfill\\[24pt]
+\textbf{Điểm đánh giá:} \underline{\hspace{3cm}} / 10
+\end{tcolorbox}
+
+\vspace{0.8cm}
+\begin{flushright}
+\textit{TP. Hồ Chí Minh, ngày \dots\dots\ tháng \dots\dots\ năm 2026}\\
+\textbf{Giảng viên hướng dẫn}
+\end{flushright}
+
+\newpage
+
+% --- Danh mục thuật ngữ viết tắt ---
+\chapter*{DANH MỤC THUẬT NGỮ VIẾT TẮT}
+\addcontentsline{toc}{chapter}{DANH MỤC THUẬT NGỮ VIẾT TẮT}
+
+\begin{longtable}{@{}p{2.4cm}p{4.8cm}p{7.8cm}@{}}
+\toprule
+\rowcolor{softbg}
+\textbf{Thuật ngữ} & \textbf{Tiếng Anh} & \textbf{Giải nghĩa} \\
+\midrule
+\endfirsthead
+\toprule
+\rowcolor{softbg}
+\textbf{Thuật ngữ} & \textbf{Tiếng Anh} & \textbf{Giải nghĩa} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+API & Application Programming Interface & Giao diện lập trình ứng dụng \\
+OCR & Optical Character Recognition & Nhận dạng ký tự quang học (Tesseract OCR) \\
+LLM & Large Language Model & Mô hình ngôn ngữ lớn (Groq Llama-3, Qwen, Gemini) \\
+RAG & Retrieval-Augmented Generation & Tạo sinh tăng cường truy xuất dựa trên ngữ cảnh tài liệu \\
+JWT & JSON Web Token & Chuẩn mã thông báo xác thực người dùng không trạng thái \\
+ORM & Object-Relational Mapping & Ánh xạ đối tượng - quan hệ (SQLAlchemy) \\
+SPA & Single-Page Application & Ứng dụng web một trang điều hướng bằng JavaScript \\
+SSE & Server-Sent Events & Giao thức đẩy dữ liệu thời gian thực một chiều qua HTTP \\
+RBAC & Role-Based Access Control & Kiểm soát truy cập dựa trên vai trò (User, Pro, Ultra, Admin) \\
+CI/CD & Continuous Integration / Delivery & Tích hợp liên tục và triển khai liên tục (GitHub Actions) \\
+CER & Character Error Rate & Tỷ lệ lỗi ký tự khi đánh giá độ chính xác OCR \\
+WER & Word Error Rate & Tỷ lệ lỗi từ khi đánh giá độ chính xác OCR \\
+PII & Personally Identifiable Information & Thông tin định danh cá nhân \\
+WAL & Write-Ahead Logging & Cơ chế ghi nhật ký trước của SQLite tăng đồng thời \\
+NFR & Non-Functional Requirement & Yêu cầu phi chức năng \\
+PoC & Proof of Concept & Bản dựng kiểm chứng tính khả thi kỹ thuật \\
+\end{longtable}
+
+\newpage
+
+% --- Mục lục, Danh mục hình ảnh, Danh mục bảng biểu ---
+\tableofcontents
+\newpage
+\listoffigures
+\addcontentsline{toc}{chapter}{DANH MỤC HÌNH ẢNH}
+\newpage
+\listoftables
+\addcontentsline{toc}{chapter}{DANH MỤC BẢNG BIỂU}
+\newpage
+
+% ==============================================================================
+% NỘI DUNG CHÍNH (MAIN MATTER)
+% ==============================================================================
+\pagenumbering{arabic}
+\pagestyle{fancy}
+
+% ------------------------------------------------------------------------------
+% CHƯƠNG 1
+% ------------------------------------------------------------------------------
+\chapter{Giới thiệu đề tài}
+
+\section{Đặt vấn đề}
+Trong bối cảnh toàn cầu hóa học thuật và công nghiệp công nghệ thông tin, sinh viên, giảng viên và kỹ sư phần mềm thường xuyên phải đọc hiểu lượng lớn tài liệu chuyên ngành viết bằng tiếng Anh hoặc các ngôn ngữ khác dưới định dạng PDF (bài báo khoa học IEEE/ACM, sách giáo trình, tài liệu kỹ thuật API, hồ sơ sáng chế, giáo trình scan). Tuy nhiên, các công cụ dịch thuật đại trà hiện nay gặp phải 4 rào cản kỹ thuật nghiêm trọng:
+
+\begin{enumerate}
+  \item \textbf{Phá vỡ cấu trúc bố cục đa cột:} Khi sao chép hoặc dịch trực tiếp file PDF 2 cột, thứ tự đọc bị trộn lẫn theo dòng ngang từ cột trái sang cột phải, làm câu văn mất nghĩa hoàn toàn.
+  \item \textbf{Biến dạng ký hiệu kỹ thuật và công thức:} Các đoạn mã nguồn, biến môi trường, URL, email hoặc ký hiệu toán học bị dịch máy làm sai lệch ngữ nghĩa kỹ thuật.
+  \item \textbf{Hạn chế với PDF dạng ảnh scan:} Nhiều tài liệu lưu trữ cũ ở dạng ảnh quét (scanned PDF), bị xoay 90/180/270 độ hoặc nghiêng góc, khiến các công cụ đọc PDF thông thường không thể trích xuất văn bản.
+  \item \textbf{Thiếu khả năng tóm tắt và hỏi đáp chuyên sâu trên chính tài liệu:} Người dùng phải chuyển qua lại giữa nhiều công cụ (trích xuất, dịch, AI chatbot), gây đứt gãy mạch đọc hiểu và dễ gặp hiện tượng AI "ảo giác" (hallucination) do thiếu ngữ cảnh tài liệu gốc.
+\end{enumerate}
+
+Xuất phát từ thực tế đó, nhóm 19 đã nghiên cứu và xây dựng hệ thống \textbf{PDF-Lingua}: một nền tảng web tích hợp toàn diện quy trình \textit{Trích xuất thông minh (Smart Layout + OCR/Deskew) - Dịch thuật song ngữ bảo toàn token - Tóm tắt Map-Reduce - Hỏi đáp AI Copilot (RAG + Guardrail)} cùng cơ chế quản lý tài liệu và gói dịch vụ hoàn chỉnh.
+
+\section{Mục tiêu đề tài}
+\begin{itemize}
+  \item Xây dựng hệ thống xử lý và trích xuất văn bản PDF hỗ trợ cả tài liệu PDF số hóa (digital PDF) và tài liệu PDF scan (Tesseract OCR đa ngôn ngữ \texttt{vie+eng}, tự động nhận diện hướng xoay OSD và cân bằng góc nghiêng Deskew trong khoảng $[-15^\circ, +15^\circ]$).
+  \item Phát triển thuật toán phân tích bố cục \textbf{Smart Layout} tự động phát hiện khoảng hở lề (gutter gap) để tách tài liệu đa cột theo đúng thứ tự đọc tự nhiên của con người.
+  \item Tích hợp dịch thuật đa ngôn ngữ có bảo vệ ngữ cảnh kỹ thuật (URL, email, code snippet, biến cấu hình) với chế độ đối chiếu song ngữ trực quan theo từng đoạn văn (Dual-Pane) và xuất file Word (\texttt{.docx}), \texttt{.txt}, PDF song ngữ, \texttt{.zip}.
+  \item Xây dựng trợ lý \textbf{AI Copilot (RAG)} cho phép hỏi đáp trực tiếp trên nội dung tài liệu, kết hợp cơ chế \textit{Guardrail} buộc AI từ chối suy diễn khi tài liệu không đề cập, và chức năng \textbf{AI Summary} theo thuật toán phân tán \textit{Map-Reduce}.
+  \item Đảm bảo kiến trúc bảo mật nhiều lớp: xác thực JWT, phân quyền RBAC, cô lập thư mục theo từng User ID, chống Path Traversal, giới hạn hạn mức (quota) theo gói Free/Pro/Ultra và quản trị thanh toán VietQR.
+\end{itemize}
+
+\section{Phạm vi và đối tượng sử dụng}
+\begin{itemize}
+  \item \textbf{Đối tượng sử dụng:} Sinh viên đại học, nghiên cứu sinh, giảng viên, kỹ sư phần mềm, nhân viên văn phòng cần đọc hiểu nhanh tài liệu học thuật hoặc kỹ thuật đa ngôn ngữ.
+  \item \textbf{Phạm vi chức năng:} Ứng dụng web SPA (Frontend) kết hợp REST API + SSE Streaming (Backend FastAPI), hỗ trợ xử lý đơn lẻ và hàng loạt (Batch Queue), lưu trữ tài liệu cá nhân, quản trị viên (Admin Dashboard) và tích hợp cơ chế thanh toán nâng cấp gói Pro/Ultra qua VietQR.
+\end{itemize}
+
+\section{Cấu trúc báo cáo}
+Báo cáo được tổ chức thành 6 chương chính cùng danh mục tài liệu tham khảo và 5 phụ lục kỹ thuật:
+\begin{itemize}
+  \item \textbf{Chương 1:} Giới thiệu đề tài, đặt vấn đề, mục tiêu và phạm vi thực hiện.
+  \item \textbf{Chương 2:} Khảo sát hiện trạng, phân tích yêu cầu chức năng, phi chức năng và mô hình Use Case.
+  \item \textbf{Chương 3:} Kiến trúc hệ thống, thiết kế cơ sở dữ liệu và các thuật toán cốt lõi.
+  \item \textbf{Chương 4:} Quy trình triển khai Agile/Scrum, cấu trúc mã nguồn Backend/Frontend và minh họa giao diện.
+  \item \textbf{Chương 5:} Chiến lược kiểm thử tự động, kết quả đo lường hiệu năng và đánh giá hệ thống.
+  \item \textbf{Chương 6:} Kết luận và hướng phát triển tiếp theo.
+\end{itemize}
+
+% ------------------------------------------------------------------------------
+% CHƯƠNG 2
+% ------------------------------------------------------------------------------
+\chapter{Khảo sát và Phân tích yêu cầu}
+
+\section{Khảo sát và so sánh các hệ thống hiện có}
+Trước khi thiết kế PDF-Lingua, nhóm đã khảo sát 3 nhóm công cụ phổ biến trên thị trường hiện nay để xác định khoảng trống tính năng (feature gap). Kết quả so sánh được tổng hợp trong Bảng~\ref{tab:compare_systems}.
+
+\begin{table}[H]
+\centering
+\caption{So sánh PDF-Lingua với các hệ thống xử lý và dịch PDF phổ biến}
+\label{tab:compare_systems}
+\small
+\begin{tabularx}{\textwidth}{@{}lXXXX@{}}
+\toprule
+\rowcolor{softbg}
+\textbf{Tiêu chí} & \textbf{Google Translate} & \textbf{DeepL Document} & \textbf{ChatPDF / AskYourPDF} & \textbf{PDF-Lingua (Nhóm 19)} \\
+\midrule
+Xử lý PDF 2 cột (Smart Layout) & Kém (dễ dính cột) & Khá tốt & Chỉ trích text thô & \textbf{Tối ưu gutter gap} \\
+\addlinespace[3pt]
+OCR PDF scan + Deskew & Hạn chế & Có (trả phí cao) & Hạn chế & \textbf{Tesseract OSD + Deskew} \\
+\addlinespace[3pt]
+Đối chiếu song ngữ Dual-Pane & Không & Không & Không & \textbf{Có (theo đoạn văn)} \\
+\addlinespace[3pt]
+AI Summary (Map-Reduce) & Không & Không & Tóm tắt ngắn & \textbf{Map-Reduce 3 phong cách} \\
+\addlinespace[3pt]
+AI Copilot RAG + Guardrail & Không & Không & Có (dễ ảo giác) & \textbf{BM25/MMR + Guardrail} \\
+\addlinespace[3pt]
+Cô lập dữ liệu \& RBAC Việt Nam & Không & Có (giá cao) & Có (giá USD) & \textbf{VietQR, Free/Pro/Ultra} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Yêu cầu chức năng (Functional Requirements)}
+Hệ thống được đặc tả theo 8 nhóm yêu cầu chức năng cốt lõi từ \texttt{FR-01} đến \texttt{FR-08} trong Bảng~\ref{tab:fr_list}.
+
+\begin{longtable}{@{}p{1.6cm}p{3.6cm}p{9.8cm}@{}}
+\caption{Đặc tả yêu cầu chức năng hệ thống PDF-Lingua}
+\label{tab:fr_list} \\
+\toprule
+\rowcolor{softbg}
+\textbf{Mã FR} & \textbf{Tên chức năng} & \textbf{Mô tả chi tiết} \\
+\midrule
+\endfirsthead
+\toprule
+\rowcolor{softbg}
+\textbf{Mã FR} & \textbf{Tên chức năng} & \textbf{Mô tả chi tiết} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+FR-01 & Xác thực \& Tài khoản & Đăng ký, đăng nhập qua Email/Mật khẩu (bcrypt + JWT) hoặc Google OAuth 2.0; cập nhật hồ sơ, đổi mật khẩu, quên mật khẩu qua OTP. \\
+FR-02 & Tải lên \& Phân loại PDF & Kéo thả tệp PDF, tự động phân loại PDF số hóa hay PDF scan; kiểm tra chữ ký file (magic bytes \texttt{\%PDF}), giới hạn dung lượng theo gói. \\
+FR-03 & Trích xuất \& OCR & Trích xuất văn bản giữ bố cục đa cột (Smart Layout); kích hoạt Tesseract OCR (\texttt{vie+eng}) kèm xoay hướng OSD và cân bằng Deskew khi là file scan. \\
+FR-04 & Dịch thuật song ngữ & Dịch đa ngôn ngữ (Anh, Việt, Nhật, Hàn, Trung, Pháp, Đức, Tây Ban Nha...) với bảo vệ token kỹ thuật, dịch từng trang hoặc toàn bộ, hỗ trợ dịch lại. \\
+FR-05 & AI Summary & Tóm tắt tài liệu dài bằng thuật toán Map-Reduce bất đồng bộ theo 3 phong cách: Ngắn gọn, Gạch đầu dòng, Chi tiết; hỗ trợ tóm tắt theo chương (Ultra). \\
+FR-06 & AI Copilot (RAG) & Hỏi đáp ngữ cảnh trực tiếp trên tài liệu với phân đoạn chunking, truy hồi BM25/MMR, trích dẫn số trang và Guardrail chống suy diễn. \\
+FR-07 & Xử lý hàng loạt \& Xuất tệp & Hàng đợi xử lý nhiều tệp PDF song song có giới hạn concurrency; xuất kết quả ra \texttt{.docx} (bảng song ngữ), \texttt{.txt}, PDF song ngữ và nén \texttt{.zip}. \\
+FR-08 & Gói dịch vụ, VietQR \& Admin & Quản lý hạn mức Free/Pro/Ultra, tạo mã thanh toán VietQR động, duyệt giao dịch, quản lý người dùng và thống kê doanh thu tại Admin Dashboard. \\
+\end{longtable}
+
+\section{Yêu cầu phi chức năng (Non-Functional Requirements)}
+\begin{itemize}
+  \item \textbf{NFR-01 (Hiệu năng):} Thời gian trích xuất PDF số hóa dưới 2 giây/trang; cập nhật tiến trình xử lý theo thời gian thực qua giao thức SSE mà không cần polling liên tục.
+  \item \textbf{NFR-02 (Bảo mật):} Mật khẩu băm bằng \texttt{bcrypt}; xác thực bằng JWT (HS256); cô lập thư mục vật lý theo \texttt{user\_id}; chuẩn hóa đường dẫn chống Path Traversal; kiểm tra phân quyền RBAC trên mọi endpoint nhạy cảm.
+  \item \textbf{NFR-03 (Độ tin cậy):} Cơ chế xoay vòng đa khóa API (Multi-Key Rotation) kết hợp bộ đệm dịch (Translation Cache) và hàng đợi chịu lỗi giúp giảm thiểu gián đoạn khi LLM đạt giới hạn tốc độ (rate limit).
+  \item \textbf{NFR-04 (Khả năng mở rộng):} Thiết kế mô-đun hóa Service Layer tách biệt khỏi Router; hỗ trợ chuyển đổi linh hoạt giữa SQLite (WAL mode) và PostgreSQL qua SQLAlchemy ORM.
+  \item \textbf{NFR-05 (Trải nghiệm người dùng):} Giao diện đáp ứng (Responsive) trên cả máy tính và thiết bị di động; hỗ trợ đa ngôn ngữ giao diện (Việt/Anh i18n).
+  \item \textbf{NFR-06 (Khả năng bảo trì):} Bộ kiểm thử tự động (pytest) bao phủ toàn bộ luồng nghiệp vụ chính, kết hợp CI/CD GitHub Actions kiểm tra trước khi tích hợp.
+\end{itemize}
+
+\section{Mô hình Use Case tổng quát}
+Hệ thống xác định 2 tác nhân chính là \textbf{Người dùng (User)} (bao gồm Khách, Free, Pro, Ultra với phân cấp quyền kế thừa) và \textbf{Quản trị viên (Admin)}. Sơ đồ Use Case tổng quát được minh họa tại Hình~\ref{fig:usecase_overview}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{use-case-tong-quat.png}
+\caption{Sơ đồ Use Case tổng quát của hệ thống PDF-Lingua}
+\label{fig:usecase_overview}
+\end{figure}
+
+% ------------------------------------------------------------------------------
+% CHƯƠNG 3
+% ------------------------------------------------------------------------------
+\chapter{Kiến trúc hệ thống và Thiết kế chi tiết}
+
+\section{Kiến trúc tổng thể 3 tầng và Tech Stack}
+Hệ thống PDF-Lingua áp dụng kiến trúc phân tầng rõ ràng nhằm tách biệt giao diện hiển thị, luồng xử lý nghiệp vụ và tầng lưu trữ dữ liệu:
+
+\begin{enumerate}
+  \item \textbf{Tầng trình diễn (Presentation Layer - Frontend):} Xây dựng bằng HTML5, CSS3 và Vanilla JavaScript (ES6+ Modules) với kiến trúc Single-Page Application (SPA) triển khai trên \textbf{Vercel}. Không phụ thuộc framework nặng giúp tối ưu tốc độ tải trang và kiểm soát chặt chẽ trạng thái giao diện đối chiếu song ngữ.
+  \item \textbf{Tầng nghiệp vụ (Application Layer - Backend):} Xây dựng trên nền tảng \textbf{FastAPI (Python 3.11+)} kết hợp \textbf{Uvicorn} (ASGI), cung cấp RESTful API và luồng SSE Streaming. Tầng này chứa các dịch vụ lõi: \texttt{pdf\_service}, \texttt{ocr\_service}, \texttt{translation\_service}, \texttt{rag\_service}, \texttt{summary\_service}, \texttt{export\_service} và \texttt{payment\_service}.
+  \item \textbf{Tầng dữ liệu (Data Layer):} Sử dụng \textbf{SQLAlchemy ORM} làm việc với \textbf{SQLite (WAL mode)} ở môi trường phát triển hoặc \textbf{PostgreSQL (Supabase)} ở môi trường sản xuất; dữ liệu tệp vật lý lưu tại thư mục phân vùng theo \texttt{user\_id} (hoặc object storage tương thích).
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\caption{Tổng hợp công nghệ (Tech Stack) sử dụng trong dự án}
+\label{tab:tech_stack}
+\small
+\begin{tabularx}{\textwidth}{@{}p{3.6cm}p{4.6cm}X@{}}
+\toprule
+\rowcolor{softbg}
+\textbf{Thành phần} & \textbf{Công nghệ / Thư viện} & \textbf{Vai trò chính} \\
+\midrule
+Backend Framework & FastAPI, Uvicorn, Pydantic & Cung cấp REST API, SSE Streaming, kiểm tra schema dữ liệu \\
+Xử lý PDF & PyMuPDF (fitz), pdf2image & Đọc cấu trúc tọa độ bbox, render ảnh trang PDF \\
+OCR \& Tiền xử lý ảnh & Tesseract OCR, Pillow, OpenCV/NumPy & Nhận dạng tiếng Việt/Anh, OSD xoay hướng, Deskew cân bằng góc \\
+AI / LLM & Groq API (Llama-3.3-70B, Qwen), Google Gemini & Dịch thuật bảo toàn ngữ cảnh, AI Summary Map-Reduce, RAG Copilot \\
+Xuất tài liệu & python-docx, ReportLab, zipfile & Xuất Word song ngữ, PDF song ngữ, nén gói ZIP \\
+Cơ sở dữ liệu & SQLAlchemy, SQLite WAL / PostgreSQL & Lưu người dùng, tài liệu, lịch sử, giao dịch thanh toán \\
+Bảo mật & PyJWT, Passlib (bcrypt), SlowAPI & Xác thực token, mã hóa mật khẩu, giới hạn tần suất request \\
+Frontend & Vanilla JS (ES6+), CSS3, FontAwesome & SPA Router, giao diện Dual-Pane, Batch Queue, Admin Dashboard \\
+Kiểm thử & pytest, httpx, TestClient & Kiểm thử đơn vị, kiểm thử tích hợp API và kiểm tra hồi quy \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Thiết kế Cơ sở dữ liệu và Cô lập thư mục}
+Mô hình dữ liệu quan hệ gồm các bảng chính:
+\begin{itemize}
+  \item \textbf{\texttt{users}:} Lưu thông tin định danh (\texttt{id}, \texttt{email}, \texttt{password\_hash}, \texttt{full\_name}, \texttt{role}, \texttt{plan\_tier}, \texttt{plan\_expires\_at}, \texttt{google\_id}, \texttt{is\_verified}).
+  \item \textbf{\texttt{documents}:} Lưu metadata tài liệu đã xử lý (\texttt{id}, \texttt{user\_id}, \texttt{filename}, \texttt{file\_size}, \texttt{page\_count}, \texttt{is\_scanned}, \texttt{source\_lang}, \texttt{target\_lang}, \texttt{status}, \texttt{storage\_path}).
+  \item \textbf{\texttt{processing\_history}:} Ghi nhận chi tiết từng tác vụ dịch, tóm tắt, OCR phục vụ thống kê và tra cứu.
+  \item \textbf{\texttt{payments}:} Quản lý đơn nâng cấp gói Pro/Ultra qua VietQR (\texttt{order\_code}, \texttt{user\_id}, \texttt{plan\_tier}, \texttt{amount}, \texttt{status}, \texttt{verified\_by}).
+  \item \textbf{\texttt{rag\_chunks} / \texttt{translation\_cache}:} Lưu các đoạn văn bản đã phân mảnh kèm chỉ mục tìm kiếm và bộ đệm bản dịch để tái sử dụng, giảm chi phí gọi LLM.
+\end{itemize}
+
+\begin{tcolorbox}[callout, title={Nguyên tắc cô lập lưu trữ vật lý (Per-User Isolation)}]
+Mọi tệp PDF gốc, ảnh tạm và tệp xuất đều được lưu trong thư mục riêng biệt \texttt{storage/users/<user\_id>/<doc\_id>/}. Mọi đường dẫn đầu vào từ client đều đi qua hàm chuẩn hóa \texttt{os.path.realpath} và kiểm tra nằm trong thư mục gốc cho phép, ngăn chặn triệt để lỗ hổng Path Traversal.
+\end{tcolorbox}
+
+\section{Thuật toán và Cơ chế xử lý cốt lõi}
+
+\subsection{Thuật toán Smart Layout cho tài liệu đa cột}
+Thay vì đọc văn bản tuần tự theo luồng raw text của PDF (dễ gây trộn chữ giữa hai cột), hệ thống sử dụng PyMuPDF lấy danh sách các khối chữ kèm tọa độ hộp bao \texttt{(x0, y0, x1, y1)}. Quy trình gom dòng và tách cột gồm 4 bước:
+\begin{enumerate}
+  \item Chiếu tọa độ ngang \texttt{[x0, x1]} của toàn bộ các khối văn bản trong trang lên trục hoành để tìm \textbf{khoảng hở lề dọc (gutter gap)} nằm ở vùng giữa trang (từ 35\% đến 65\% chiều rộng trang).
+  \item Nếu phát hiện khoảng hở ổn định vượt ngưỡng rộng tối thiểu, trang được phân hoạch thành cột trái và cột phải (các khối tiêu đề vắt ngang cả trang ở phần đầu được giữ làm khối toàn chiều rộng).
+  \item Sắp xếp các khối trong từng cột theo thứ tự từ trên xuống dưới (\texttt{y0}), sau đó ghép các span gần nhau theo ngưỡng khoảng cách dọc để khôi phục thành đoạn văn hoàn chỉnh.
+  \item Loại bỏ các dòng header/footer lặp lại ở mép trên/dưới trang để tránh làm nhiễu bản dịch và hệ thống RAG.
+\end{enumerate}
+
+\subsection{Pipeline OCR và Khử nghiêng Deskew}
+Đối với PDF dạng ảnh hoặc trang có mật độ văn bản số hóa thấp hơn ngưỡng, hệ thống chuyển trang sang ảnh độ phân giải cao (DPI tối ưu) và thực hiện:
+\begin{itemize}
+  \item \textbf{OSD (Orientation and Script Detection):} Tự động phát hiện ảnh bị xoay $90^\circ$, $180^\circ$ hoặc $270^\circ$ để xoay về hướng đọc chuẩn.
+  \item \textbf{Deskew:} Tính toán góc nghiêng lệch nhỏ bằng phân tích hình chiếu ngang / biến đổi Hough và hiệu chỉnh trong phạm vi $[-15^\circ, +15^\circ]$ trước khi đưa vào Tesseract OCR (\texttt{vie+eng}).
+  \item \textbf{Khử nhiễu nhị phân hóa:} Chuyển ảnh xám và tăng tương phản cục bộ nhằm cải thiện tỷ lệ nhận dạng dấu tiếng Việt.
+\end{itemize}
+
+\subsection{Dịch thuật đa luồng và Bảo vệ Token kỹ thuật}
+Trước khi gửi đoạn văn bản đến LLM (Groq/Gemini), mô-đun tiền xử lý sử dụng biểu thức chính quy (Regex) để nhận diện và thay thế tạm thời các thành phần không nên dịch (URL, địa chỉ email, đoạn mã code inline, biến môi trường dạng \texttt{API\_BASE\_URL}, số hiệu phương trình) bằng các placeholder đặc biệt (ví dụ \texttt{\_\_TOKEN\_0\_\_}). Sau khi mô hình trả về bản dịch, hệ thống ánh xạ khôi phục nguyên vẹn các token ban đầu, đảm bảo tài liệu kỹ thuật không bị sai lệch cú pháp.
+
+\subsection{AI Copilot (RAG) đa cấp độ và Guardrail chống ảo giác}
+Hệ thống cung cấp 2 chế độ truy hồi ngữ cảnh tùy theo gói dịch vụ:
+\begin{itemize}
+  \item \textbf{Standard RAG (Gói Free/Pro):} Phân đoạn văn bản có chồng lấp (overlapping chunks), sử dụng thuật toán \textbf{BM25} kết hợp \textbf{Bigram} và \textbf{Folded-accent matching} (chuẩn hóa không dấu tiếng Việt để tăng độ phủ tìm kiếm), sau đó áp dụng \textbf{MMR (Maximal Marginal Relevance)} để chọn các đoạn vừa liên quan cao vừa đa dạng thông tin.
+  \item \textbf{Deep RAG (Gói Ultra):} Mở rộng cửa sổ ngữ cảnh, kết hợp truy vấn đa bước và bảng thuật ngữ nhất quán (Glossary) cho các tài liệu hàng trăm trang.
+  \item \textbf{Guardrail nghiêm ngặt:} Prompt hệ thống ép buộc mô hình chỉ trả lời dựa trên các đoạn ngữ cảnh được truy xuất kèm trích dẫn trang; nếu thông tin không tồn tại trong tài liệu, trợ lý phải từ chối suy diễn và thông báo rõ cho người dùng.
+\end{itemize}
+
+\subsection{Tóm tắt phân tán Map-Reduce}
+Với tài liệu dài vượt quá giới hạn context window của một lần gọi LLM, hệ thống áp dụng mô hình \textbf{Map-Reduce}:
+\begin{itemize}
+  \item \textbf{Giai đoạn Map:} Chia văn bản thành các khối khoảng 1.500 từ và thực hiện tóm tắt từng khối song song thông qua \texttt{asyncio} với giới hạn semaphore an toàn.
+  \item \textbf{Giai đoạn Reduce:} Tổng hợp các bản tóm tắt trung gian thành một báo cáo hoàn chỉnh, mạch lạc theo 3 phong cách tùy chọn của người dùng: \textit{Ngắn gọn}, \textit{Gạch đầu dòng} hoặc \textit{Chi tiết}.
+\end{itemize}
+
+\section{Giao thức Streaming SSE và Bảo mật}
+Để người dùng theo dõi trực tiếp tiến trình trích xuất OCR hoặc dịch từng trang mà không phải chờ toàn bộ file hoàn tất, Backend sử dụng \textbf{Server-Sent Events (SSE)} đẩy các sự kiện JSON (\texttt{progress}, \texttt{page\_done}, \texttt{completed}, \texttt{error}) theo thời gian thực. Toàn bộ các endpoint quản lý tài liệu và quản trị đều áp dụng kiểm tra JWT Bearer Token, phân quyền RBAC và giới hạn tần suất truy cập (Rate Limiting) để bảo vệ hệ thống trước hành vi lạm dụng.
+
+% ------------------------------------------------------------------------------
+% CHƯƠNG 4
+% ------------------------------------------------------------------------------
+\chapter{Triển khai hệ thống}
+
+\section{Quy trình phát triển Agile/Scrum}
+Dự án được tổ chức và theo dõi theo mô hình Agile/Scrum qua \textbf{8 Sprint}, hoàn thành \textbf{285/285 đầu việc (100\%)}, từ giai đoạn khảo sát PoC trích xuất PDF đến hoàn thiện giao diện, RAG nâng cao, thanh toán VietQR và kiểm thử tích hợp.
+
+\begin{table}[H]
+\centering
+\caption{Tổng kết tiến độ triển khai qua 8 Sprint}
+\label{tab:sprint_summary}
+\small
+\begin{tabularx}{\textwidth}{@{}p{2.0cm}p{5.0cm}p{2.2cm}X@{}}
+\toprule
+\rowcolor{softbg}
+\textbf{Sprint} & \textbf{Trọng tâm triển khai} & \textbf{Trạng thái} & \textbf{Sản phẩm bàn giao chính} \\
+\midrule
+Sprint 1 - 2 & Kiến trúc nền tảng \& Smart Layout & Hoàn thành & FastAPI skeleton, JWT Auth, PyMuPDF Smart Layout đa cột \\
+Sprint 3 - 4 & OCR Deskew \& Dịch thuật song ngữ & Hoàn thành & Tesseract OCR + OSD/Deskew, Token Protection, Dual-Pane UI \\
+Sprint 5 - 6 & AI Summary, RAG Copilot \& Xuất tệp & Hoàn thành & Map-Reduce Summary, BM25/MMR RAG + Guardrail, Export DOCX/ZIP \\
+Sprint 7 - 8 & Batch Queue, VietQR, Admin \& QA & Hoàn thành & Hàng đợi đa tệp, gói Free/Pro/Ultra, Admin Dashboard, 164+ tests \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Cấu trúc Backend (FastAPI)}
+Mã nguồn Backend được tổ chức tại thư mục \texttt{Code/backend/app/} theo cấu trúc mô-đun hóa:
+\begin{itemize}
+  \item \texttt{api/} (hoặc \texttt{routers/}): Định nghĩa các router \texttt{auth}, \texttt{documents}, \texttt{translate}, \texttt{ai}, \texttt{payments}, \texttt{admin}.
+  \item \texttt{services/}: Chứa toàn bộ logic nghiệp vụ độc lập (\texttt{pdf\_service.py}, \texttt{ocr\_service.py}, \texttt{llm\_service.py}, \texttt{rag\_service.py}, \texttt{export\_service.py}).
+  \item \texttt{models/} \& \texttt{schemas/}: Định nghĩa bảng SQLAlchemy ORM và Pydantic validation models.
+  \item \texttt{core/}: Cấu hình biến môi trường (\texttt{config.py}), bảo mật JWT/bcrypt (\texttt{security.py}), quản lý xoay vòng API key và bộ đếm hạn mức.
+\end{itemize}
+
+\section{Cấu trúc Frontend (Vanilla JS ES6+ SPA)}
+Mã nguồn Frontend đặt tại \texttt{Code/frontend/} với kiến trúc SPA nhẹ nhàng:
+\begin{itemize}
+  \item \texttt{index.html} \& \texttt{styles/}: Hệ thống CSS biến tùy biến (Design Tokens), bố cục responsive cho desktop và mobile.
+  \item \texttt{js/router.js} \& \texttt{js/api.js}: Điều hướng trang phía client và tầng giao tiếp API tự động đính kèm JWT, xử lý refresh/logout khi hết hạn.
+  \item \texttt{js/pages/}: Các màn hình chức năng chính gồm Trang chủ (Welcome), Workspace song ngữ, Tài liệu của tôi, Lịch sử xử lý, Bảng giá \& Thanh toán VietQR, và Admin Dashboard.
+\end{itemize}
+
+\section{Minh họa giao diện hệ thống thực tế}
+Các màn hình chính của hệ thống sau khi triển khai thực tế được trình bày từ Hình~\ref{fig:ui_welcome} đến Hình~\ref{fig:ui_admin}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{01-welcome-page.png}
+\caption{Trang chủ giới thiệu nền tảng PDF-Lingua}
+\label{fig:ui_welcome}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{06-workspace-dual-pane.png}
+\caption{Không gian làm việc đối chiếu song ngữ Dual-Pane}
+\label{fig:ui_workspace}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.48\textwidth]{09-ai-summary.png}
+\hfill
+\includegraphics[width=0.48\textwidth]{10-ai-copilot-chat.png}
+\caption{Tính năng tóm tắt AI Summary (trái) và trợ lý hỏi đáp AI Copilot RAG (phải)}
+\label{fig:ui_ai_features}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.48\textwidth]{14-pricing-plans.png}
+\hfill
+\includegraphics[width=0.48\textwidth]{16-admin-dashboard.png}
+\caption{Bảng gói dịch vụ Free/Pro/Ultra (trái) và Giao diện quản trị Admin Dashboard (phải)}
+\label{fig:ui_admin}
+\end{figure}
+
+% ------------------------------------------------------------------------------
+% CHƯƠNG 5
+% ------------------------------------------------------------------------------
+\chapter{Kiểm thử và Đánh giá hệ thống}
+
+\section{Chiến lược kiểm thử}
+Nhóm xây dựng bộ kiểm thử tự động bằng \texttt{pytest} kết hợp \texttt{FastAPI TestClient}, kiểm tra độc lập cả tầng đơn vị (Unit Test) và tầng tích hợp API (Integration Test) với tổng cộng hơn \textbf{164 test cases} phủ các nhóm nghiệp vụ:
+\begin{itemize}
+  \item Kiểm thử xác thực (đăng ký, đăng nhập, JWT hết hạn, phân quyền RBAC, cô lập thư mục người dùng).
+  \item Kiểm thử trích xuất PDF (PDF số hóa 1 cột, 2 cột có gutter gap, PDF hỏng định dạng, PDF vượt dung lượng).
+  \item Kiểm thử OCR \& Deskew trên ảnh scan nghiêng góc và xoay $90^\circ/180^\circ/270^\circ$.
+  \item Kiểm thử bảo toàn token kỹ thuật khi dịch thuật, tính toán Map-Reduce Summary và Guardrail của RAG Copilot.
+  \item Kiểm thử luồng thanh toán VietQR, cập nhật hạn mức gói Pro/Ultra và các thao tác Admin.
+\end{itemize}
+
+\section{Kết quả đo lường hiệu năng và độ chính xác}
+Kết quả kiểm nghiệm thực tế trên tập tài liệu mẫu (bao gồm bài báo khoa học 2 cột, tài liệu API kỹ thuật và giáo trình scan tiếng Việt) được tổng hợp trong Bảng~\ref{tab:test_metrics}.
+
+\begin{table}[H]
+\centering
+\caption{Kết quả kiểm thử và đo lường hiệu năng thực tế}
+\label{tab:test_metrics}
+\small
+\begin{tabularx}{\textwidth}{@{}p{4.6cm}p{3.6cm}X@{}}
+\toprule
+\rowcolor{softbg}
+\textbf{Hạng mục đo lường} & \textbf{Kết quả ghi nhận} & \textbf{Ghi chú đánh giá} \\
+\midrule
+Bộ kiểm thử tự động (pytest) & 164+ test cases đạt & Bao phủ Auth, PDF, OCR, RAG, Export, Payment, Admin \\
+Tốc độ trích xuất PDF số hóa & < 1.5 giây / trang & Sử dụng PyMuPDF kết hợp thuật toán Smart Layout \\
+Độ chính xác OCR (văn bản chuẩn) & CER < 3\%, WER < 6\% & Cải thiện rõ rệt sau bước xoay OSD và khử nghiêng Deskew \\
+Bảo toàn token kỹ thuật & 100\% trên mẫu kiểm tra & URL, Email, đoạn code, biến \texttt{.env} giữ nguyên cú pháp \\
+Độ trễ phản hồi RAG Copilot & 1.8 - 3.5 giây / câu & Kết hợp BM25/MMR và Groq Llama-3 tốc độ cao \\
+Chống ảo giác (Guardrail) & Từ chối chính xác & Trả lời đúng phạm vi tài liệu, không suy diễn ngoài văn bản \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Đánh giá ưu điểm, hạn chế và hướng phát triển}
+\subsection{Ưu điểm đạt được}
+\begin{itemize}
+  \item Giải quyết trọn vẹn chuỗi nghiệp vụ từ trích xuất, sửa bố cục đa cột, OCR, dịch thuật song ngữ đến tóm tắt và hỏi đáp AI trên một nền tảng thống nhất.
+  \item Kiến trúc gọn nhẹ, tốc độ phản hồi nhanh nhờ Groq LLM và cập nhật tiến trình thời gian thực qua SSE.
+  \item Thiết kế sẵn mô hình thương mại hóa phù hợp thị trường Việt Nam (thanh toán VietQR, phân cấp Free/Pro/Ultra rõ ràng).
+\end{itemize}
+
+\subsection{Hạn chế còn tồn tại}
+\begin{itemize}
+  \item Đối với công thức toán học phức tạp dạng ảnh nhúng hoặc biểu đồ vẽ tay, OCR truyền thống chưa tái tạo được cấu trúc LaTeX hoàn chỉnh.
+  \item Khi nhiều người dùng xử lý đồng thời các tệp scan lớn hàng trăm trang trên một máy chủ đơn lẻ, tác vụ OCR vẫn tiêu tốn đáng kể CPU.
+\end{itemize}
+
+\subsection{Hướng phát triển tương lai}
+\begin{itemize}
+  \item Tích hợp mô hình nhận diện công thức toán học (Mathpix / Nougat) để xuất nguyên vẹn ký hiệu LaTeX.
+  \item Tách hàng đợi OCR nặng sang worker phân tán (Celery + Redis) để mở rộng chiều ngang (horizontal scaling).
+  \item Hỗ trợ thêm tính năng tạo bảng thuật ngữ chuyên ngành cá nhân hóa (Custom Glossary) cho doanh nghiệp và nhóm nghiên cứu.
+\end{itemize}
+
+% ------------------------------------------------------------------------------
+% CHƯƠNG 6
+% ------------------------------------------------------------------------------
+\chapter{Kết luận và Kiến nghị}
+
+Qua quá trình nghiên cứu và triển khai đề tài \textbf{PDF-Lingua}, nhóm 19 đã hoàn thành toàn bộ các mục tiêu đề ra ban đầu: xây dựng thành công ứng dụng web hoàn chỉnh từ Backend FastAPI, Frontend SPA đến hệ thống quản trị, thanh toán và kiểm thử tự động. Hệ thống không chỉ giải quyết được bài toán đọc hiểu và dịch thuật tài liệu PDF đa cột, tài liệu scan tiếng Việt/tiếng Anh mà còn tích hợp trợ lý AI có kiểm soát ngữ cảnh (RAG + Guardrail) giúp nâng cao hiệu suất học tập và nghiên cứu.
+
+Kết quả của đồ án là nền tảng thực tiễn vững chắc để tiếp tục phát triển thành sản phẩm phục vụ cộng đồng sinh viên và người đi làm tại Việt Nam trong thời gian tới.
+
+% ------------------------------------------------------------------------------
+% TÀI LIỆU THAM KHẢO
+% ------------------------------------------------------------------------------
+\begin{thebibliography}{99}
+\addcontentsline{toc}{chapter}{TÀI LIỆU THAM KHẢO}
+
+\bibitem{fastapi}
+Sebastián Ramírez, \textit{FastAPI Framework Documentation}, \url{https://fastapi.tiangolo.com/}, truy cập năm 2026.
+
+\bibitem{pymupdf}
+Artifex Software, \textit{PyMuPDF (fitz) Documentation - PDF Text Extraction and Layout Analysis}, \url{https://pymupdf.readthedocs.io/}, truy cập năm 2026.
+
+\bibitem{tesseract}
+Ray Smith, \textit{An Overview of the Tesseract OCR Engine}, Proceedings of the Ninth International Conference on Document Analysis and Recognition (ICDAR), IEEE, 2007.
+
+\bibitem{rag}
+Patrick Lewis et al., \textit{Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks}, Advances in Neural Information Processing Systems (NeurIPS), 2020.
+
+\bibitem{bm25}
+Stephen Robertson and Hugo Zaragoza, \textit{The Probabilistic Relevance Framework: BM25 and Beyond}, Foundations and Trends in Information Retrieval, 2009.
+
+\bibitem{mmr}
+Jaime Carbonell and Jade Goldstein, \textit{The Use of MMR, Diversity-Based Reranking for Reordering Documents and Producing Summaries}, SIGIR, 1998.
+
+\bibitem{groq}
+Groq Inc., \textit{GroqCloud API Documentation - High-Speed LLM Inference}, \url{https://console.groq.com/docs/}, truy cập năm 2026.
+
+\bibitem{sqlalchemy}
+Michael Bayer, \textit{SQLAlchemy - The Python SQL Toolkit and Object Relational Mapper}, \url{https://docs.sqlalchemy.org/}, truy cập năm 2026.
+
+\bibitem{owasp}
+OWASP Foundation, \textit{OWASP Top Ten Web Application Security Risks \& Path Traversal Prevention}, \url{https://owasp.org/}, truy cập năm 2026.
+
+\end{thebibliography}
+
+% ------------------------------------------------------------------------------
+% PHỤ LỤC
+% ------------------------------------------------------------------------------
+\appendix
+
+\chapter{Danh mục API Endpoints chính}
+Bảng~\ref{tab:api_endpoints} liệt kê các nhóm API cốt lõi của hệ thống PDF-Lingua.
+
+\begin{longtable}{@{}p{2.0cm}p{5.2cm}p{7.8cm}@{}}
+\caption{Danh mục các nhóm API Endpoints chính}
+\label{tab:api_endpoints} \\
+\toprule
+\rowcolor{softbg}
+\textbf{Method} & \textbf{Endpoint} & \textbf{Chức năng} \\
+\midrule
+\endfirsthead
+\toprule
+\rowcolor{softbg}
+\textbf{Method} & \textbf{Endpoint} & \textbf{Chức năng} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+POST & \texttt{/api/auth/register} & Đăng ký tài khoản người dùng mới \\
+POST & \texttt{/api/auth/login} & Đăng nhập và cấp phát JWT Access Token \\
+POST & \texttt{/api/auth/google} & Xác thực thông qua Google OAuth 2.0 \\
+POST & \texttt{/api/documents/upload} & Tải lên tệp PDF, kiểm tra magic bytes và phân loại \\
+GET  & \texttt{/api/documents/stream/\{id\}} & Theo dõi tiến trình OCR/Dịch theo thời gian thực (SSE) \\
+POST & \texttt{/api/translate/\{doc\_id\}} & Thực hiện dịch thuật song ngữ cho tài liệu \\
+POST & \texttt{/api/ai/summarize/\{doc\_id\}} & Tóm tắt tài liệu theo thuật toán Map-Reduce \\
+POST & \texttt{/api/ai/chat/\{doc\_id\}} & Hỏi đáp ngữ cảnh AI Copilot (RAG + Guardrail) \\
+GET  & \texttt{/api/documents/export/\{id\}} & Xuất kết quả ra \texttt{.docx}, \texttt{.txt}, PDF hoặc \texttt{.zip} \\
+POST & \texttt{/api/payments/create} & Tạo đơn nâng cấp gói Pro/Ultra kèm mã VietQR \\
+GET  & \texttt{/api/admin/stats} & Thống kê hệ thống, người dùng và giao dịch (Admin) \\
+\end{longtable}
+
+\chapter{Cấu trúc thư mục mã nguồn dự án}
+\begin{lstlisting}
+PDF-Lingua/
+|-- Code/
+|   |-- backend/
+|   |   |-- app/
+|   |   |   |-- api/          # REST & SSE Routers
+|   |   |   |-- core/         # Config, Security, Key Rotation, Quota
+|   |   |   |-- models/       # SQLAlchemy ORM Models
+|   |   |   |-- schemas/      # Pydantic Schemas
+|   |   |   |-- services/     # PDF, OCR, Translate, RAG, Summary, Export
+|   |   |   `-- main.py       # FastAPI Application Entrypoint
+|   |   `-- tests/            # 164+ pytest test cases
+|   `-- frontend/
+|       |-- assets/           # Logo, icons, showcase banners
+|       |-- js/               # SPA Router, API client, Pages logic
+|       |-- styles/           # CSS Design Tokens & Responsive layouts
+|       `-- index.html        # Single-Page Application Root
+|-- Docs/                     # Use-case, UI screenshots, technical docs
+`-- Course-Reports/           # Bao cao cuoi ky & tai lieu thuyet trinh
+\end{lstlisting}
+
+\chapter{Cấu hình biến môi trường (.env)}
+Một số biến môi trường tiêu biểu dùng để vận hành hệ thống:
+\begin{lstlisting}
+APP_ENV=production
+DATABASE_URL=sqlite:///./data/pdf_lingua.db
+JWT_SECRET_KEY=<configured-secure-secret>
+GROQ_API_KEYS=<key1>,<key2>,<key3>,...
+GEMINI_API_KEY=<optional-fallback-key>
+ENABLE_TESSERACT_OCR=True
+MAX_FILE_SIZE_MB=300
+CORS_ORIGINS=https://pdflingua.vercel.app
+\end{lstlisting}
+
+\chapter{Phân tích đồ thị tri thức mã nguồn (Knowledge Graph)}
+Nhóm đã sử dụng công cụ phân tích cấu trúc mã nguồn (Graphify) để khảo sát mức độ kết nối và tính mô-đun của toàn bộ dự án PDF-Lingua, thu được các thông số định lượng sau:
+\begin{itemize}
+  \item \textbf{Tổng số nút (Nodes):} 5.041 thực thể (tệp tin, lớp, hàm, mô-đun).
+  \item \textbf{Tổng số cạnh liên kết (Edges):} 11.673 quan hệ phụ thuộc và lời gọi hàm.
+  \item \textbf{Số cụm chức năng (Communities):} 238 cụm độc lập, phản ánh cấu trúc phân tách rõ ràng giữa tầng giao diện, tầng API, tầng dịch vụ AI/OCR và bộ kiểm thử.
+\end{itemize}
+
+\chapter{Liên kết mã nguồn và sản phẩm triển khai}
+\begin{itemize}
+  \item \textbf{Kho lưu trữ mã nguồn (GitHub):} \url{https://github.com/Sleepy2608/PDF-Lingua}
+  \item \textbf{Ứng dụng triển khai trực tuyến (Live Demo):} \url{https://pdflingua.vercel.app}
+\end{itemize}
+
+\end{document}
