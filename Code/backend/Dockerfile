@@ -4,7 +4,7 @@
 # Includes Python 3.12, Tesseract OCR with Vietnamese/English data, and Poppler
 # ==============================================================================
 
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 # Prevent Python from writing .pyc files and enable unbuffered logging
 ENV PYTHONDONTWRITEBYTECODE=1
